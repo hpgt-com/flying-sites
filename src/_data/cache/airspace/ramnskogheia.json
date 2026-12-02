@@ -1,31 +1,12 @@
 {
   "source": "openAIP",
-  "fetched": "2026-10-06",
+  "fetched": "2026-12-02",
   "nearbyKm": 10,
   "launch": {
     "lat": 68.98521,
     "lon": 15.51386
   },
   "airspaces": [
-    {
-      "name": "ENT112 C3",
-      "type": "MTA",
-      "typeLabel": "Militært øvings- og operasjonsområde",
-      "class": null,
-      "lower": {
-        "value": 0,
-        "unit": "FT",
-        "ref": "GND"
-      },
-      "upper": {
-        "value": 660,
-        "unit": "FL",
-        "ref": "STD"
-      },
-      "overLaunch": true,
-      "distanceKm": 0,
-      "byNotam": true
-    },
     {
       "name": "Andøya TMA",
       "type": "TMA",
@@ -65,7 +46,7 @@
       "byNotam": true
     },
     {
-      "name": "END517 B24",
+      "name": "ENT112 C3",
       "type": "MTA",
       "typeLabel": "Militært øvings- og operasjonsområde",
       "class": null,
@@ -79,8 +60,8 @@
         "unit": "FL",
         "ref": "STD"
       },
-      "overLaunch": false,
-      "distanceKm": 2.8,
+      "overLaunch": true,
+      "distanceKm": 0,
       "byNotam": true
     },
     {
@@ -103,9 +84,9 @@
       "byNotam": false
     },
     {
-      "name": "END486A AIR_UR",
-      "type": "D",
-      "typeLabel": "Fareområde",
+      "name": "END517 B24",
+      "type": "MTA",
+      "typeLabel": "Militært øvings- og operasjonsområde",
       "class": null,
       "lower": {
         "value": 0,
@@ -113,12 +94,12 @@
         "ref": "GND"
       },
       "upper": {
-        "value": 999,
+        "value": 660,
         "unit": "FL",
         "ref": "STD"
       },
       "overLaunch": false,
-      "distanceKm": 3.5,
+      "distanceKm": 2.8,
       "byNotam": true
     },
     {
