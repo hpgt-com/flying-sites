@@ -141,8 +141,17 @@ jobs:
       - run: node scripts/data-sites.mjs
       - run: npm ci --ignore-scripts
         working-directory: workers/data
-      - run: npm audit signatures
+      - name: Signaturene til pakkene (opptil 3 forsøk)
+        shell: bash
         working-directory: workers/data
+        # npm-registeret svarer av og til «OK» i stedet for JSON på attestasjonene (FETCH_ERROR), et forbigående
+        # problem hos npm. Da prøves det igjen. En ekte feil (manglende eller ugyldig signatur) stopper fortsatt.
+        run: |
+          for i in 1 2 3; do
+            npm audit signatures && exit 0
+            if [ "$i" -lt 3 ]; then echo "::warning::npm audit signatures feilet (forsøk $i av 3), prøver igjen om $((i * 20)) s"; sleep $((i * 20)); fi
+          done
+          exit 1
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
         working-directory: workers/data
         env:
