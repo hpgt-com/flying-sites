@@ -1,7 +1,9 @@
 name: Oppdater luftrom
 
 # Henter luftrom fra openAIP for alle stedene én gang i måneden (AIRAC-syklusen er 28 dager).
-# Endringer kommer som en PR, så noen ser over diffen før publisering. Hver vellykket kjøring oppdaterer også
+# Endringer kommer som en PR som merges av seg selv når PR-sjekken er grønn (gh pr merge --auto): openAIP er kilden,
+# og klubben har ingen annen måte å kvalitetssikre den på, så siden viser luftrommet slik openAIP har det i dag
+# (bestemt 2.12.2026). PR-en lister stedene der luftrommet er endret, så historikken viser hva som endret seg når. Hver vellykket kjøring oppdaterer også
 # checked.json (datoen for sjekken), så det kommer en PR hver måned; når den merges, er det notert at sjekken er gjort.
 # Krever repo-hemmeligheten OPENAIP_API_KEY.
 #
@@ -105,7 +107,7 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-contents: write
-          permission-pull-requests: write
+          permission-pull-requests: write # lage PR-en og slå på automatisk merge
 
       # Tokenet beholdes fordi jobben pusher en gren for PR-en. Den laster ikke opp artefakter og kjører ingen npm-kode.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
@@ -132,13 +134,15 @@ jobs:
           git commit -m "Oppdater luftrom fra openAIP"
           git push -u origin "$branch"
           {
-            echo "Automatisk henting av luftrom fra openAIP. Se over diffen, og sammenlign med IPPC ved tvil, før du merger."
+            echo "Automatisk henting av luftrom fra openAIP. Merges av seg selv når sjekkene er grønne: siden viser luftrommet slik openAIP har det i dag."
             echo
             echo '~~~'
             grep -E "ENDRET|\(ny\)" -A 20 luftrom.txt | grep -v "^--$" || echo "Ingen endringer i luftrommet. Bare kontrolldatoen (checked.json) er oppdatert." 
             echo '~~~'
           } > pr.md
           gh pr create --title "Luftrom fra openAIP $(date +%d.%m.%Y)" --body-file pr.md
+          # Merges når de påkrevde sjekkene er grønne. Merget med appens token, så publiseringen starter.
+          gh pr merge --auto --squash "$branch"
 
   # En sak når kjøringen feiler (en kommentar på den åpne hvis den feiler igjen), så en feilet kjøring ikke blir
   # oversett: GitHub sier ikke fra selv om planlagte kjøringer, og de kan også komme timer for sent. Kjører ingen

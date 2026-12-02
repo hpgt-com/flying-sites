@@ -406,7 +406,10 @@ lenger peker dit.
 
 ## Luftrom
 
-- Hentes fra openAIP den 1. hver måned (`airspace.yml`). Det kommer som en PR som bør leses gjennom før merge.
+- Hentes fra openAIP den 1. hver måned (`airspace.yml`). Det kommer som en PR som **merges av seg selv** når
+  PR-sjekken er grønn: openAIP er kilden, og klubben har ingen annen måte å kvalitetssikre den på, så siden viser
+  luftrommet slik openAIP har det i dag (bestemt 2.12.2026). PR-en lister stedene der luftrommet er endret, så
+  historikken viser hva som endret seg når. Luftrom som «aktiveres ved NOTAM», kan komme og gå mellom månedene.
   Arbeidsflyten har to jobber: `fetch` henter dataene med lesetilgang, og `pr` åpner PR-en.
 - **Kontrollert og endret er to datoer.** Hver vellykket kjøring skriver `src/_data/cache/airspace/checked.json`
   (datoen for kontrollen), også når luftrommet er uendret, så det kommer en PR hver måned; når den merges, er det
