@@ -12,9 +12,15 @@ Slike data hentes av månedlige arbeidsflyter (`airspace.yml`, `obstacles.yml`) 
 committes til `src/_data/cache/`. Endringer kommer som pull requests fra GitHub-appen «HPGT Flying Sites», så en
 person ser diffen før den publiseres.
 
+**Endret desember 2026:** PR-ene for luftrom (2.12.2026) og kraftlinjer og hindre (5.12.2026) merges av seg selv når
+PR-sjekken er grønn (`gh pr merge --auto`). openAIP, NVE og OpenStreetMap er kildene, og ingen i klubben har mulighet
+til å kvalitetssikre dem, så en manuell gjennomgang ga bare forsinkelse. PR-ene beholdes, så sjekkene kjører og
+historikken viser hva som endret seg når.
+
 ## Konsekvenser
 - Byggene er raske og avhenger ikke av at openAIP, NVE eller Overpass er oppe.
-- Sikkerhetsrelevante endringer gjennomgås, og historikken viser når noe endret seg.
+- Historikken viser når noe endret seg. Endringene gjennomgås ikke av en person (se endringen over), men stoppes
+  av PR-sjekken hvis bygget eller dataene er ugyldige.
 - Dataene kan være opptil en måned gamle. IPPC er den autoritative kilden for luftrom.
 
 ## Alternativer som ble vurdert

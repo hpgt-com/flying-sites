@@ -458,7 +458,10 @@ lenger peker dit.
     starter og landinger (det er over 40 000 i regionen; linjene viser hvor de står).
   - **OpenStreetMap** (Overpass, ODbL, ett søk for hele regionen): lavspentlinjer (`power=minor_line`), skiheiser og
     andre taubaner (også `aerialway=yes`, som gamle vareløyper), og kommunikasjonsmaster. Bare der noen har tegnet dem.
-- Hentes den 2. hver måned (`obstacles.yml`); endringer kommer som en PR. Det trengs ingen hemmeligheter. **Hent nå:**
+- Hentes den 2. hver måned (`obstacles.yml`); endringer kommer som en PR som **merges av seg selv** når PR-sjekken
+  er grønn, som for luftrom: NVE og OpenStreetMap er kildene, og ingen i klubben kvalitetssikrer dem, så kartet viser
+  dataene slik kildene har dem (bestemt 5.12.2026). PR-en viser tallene per type, så historikken viser hva som endret
+  seg når. Det trengs ingen hemmeligheter. **Hent nå:**
   Actions → «Oppdater kraftlinjer og hindringer» → «Run workflow», eller `npm run obstacles` lokalt.
   `npm run obstacles -- --no-osm` henter bare NVE (når Overpass ikke svarer); filen sier da fra om det, og kartets
   kreditering nevner bare NVE.
