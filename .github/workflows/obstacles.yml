@@ -2,9 +2,12 @@ name: Oppdater kraftlinjer og hindringer
 
 # Henter kraftlinjene og andre hindre i området rundt stedene én gang i måneden, til kartlaget
 # «Kraftlinjer og hindre» (scripts/update-obstacles.mjs): NVEs kraftlinjer, master og vindturbiner, og fra
-# OpenStreetMap lavspentlinjene, taubanene og mastene, lagret som fliser med en indeks. Endringer kommer som en PR,
-# så noen ser over diffen før publisering. Uten endringer skjer ingenting. Trenger ingen hemmeligheter. PR-en lages
-# med klubbens GitHub-app, som i airspace.yml (repo-variabelen APP_CLIENT_ID og hemmeligheten APP_PRIVATE_KEY).
+# OpenStreetMap lavspentlinjene, taubanene og mastene, lagret som fliser med en indeks. Endringer kommer som en PR
+# som merges av seg selv når PR-sjekken er grønn (gh pr merge --auto), som i airspace.yml: NVE og OpenStreetMap er
+# kildene, og ingen i klubben kvalitetssikrer dem, så kartet viser dataene slik kildene har dem (bestemt 5.12.2026, docs/decisions/0007).
+# PR-en viser tallene, så historikken viser hva som endret seg når. Uten endringer skjer ingenting. Trenger ingen
+# hemmeligheter. PR-en lages med klubbens GitHub-app, som i airspace.yml (repo-variabelen APP_CLIENT_ID og
+# hemmeligheten APP_PRIVATE_KEY).
 #
 # To jobber, så kode fra tredjeparter aldri kjører med skrivetilgang:
 #   fetch  installerer npm-pakkene og kjører skriptet, med bare lesetilgang. Resultatet sendes videre som en artefakt.
@@ -86,7 +89,7 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-contents: write
-          permission-pull-requests: write
+          permission-pull-requests: write # lage PR-en og slå på automatisk merge
 
       # Tokenet beholdes fordi jobben pusher en gren for PR-en. Den laster ikke opp artefakter og kjører ingen npm-kode.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked]
@@ -112,13 +115,15 @@ jobs:
           git commit -m "Oppdater kraftlinjer og hindre fra NVE og OpenStreetMap"
           git push -u origin "$branch"
           {
-            echo "Automatisk henting av kraftlinjer og hindre rundt flystedene, fra NVE og OpenStreetMap. Se over tallene, og slå på laget «Kraftlinjer og hindre» i forhåndsvisningen ved tvil, før du merger."
+            echo "Automatisk henting av kraftlinjer og hindre rundt flystedene, fra NVE og OpenStreetMap. Merges av seg selv når sjekkene er grønne: kartet viser dataene slik kildene har dem i dag."
             echo
             echo '~~~'
             cat hindre.txt
             echo '~~~'
           } > pr.md
           gh pr create --title "Kraftlinjer og hindre $(date +%d.%m.%Y)" --body-file pr.md
+          # Merges når de påkrevde sjekkene er grønne. Merget med appens token, så publiseringen starter.
+          gh pr merge --auto --squash "$branch"
 
   # En sak når kjøringen feiler (en kommentar på den åpne hvis den feiler igjen), så en feilet kjøring ikke blir
   # oversett: GitHub sier ikke fra selv om planlagte kjøringer, og de kan også komme timer for sent. Kjører ingen

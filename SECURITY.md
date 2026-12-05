@@ -81,6 +81,11 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   major-versjoner). Patch- og minor-oppdateringer av npm-pakker og Actions, også Wrangler, merges automatisk når
   alle påkrevde sjekker er grønne (`dependabot-automerge.yml`, med et token fra GitHub-appen). Arbeidsflytene har bare
   lesetilgang som standard. Bare publiseringsjobben har rettighetene til å publisere (`pages`, `id-token`).
+- Sårbarheter i pakker som ikke kan vente på Dependabot, rettes med en versjon som er minst 7 dager gammel når det
+  finnes en; ellers den nyeste, når sårbarheten er alvorlig nok. En overstyring (`overrides` i `package.json`) brukes
+  bare når pakken som drar inn den sårbare versjonen, ikke er rettet ennå, med et område (`^`) og ikke en fast versjon, så
+  den ikke holder en sårbar versjon fast senere. Overstyringer nå: `ws` `^8.23.1` i `workers/data` (GHSA-37g9-w4hg-h9qr;
+  miniflare i wrangler 4.167 låser `ws` 8.21.0). Fjern den når Dependabot har oppdatert wrangler til 4.171 eller nyere.
 - Alle arbeidsflytene installerer med `npm ci --ignore-scripts`, så ingen pakkers installasjonsskript kjører i CI
   (ingen av avhengighetene trenger det). En ny avhengighet som trenger det, får bygget til å feile og må vurderes
   først.

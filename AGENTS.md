@@ -32,3 +32,19 @@ fremgangsmåter i [docs/operations.md](docs/operations.md).
 - All fast tekst i maler og skript ligger i ordbøkene i `src/_i18n/`, med de samme nøklene i alle språk.
 - Innstillinger i Cloudflare, GitHub og Backblaze som ikke er kode, beskrives i
   [docs/operations.md](docs/operations.md).
+
+## Skills og agenter
+
+Skillene er arbeidsbeskrivelser for oppgaver som går igjen. De ligger i `.agents/skills/<navn>/SKILL.md`, som Codex
+og GitHub Copilot (også i VS Code) leser. Claude Code leser `.claude/skills/`, der hver skill bare er en henvisning med
+samme navn og beskrivelse. Bruker du et verktøy uten støtte for skills, les filen når oppgaven passer.
+
+| Skill | Når |
+|---|---|
+| [`flysted`](.agents/skills/flysted/SKILL.md) | Nytt flysted, eller endringer i innholdet om et flysted |
+| [`sjekk-endring`](.agents/skills/sjekk-endring/SKILL.md) | Før en pull request: testene, sjekkene og PR-malen |
+| [`dokumentasjon`](.agents/skills/dokumentasjon/SKILL.md) | Finn dokumentasjon som ikke stemmer med koden etter en endring |
+
+Agenten `dokumentasjon` gjør den samme gjennomgangen uten å endre noe, i Claude Code (`.claude/agents/`) og Copilot
+(`.github/agents/`). En ny skill legges i `.agents/skills/`, med en henvisning i `.claude/skills/` og en rad her.
+`test/agent-skills.test.js` sjekker at de er i takt.
