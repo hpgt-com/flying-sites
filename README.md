@@ -53,6 +53,7 @@ beslutningsnotat. Hemmeligheter skrives aldri ned, bare hvor de ligger.
 | `workers/site/` | Wrangler-oppsettet for Workeren `flysteder`, som serverer siden på Cloudflare. |
 | `src/_i18n/` | Ordbøker for norsk og engelsk (all fast tekst i maler og skript). |
 | `docs/` | Dokumentasjon, se over. |
+| `.agents/skills/`, `.claude/`, `.github/agents/` | Skills og agenter for kodeagenter (Claude Code, Codex, Copilot), se [AGENTS.md](AGENTS.md#skills-og-agenter). |
 
 Siden finnes på norsk og engelsk (`/en/`). Språkene er definert i `src/_data/languages.js`, og all fast tekst i maler
 og skript ligger i ordbøkene `src/_i18n/<språk>.json`. Et nytt språk legges til i `languages.js`, med en ordbok med
