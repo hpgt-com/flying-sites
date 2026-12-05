@@ -9,8 +9,8 @@ Luftrom, kraftlinjer, hindre og høyder endres sjelden, er trege å hente eller 
 
 ## Beslutning
 Slike data hentes av månedlige arbeidsflyter (`airspace.yml`, `obstacles.yml`) eller i bygget for nye GPX-filer, og
-committes til `src/_data/cache/`. Endringer kommer som pull requests fra GitHub-appen «HPGT Flying Sites», så en
-person ser diffen før den publiseres.
+committes til `src/_data/cache/`. Endringer kommer som pull requests fra GitHub-appen «HPGT Automation» (før «HPGT
+Flying Sites»), så en person ser diffen før den publiseres.
 
 ## Konsekvenser
 - Byggene er raske og avhenger ikke av at openAIP, NVE eller Overpass er oppe.

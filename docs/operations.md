@@ -215,7 +215,7 @@ lenger peker dit.
      legg til hemmeligheten `TURNSTILE_SECRET`.
   3. Sakene lages av klubbens **GitHub App**, så de vises som fra appen, og ingenting utløper: organisasjonen
      `hpgt-com` → Settings → Developer settings → GitHub Apps → New GitHub App. Navn «HPGT Flying Sites Reports» (en
-     egen app, ikke «HPGT Flying Sites», som har en nøkkel som kan endre koden), hjemmeside
+     egen app, ikke «HPGT Automation», som har en nøkkel som kan endre koden), hjemmeside
      `https://flysteder.hpgt.com`, Webhook av, rettigheter **Repository → Issues: Read and write** (ingenting annet),
      «Only on this account». Opprett den, noter **App ID**, og «Generate a private key» laster ned en `.pem`-fil.
      Deretter «Install App» → bare repoet `flying-sites`. Legg til hemmelighetene `REPORTS_APP_ID` (App ID, eller
@@ -425,23 +425,23 @@ lenger peker dit.
 - **Hent nå:** Actions → «Oppdater luftrom» → «Run workflow», eller `npm run airspace` lokalt.
 - Nøkkelen `OPENAIP_API_KEY` ligger i miljøet `automation` (se [Kontoer og hemmeligheter](#kontoer-og-hemmeligheter)).
   Oppdateringen virker ikke uten den.
-- **GitHub App «HPGT Flying Sites»**. Klubbens app for automatisering i GitHub Actions, brukt av arbeidsflytene for
-  luftrom og hindre til å åpne PR-ene sine. PR-ene får sjekkene som alle andre. GitHub Actions kan ikke lage pull
-  requests med sitt eget token i organisasjonen, så arbeidsflytene feiler hvis appen ikke er satt opp. Oppsett (en med
-  admin-tilgang til hpgt-com):
-  1. hpgt-com → Settings → Developer settings → GitHub Apps → New GitHub App. Navn «HPGT Flying Sites», hjemmeside
-     `https://flysteder.hpgt.com`, Webhook «Active» av. Repository permissions: Contents = Read and write, Pull
-     requests = Read and write (Metadata = Read legges til automatisk). Ingenting annet. «Only on this account». Gi den
-     bare det arbeidsflytene som bruker den, trenger, og utvid når en ny oppgave trenger mer. Alt som kjører utenfor
-     GitHub eller tar imot input fra publikum (som et skjema), skal ha en egen app.
-  2. På appsiden: noter **Client ID**, og «Generate a private key» (laster ned en `.pem`-fil).
-  3. «Install App» → hpgt-com → «Only select repositories» → flying-sites.
+- **GitHub App «HPGT Automation»**. Klubbens felles app for automatisering i GitHub Actions, også i hpgt-web og
+  competition. Her bruker arbeidsflytene for luftrom og hindre den til å åpne PR-ene sine, og
+  `dependabot-automerge.yml` til å slå på automatisk merge. PR-ene får sjekkene som alle andre. GitHub Actions kan ikke
+  lage pull requests med sitt eget token i organisasjonen, så arbeidsflytene feiler hvis appen ikke er satt opp. Den har
+  bare Contents og Pull requests (skrive). Alt som kjører utenfor GitHub eller tar imot input fra publikum (som et
+  skjema), skal ha en egen app. Oppsett i dette repoet (en med admin-tilgang til hpgt-com):
+  1. Appen finnes fra før (hpgt-com → Settings → Developer settings → GitHub Apps → «HPGT Automation»). Lages den på
+     nytt, står rettighetene i `org.apps` i `github.json` i operations.
+  2. På appsiden: noter **Client ID**, og «Generate a private key» (laster ned en `.pem`-fil). Hvert repo har sin egen
+     nøkkel, så en nøkkel kan trekkes tilbake uten å berøre de andre.
+  3. «Install App» → hpgt-com → legg flying-sites til blant repoene i installasjonen.
   4. Variabelen `APP_CLIENT_ID` (Client ID) under flying-sites → Settings → Secrets and variables → Actions →
      Variables, og hemmeligheten `APP_PRIVATE_KEY` (hele innholdet i `.pem`-filen) i miljøet `automation`. Slett så
      `.pem`-filen.
   5. Test appen: Actions → «Oppdater luftrom» → «Run workflow», kryss av «Test bare tokenet fra GitHub-appen». Jobben
      `test-app-token` får et token med lesetilgang fra appen og leser repoet; den henter ikke luftrom og åpner ingen PR.
-     Grønt betyr at appen virker. PR-ene kommer fra `hpgt-flying-sites[bot]`.
+     Grønt betyr at appen virker. PR-ene kommer fra `hpgt-automation[bot]`.
 - Merknader om luftrom (for eksempel at innflygingen går inn i Evenes CTR) står i stedsfilens `airspace`.
 - Tårnenes telefonnumre står bare i `src/_data/towers.json` (med navn per språk i `names`).
 
@@ -525,7 +525,7 @@ Navngiving før import: `Storlitinden_Takeoff_SE_1_DSC04968.jpg`, `Storlitinden_
 | Hva | Hvor | Brukes til |
 |---|---|---|
 | `OPENAIP_API_KEY` | GitHub → Settings → Environments → `automation` (bare `main`) | Månedlig henting av luftrom |
-| GitHub App «HPGT Flying Sites»: `APP_CLIENT_ID` (variabel), `APP_PRIVATE_KEY` (hemmelighet) | hpgt-com → Developer settings → GitHub Apps; variabelen under flying-sites → Settings → Secrets and variables, hemmeligheten i miljøet `automation` (bare `main`) | Automatisering i GitHub Actions (PR-ene for luftrom og hindre, så PR-sjekken kjører) |
+| GitHub App «HPGT Automation»: `APP_CLIENT_ID` (variabel), `APP_PRIVATE_KEY` (hemmelighet) | hpgt-com → Developer settings → GitHub Apps; variabelen under flying-sites → Settings → Secrets and variables, hemmeligheten i miljøet `automation` (bare `main`) | Automatisering i GitHub Actions (PR-ene for luftrom og hindre, så PR-sjekken kjører, og automatisk merge av Dependabot) |
 | Cloudflare-kontoen «HPGT» (eieren står under Manage account → Members, og bør være en klubbadresse) | dash.cloudflare.com | Siden (`flysteder.hpgt.com`), datatjenesten (`data.hpgt.com`) og «Meld fra» |
 | `HOLFUY_KEY` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | Holfuy-stasjonene |
 | `FROST_CLIENT_ID` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | METs stasjoner (Frost) |

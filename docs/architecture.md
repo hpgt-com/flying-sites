@@ -412,7 +412,7 @@ Cloudflare og aldri i GitHub. Verdiene skrives aldri ned her; se
 ```mermaid
 flowchart TB
   subgraph envs["GitHub-miljøer (bare main)"]
-    automation["automation<br/>openAIP-nøkkel, GitHub-appen<br/>«HPGT Flying Sites»"]
+    automation["automation<br/>openAIP-nøkkel, GitHub-appen<br/>«HPGT Automation»"]
     cloudflare["cloudflare<br/>tokens: publiserer bare Workeren «data»,<br/>publiserer bare Workeren «flysteder»"]
     backupenv["backup<br/>R2 med lesetilgang + B2-nøkkel for bøtta"]
     backupread["backup-read<br/>B2-nøkkel med lesetilgang"]
