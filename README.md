@@ -105,7 +105,7 @@ Andre kommandoer:
 - Endringer går via en gren og en pull request. PR-sjekken bygger siden og stopper ugyldige stedsfiler, brutte
   interne lenker, ugyldig HTML og alvorlige tilgjengelighetsfeil.
 - Luftrom hentes automatisk den 1. hver måned, og kraftlinjer og hindre den 2. Endringer kommer som en PR, som
-  gjennomgås før publisering.
+  merges av seg selv når sjekkene er grønne.
 - Dependabot foreslår oppdateringer av pakker og Actions én gang i måneden.
 - Sikkerhet (Content-Security-Policy, CodeQL, dependency review, zizmor, GitHub-innstillinger): se
   [SECURITY.md](SECURITY.md).

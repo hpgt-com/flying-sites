@@ -24,8 +24,8 @@ flowchart LR
   subgraph actions["GitHub Actions"]
     prcheck["PR-sjekk<br/>tester + bygg,<br/>lenker, HTML, axe"]
     deploy["Bygg og publiser<br/>ved merge<br/>(vær → bygg → publiser)"]
-    airspace["Oppdater luftrom<br/>den 1. hver måned → PR"]
-    obstacles["Oppdater kraftlinjer<br/>og hindre<br/>den 2. hver måned → PR"]
+    airspace["Oppdater luftrom<br/>den 1. hver måned → PR,<br/>merges av seg selv"]
+    obstacles["Oppdater kraftlinjer<br/>og hindre<br/>den 2. hver måned → PR,<br/>merges av seg selv"]
     dataworker["Publisering av datatjenesten<br/>(workers/data)"]
     scan["Kodeskanning<br/>CodeQL"]
   end
@@ -280,8 +280,8 @@ deploy», som publiserer det samme arkivet til Cloudflare og til GitHub Pages so
 | `pr-check.yml` | Hver PR | Tester, ESLint, bygg, lenkesjekk, HTML-validering og sjekken for malfeil som «[object Object]» (`build`); axe, atferdstester og ytelsesbudsjettet i Chromium på noen sider (`accessibility`); tørrkjøring av publiseringen av datatjenesten (`worker`); avhengighetsgjennomgang (pakker med kjente sårbarheter, `dependency-review`) og zizmor (sikkerhet i arbeidsflytene, `workflow-security`). |
 | `deploy.yml` | Push til `main`, manuelt | `weather` henter MET og Open-Meteo, `build` bygger med det været og hele Git-historikken (for «Sist endret») og stopper hvis en side har en malfeil som «[object Object]», `cloudflare` publiserer til Cloudflare (flysteder.hpgt.com) med tokenet i miljøet `cloudflare`, `deploy` publiserer det samme arkivet til GitHub Pages som reserve, og `attest` signerer byggeprovenance og en SBOM for arkivet (se [SECURITY.md](../SECURITY.md#verifisere-en-publisering)). `alert` åpner en sak når en jobb feiler. |
 | `data-worker.yml` | Push til `main` når datatjenesten, MET-koden eller stedene endres, manuelt | Publiserer datatjenesten (`workers/data`) til Cloudflare Workers, med tokenet i miljøet `cloudflare` (bare `main`). Ruller tilbake til forrige versjon hvis den nye ikke kjører, og åpner en sak når jobben feiler. |
-| `airspace.yml` | Den 1. hver måned, manuelt | Henter luftrom fra openAIP og åpner en PR hvis noe er endret. |
-| `obstacles.yml` | Den 2. hver måned, manuelt | Henter kraftlinjer og hindre fra NVE og OpenStreetMap og åpner en PR hvis noe er endret. Ingen hemmeligheter. |
+| `airspace.yml` | Den 1. hver måned, manuelt | Henter luftrom fra openAIP og åpner en PR, som merges av seg selv når sjekkene er grønne. |
+| `obstacles.yml` | Den 2. hver måned, manuelt | Henter kraftlinjer og hindre fra NVE og OpenStreetMap og åpner en PR hvis noe er endret, som merges av seg selv når sjekkene er grønne. Ingen hemmeligheter. |
 | `code-scanning.yml` | PR, push, mandager | CodeQL (sikkerhetsfeil i koden). |
 | `health.yml` | Hver time, manuelt | Sjekker datatjenesten utenfra (`/v1/status.json`) og åpner en sak når et datasett er for gammelt eller tjenesten ikke svarer, og lukker den når alt er i orden igjen. |
 | `scorecard.yml` | Push til `main`, mandager, endringer i grenbeskyttelsen | OpenSSF Scorecard (god praksis for forsyningskjeden). Resultatene ligger i Code scanning og bak merket i README. |
@@ -313,7 +313,7 @@ merker det.
 | Datatjenesten: status | Tjenestens egne kjøringer og datasett | `workers/data/src/health.js` | Hver planlagte kjøring registrerer hvilke kilder som kjørte og hvordan det gikk | Durable Object-tilstanden `health`, servert som `https://data.hpgt.com/v1/status.json` med alderen på hvert datasett mot grensen, startene som mangler og siste arkiverte dag | `health.yml` hver time |
 | Datatjenesten: flyaktivitet | Open Glider Network (som over) | `workers/data/src/sources/flights.js` | Hvert minutt | Per sted og dag turene, pilotene, minutter i lufta, lengst og høyest (`flight_days`, beholdes); dagens piloter med en saltet nøkkel som kastes neste dag; servert som `https://data.hpgt.com/v1/flights.json` | `flights.js` på stedssiden, `activity.js` på /flyaktivitet/ |
 | Datatjenesten: METs stasjoner | MET Frost (klient-ID `FROST_CLIENT_ID` i Cloudflare): stasjonene innenfor 50 km fra en start (Lofoten til Bardu), funnet én gang i døgnet | `workers/data/src/sources/frost.js` | Hvert 10. minutt | Som Holfuy-stasjonene (kilde `met`), servert i `/v1/stations.json` sammen med dem (`merge.js`) | Som Holfuy-stasjonene |
-| Kraftlinjer og hindre | NVE Nettanlegg og Vindkraft (`kart.nve.no`, NLOD), OpenStreetMap via Overpass (ODbL) | `lib/obstacles.js`, `scripts/update-obstacles.mjs` (`npm run obstacles`) | `obstacles.yml`, den 2. hver måned, som PR | `src/_data/cache/obstacles/` (`index.json` og `tiles/<row>_<column>.geojson`, committet, ett objekt per linje) | Kartlaget «Kraftlinjer og hindre» (`addObstacleLayer` i `common.js`) |
+| Kraftlinjer og hindre | NVE Nettanlegg og Vindkraft (`kart.nve.no`, NLOD), OpenStreetMap via Overpass (ODbL) | `lib/obstacles.js`, `scripts/update-obstacles.mjs` (`npm run obstacles`) | `obstacles.yml`, den 2. hver måned, som PR som merges av seg selv | `src/_data/cache/obstacles/` (`index.json` og `tiles/<row>_<column>.geojson`, committet, ett objekt per linje) | Kartlaget «Kraftlinjer og hindre» (`addObstacleLayer` i `common.js`) |
 | Høyder | Kartverkets høydedata | `lib/gpx.js` | I bygget, bare for nye eller endrede GPX-filer | `src/_data/cache/elevations/` (committet) | `sites.11tydata.js` |
 | Bilder | Stedsmappene | `lib/images.js`, `lib/site-images.js` | I bygget | `_site/img/` (mellomlagret i CI) | Stedssidene |
 
