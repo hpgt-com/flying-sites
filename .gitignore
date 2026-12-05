@@ -2,8 +2,10 @@ node_modules/
 _site/
 .cache/
 
-# Lokalt oppsett for forhåndsvisning i Claude-appen
-.claude/
+# Lokalt oppsett for forhåndsvisning i Claude-appen. Skills og agenter (se AGENTS.md) er med i repoet.
+.claude/*
+!.claude/skills/
+!.claude/agents/
 
 # Grunnlag fra designfasen (prototyper, uttrekk fra den gamle oversikten, gamle bilder).
 # Brukes ikke av bygget, og uttrekket inneholder originaltekster som ikke skal publiseres.
