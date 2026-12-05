@@ -7,7 +7,7 @@ name: Automatisk merge av Dependabot
 # tilgjengeligheten eller ytelsesbudsjettet blir stående. Wrangler er med, fordi den påkrevde sjekken «worker» pakker
 # datatjenesten med wrangler uten å publisere. Major-oppdateringer merges manuelt.
 #
-# Automatisk merge slås på med et token fra GitHub-appen «HPGT Flying Sites». En merge med GITHUB_TOKEN starter ikke
+# Automatisk merge slås på med et token fra GitHub-appen «HPGT Automation». En merge med GITHUB_TOKEN starter ikke
 # andre arbeidsflyter, så nettstedet ville ikke blitt publisert. Med pull_request_target får jobben de vanlige
 # secretene, ikke Dependabot-secretene, så nøkkelen hentes fra miljøet «automation» (bare main), der APP_PRIVATE_KEY
 # ligger fra før. Client ID er ikke hemmelig.
