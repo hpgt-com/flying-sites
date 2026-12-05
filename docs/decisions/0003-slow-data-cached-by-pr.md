@@ -1,6 +1,6 @@
 # 0003: Eksterne data som endres sjelden, mellomlagres i repoet og oppdateres med PR
 
-- **Status:** Vedtatt
+- **Status:** Erstattet av [0007](0007-external-data-merged-automatically.md) for gjennomgangen av PR-ene; mellomlagringen i repoet står
 - **Dato:** 2026-10
 
 ## Bakgrunn
