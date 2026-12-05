@@ -1,6 +1,7 @@
 # AGENTS.md
 
-Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen av prosjektet står i [README.md](README.md).
+Instruksjoner for kodeagenter og andre som jobber i repoet. Beskrivelsen av prosjektet står i [README.md](README.md),
+og prinsippene og hvem som bestemmer hva i [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Prosjektet
 

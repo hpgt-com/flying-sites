@@ -21,10 +21,13 @@ Rettelser, bilder eller nye opplysninger om et flysted meldes på en av disse m�
   sak her på GitHub.
 - Til noen i klubben, eller som en sak her på GitHub (krever konto).
 
+Har du fått tilgang til repoet, begynn med [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Dokumentasjon
 
 | Dokument | Innhold |
 |---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | For deg som skal bidra: hvor du begynner, prinsippene, hvem som bestemmer hva og hvor du finner noe å gjøre. |
 | [docs/open-data.md](docs/open-data.md) | De åpne datafilene (GeoJSON og KML): hvordan hvert flysted er bygget opp, feltene og lisensen. For apper og andre som bruker dataene. |
 | [docs/architecture.md](docs/architecture.md) | Hvordan siden henger sammen, med diagrammer: kilder, bygget, nettleseren, språk, publisering, funksjoner og hva som er planlagt. |
 | [docs/site-files.md](docs/site-files.md) | Formatet på stedsfilene: alle felt, tekst, nivå, bilder, tegning og oversettelse. |
