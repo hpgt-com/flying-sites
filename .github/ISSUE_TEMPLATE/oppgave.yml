@@ -1,0 +1,39 @@
+name: Oppgave eller idé
+description: Noe som bør gjøres med siden, koden eller driften, eller en idé til noe nytt.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Skriv så en annen kan ta oppgaven uten å spørre deg. Gjelder det et bestemt flysted, bruk heller
+        «Endringsforslag for et flysted». Saken er offentlig.
+  - type: textarea
+    id: what
+    attributes:
+      label: Hva og hvorfor
+      description: Hva bør gjøres, og hvilket problem løser det? For hvem?
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Ferdig når
+      description: Hvordan ser vi at oppgaven er gjort? For eksempel hva som vises på siden, eller hvilken test som er grønn.
+  - type: textarea
+    id: context
+    attributes:
+      label: Bakgrunn og avgrensninger
+      description: Kilder, lenker, filer i repoet, det som er prøvd, og det som ikke skal gjøres.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Område
+      options:
+        - Innhold om flystedene
+        - Utseende og funksjoner på siden
+        - Vær og vindvurdering
+        - Datatjenesten (data.hpgt.com)
+        - Drift, sikkerhet og arbeidsflyter
+        - Dokumentasjon
+    validations:
+      required: true
