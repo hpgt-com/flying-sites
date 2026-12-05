@@ -89,8 +89,9 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
 - Alle arbeidsflytene installerer med `npm ci --ignore-scripts`, så ingen pakkers installasjonsskript kjører i CI
   (ingen av avhengighetene trenger det). En ny avhengighet som trenger det, får bygget til å feile og må vurderes
   først.
-- PR-sjekken kjører `npm audit signatures` for `workers/data`, så en pakke som ikke er signert av registeret, stopper
-  merge. Selve siden kan ikke kjøre sjekken: Eleventy installerer `@11ty/nunjucks` under aliaset `nunjucks`, og
+- PR-sjekken kjører `npm audit signatures` for `workers/data` (`scripts/audit-signatures.mjs`), så en pakke som ikke
+  er signert av registeret, stopper merge. Svarer registeret feil (`FETCH_ERROR`), prøver skriptet igjen i inntil fire
+  minutter. En ugyldig eller manglende signatur stopper med en gang. Selve siden kan ikke kjøre sjekken: Eleventy installerer `@11ty/nunjucks` under aliaset `nunjucks`, og
   `npm audit signatures` slår opp navnet på aliaset, som ikke finnes i den versjonen. Integritetshashene i
   `package-lock.json` sjekkes likevel av `npm ci`.
 - Arbeidsflyten for luftrom er delt i to jobber: `fetch` installerer npm-pakkene (`npm ci --ignore-scripts`) og
