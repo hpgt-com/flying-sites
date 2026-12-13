@@ -28,7 +28,8 @@ export default function (eleventyConfig) {
   });
   eleventyConfig.addPassthroughCopy({ "node_modules/leaflet.markercluster/dist/leaflet.markercluster.js": "assets/leaflet-markercluster/leaflet.markercluster.js" });
   // Skrifter fra Fontsource (SIL OFL 1.1), bare latinsk utvalg og vektene som brukes. @font-face er i src/assets/css/fonts.css.
-  for (const [pkg, weights] of [["barlow", [400, 600]], ["barlow-condensed", [700]]]) {
+  // Inter Tight og IBM Plex Mono er for hpgt.com-temaet (?design=hpgt, se docs/architecture.md).
+  for (const [pkg, weights] of [["barlow", [400, 600]], ["barlow-condensed", [700]], ["inter-tight", [400, 600, 800]], ["ibm-plex-mono", [600]]]) {
     for (const w of weights) {
       eleventyConfig.addPassthroughCopy({ [`node_modules/@fontsource/${pkg}/files/${pkg}-latin-${w}-normal.woff2`]: `assets/fonts/${pkg}-latin-${w}-normal.woff2` });
     }
