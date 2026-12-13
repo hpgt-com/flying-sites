@@ -457,6 +457,12 @@ Hovedfunksjonene. Detaljene står i [SPEC.md](../SPEC.md).
 
 - **Grunnlaget:** en Eleventy-side, med én fil per sted og validering, en fast sidemal, et Leaflet-kart med
   Kartverket som bakgrunnskart, mørk modus og fargeblindvennlige farger.
+- **hpgt.com-temaet (utprøving):** fargene, skriftene (Inter Tight og IBM Plex Mono) og overskriftene fra hpgt.com,
+  slått på i én nettleser med `?design=hpgt` på en hvilken som helst side og av igjen med `?design=standard`.
+  `theme-init.js` lagrer valget (localStorage `design`) og setter `data-design="hpgt"` på `<html>`, og alt temaet
+  endrer, står i én blokk nederst i `styles.css` under `:root[data-design="hpgt"]`. Uten valget er siden uendret, og
+  de nye skriftene lastes bare ned når temaet er på. Vindfargene og de fargeblindvennlige fargene er de samme. Skal
+  temaet bli standard, flyttes verdiene inn i `:root` og blokken fjernes.
 - **Forsiden:** kart med vindroser og klynger (på mobil blir det liggende øverst og krymper mens listen ruller), søk,
   filtre for retning, nivå og kategori, et kort for valgt sted, og fanene Flysteder og Vær.
 - **Vindvurdering fra MET:** «Kan passe», «Usikkert», «For mye vind» og «Passer ikke» for hver time i varselet (en

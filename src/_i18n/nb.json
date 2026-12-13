@@ -912,7 +912,7 @@
     "privacyTitle": "Personvern",
     "privacyStats": "Siden teller besøk anonymt med {goatcounter}, uten informasjonskapsler. Det telles hvilke sider som blir besøkt og noen klikk (for eksempel faner, filtre og kartlag), ikke hvem som besøker dem.",
     "privacySearch": "Det du skriver i søkefeltet, blir aldri sendt noe sted. Søk uten treff telles bare som et antall.",
-    "privacyStorage": "Valgene for fargemodus og fargeblindvennlige farger lagres bare i nettleseren din. Når du har besøkt en side, kan nettleseren lagre den, og kartflisene du har sett, så den virker uten nett.",
+    "privacyStorage": "Valgene for fargemodus, fargeblindvennlige farger og utprøvingen av hpgt.com-designet lagres bare i nettleseren din. Når du har besøkt en side, kan nettleseren lagre den, og kartflisene du har sett, så den virker uten nett.",
     "privacyThirdParty": "Kart, satellittbilder, termikk, radar og Yr-meteogrammet hentes fra tjenestene som lager dem, og de ser da IP-adressen din, slik alle nettsider gjør. Skriftene ligger på siden selv.",
     "privacyReport": "«Meld fra om endring» på stedssidene sender det du skriver til klubben som en offentlig sak på GitHub, med navnet bare hvis du skriver det. Cloudflare Turnstile sjekker at det ikke er en robot, og lastes bare når du åpner skjemaet. Datatjenesten teller meldingene per dag, og per avsender som en kode laget av IP-adressen (en hash, ikke adressen selv). Koden slettes dagen etter.",
     "privacyData": "Varselet og målingene hentes fra klubbens egen datatjeneste på Cloudflare, som ser IP-adressen din som andre nettsider. Den lagrer bare værdata (målingene i 7 dager, eldre i et arkiv), ingen opplysninger om deg.",

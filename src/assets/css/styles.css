@@ -2094,3 +2094,85 @@ body.sheet-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- hpgt.com-temaet (utprøving) ----------
+   Farger, skrifter og overskrifter fra hpgt.com, slått på med ?design=hpgt (theme-init.js setter data-design på
+   <html>). Uten valget gjelder ingenting her, og standarddesignet over er uendret. Vindfargene (grønn, gul, rød, grå)
+   og de fargeblindvennlige fargene er de samme i begge. Se docs/architecture.md «hpgt.com-temaet». */
+:root[data-design="hpgt"] {
+  --bg: #EEF2F7;
+  --text: #0E1B2B;
+  --muted: #56657A;
+  --line: #CCD7E4;
+  --fjord: #1569A8;
+  --link: #1569A8;
+  --dir-primary: #0B2340;
+  --dir-primary-text: #FFFFFF;
+  --possible: #8FB6D9;
+  --notice-bg: #FDF3E1;
+  --notice-line: #F2A33A;
+  --notice-text: #3B2A10;
+  --notice-icon: #B86E0B;
+  --surface: #E2EAF3;
+  --rose-border: #A3B3C6;
+  --inverse-bg: #0B2340;
+  --line-soft: #D9E2EC;
+  --grid: #E2EAF3;
+  --area: #DDE6F0;
+  --map-ink: #0E1B2B;
+  --radius: 8px;
+  --font-heading: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+:root[data-design="hpgt"][data-theme="dark"] {
+  --bg: #0B131D;
+  --text: #E6EDF5;
+  --muted: #9AABBF;
+  --line: #24364B;
+  --fjord: #2A77B5;
+  --link: #8CCAF4;
+  --dir-primary: #5FB0EA;
+  --dir-primary-text: #07182C;
+  --possible: #2C5677;
+  --notice-bg: #2E2210;
+  --notice-line: #C98A2A;
+  --notice-text: #F5E2BF;
+  --notice-icon: #F2A33A;
+  --surface: #16263A;
+  --rose-border: #3E5470;
+  --card: #111C29;
+  --inverse-bg: #E6EDF5;
+  --inverse-text: #0B131D;
+  --rose-none: #16263A;
+  --line-soft: #1C2D40;
+  --grid: #1A2A3D;
+  --area: #16263A;
+  --map-ink: #EEF2F7;
+}
+/* Hvite flater på kartet og rosen på toppbildet har de lyse fargene også i mørkt tema. Lenkene er litt mørkere,
+   fordi krediteringen ligger halvgjennomsiktig over det mørke kartet. */
+:root[data-design="hpgt"][data-theme="dark"] :is(.leaflet-popup, .leaflet-tooltip, .leaflet-control, .rose-marker),
+:root[data-design="hpgt"] .hero__rose {
+  --bg: #EEF2F7; --text: #0E1B2B; --muted: #56657A; --line: #CCD7E4; --fjord: #1569A8; --link: #0F5A93;
+  --dir-primary: #0B2340; --dir-primary-text: #FFFFFF; --possible: #8FB6D9; --rose-border: #A3B3C6; --card: #FFFFFF; --rose-none: #FFFFFF;
+  color: var(--text);
+}
+/* Overskriftene: tette og fete som på hpgt.com. Inter Tight er bredere enn Barlow Condensed, så de er litt mindre. */
+:root[data-design="hpgt"] :is(h1, h2) { font-weight: 800; letter-spacing: -0.04em; }
+:root[data-design="hpgt"] h1 { font-size: 40px; letter-spacing: -0.05em; }
+:root[data-design="hpgt"] h2 { font-size: 24px; }
+:root[data-design="hpgt"] h3 { font-weight: 700; letter-spacing: -0.01em; }
+:root[data-design="hpgt"] :is(.logo, .topbar a.logo) { font-weight: 800; font-size: 21px; letter-spacing: -0.04em; }
+:root[data-design="hpgt"] .home__intro h1 { font-size: 30px; letter-spacing: -0.05em; }
+/* De små overtitlene i versaler: monospace, som på hpgt.com. */
+:root[data-design="hpgt"] :is(.home__eyebrow, .hero__eyebrow, .site-page__body .block--now .now-eyebrow, .results h2, .link-group__title, .weather-page__label, .weather-tile__label, .met-stations__table thead th) {
+  font-family: var(--font-mono); font-weight: 600; font-size: 11px; letter-spacing: 0.14em;
+}
+:root[data-design="hpgt"] .home__eyebrow::before, :root[data-design="hpgt"] .hero__eyebrow::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #F2A33A; vertical-align: 1px;
+}
+:root[data-design="hpgt"] :is(.block--now .site-wind .site-wind__word, .access-stats strong, .status-summary dd, .weather-row__wind, .weather-tile__big) {
+  font-weight: 800; letter-spacing: -0.04em;
+}
+:root[data-design="hpgt"] .hero__status a { color: color-mix(in srgb, var(--r) 40%, #0E1B2B); }

@@ -11,3 +11,10 @@
 @font-face { font-family: "Barlow Fallback"; font-style: normal; font-weight: 400; src: local("Arial"), local("Helvetica Neue"), local("Helvetica"), local("Liberation Sans"); size-adjust: 96.1%; ascent-override: 100%; descent-override: 20%; line-gap-override: 0%; }
 @font-face { font-family: "Barlow Fallback"; font-style: normal; font-weight: 600 700; src: local("Arial Bold"), local("Arial-BoldMT"), local("Helvetica Neue Bold"), local("Helvetica Bold"), local("Liberation Sans Bold"); size-adjust: 90.6%; ascent-override: 100%; descent-override: 20%; line-gap-override: 0%; }
 @font-face { font-family: "Barlow Condensed Fallback"; font-style: normal; font-weight: 700; src: local("Arial Bold"), local("Arial-BoldMT"), local("Helvetica Neue Bold"), local("Helvetica Bold"), local("Liberation Sans Bold"); size-adjust: 75.7%; ascent-override: 100%; descent-override: 20%; line-gap-override: 0%; }
+
+/* hpgt.com-temaet (?design=hpgt): de samme skriftene som på hpgt.com. Lastes bare ned når temaet er slått på, fordi
+   nettleseren bare henter en @font-face som brukes. */
+@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 400; font-display: swap; src: url("../fonts/inter-tight-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 600; font-display: swap; src: url("../fonts/inter-tight-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 700 800; font-display: swap; src: url("../fonts/inter-tight-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500 700; font-display: swap; src: url("../fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2"); }
