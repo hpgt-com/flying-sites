@@ -458,7 +458,7 @@ Hovedfunksjonene. Detaljene står i [SPEC.md](../SPEC.md).
 - **Grunnlaget:** en Eleventy-side, med én fil per sted og validering, en fast sidemal, et Leaflet-kart med
   Kartverket som bakgrunnskart, mørk modus og fargeblindvennlige farger.
 - **hpgt.com-temaet (utprøving):** fargene, skriftene (Inter Tight og IBM Plex Mono), overskriftene og formen
-  (mindre avrundede kort uten skygge og en større tittel i toppbildet) fra hpgt.com,
+  (mindre avrundede kort uten skygge, firkantede flystedskort på forsiden og en større tittel i toppbildet) fra hpgt.com,
   slått på i én nettleser med `?design=hpgt` på en hvilken som helst side og av igjen med `?design=standard`.
   `theme-init.js` lagrer valget (localStorage `design`) og setter `data-design="hpgt"` på `<html>`, og alt temaet
   endrer, står i én blokk nederst i `styles.css` under `:root[data-design="hpgt"]`. Uten valget er siden uendret, og

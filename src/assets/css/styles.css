@@ -647,6 +647,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 .results__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .results__name { font-weight: 700; font-size: 18px; }
 .results__elev { font-size: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.results__place { margin-top: -4px; font-size: 13px; line-height: 1.3; color: var(--muted); }
 .selected__elev { margin: -2px 0 0; font-size: 14px; color: var(--muted); }
 .results .direction { font-size: 13px; padding: 1px 6px; min-width: 26px; }
 .results .direction--none { padding: 0 5px; }
@@ -2195,3 +2196,15 @@ body.sheet-open { overflow: hidden; }
   :root[data-design="hpgt"] .hero h1 { font-size: 80px; }
   :root[data-design="hpgt"] .action-bar { border-radius: 8px; }
 }
+/* Flystedskortene på forsiden: firkantede kort med tynn kant som på hpgt.com, navnet tett og fett, høyden og
+   retningsmerkene i monospace. Retningsmerkene gjelder også stedssidene og filteret. */
+:root[data-design="hpgt"] .results__item { border-radius: 4px; border-color: var(--line); box-shadow: none; }
+:root[data-design="hpgt"] .results__item:hover { border-color: #1F86D1; }
+:root[data-design="hpgt"] .results__name { font-size: 19px; font-weight: 800; letter-spacing: -0.03em; }
+:root[data-design="hpgt"] .results__elev { font-family: var(--font-mono); font-size: 12px; }
+:root[data-design="hpgt"] .results__place { font-family: var(--font-mono); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--fjord); }
+:root[data-design="hpgt"][data-theme="dark"] .results__place { color: var(--link); }
+:root[data-design="hpgt"] .direction { border-radius: 3px; font-family: var(--font-mono); font-size: 12px; }
+:root[data-design="hpgt"] .results .direction { font-size: 12px; }
+:root[data-design="hpgt"] .results__more { border-radius: 4px; }
+:root[data-design="hpgt"][data-theme="dark"] .results__rose { --dir-primary: #0B2340; --possible: #8FB6D9; --rose-border: #A3B3C6; --rose-none: #FFFFFF; --map-ink: #0E1B2B; }

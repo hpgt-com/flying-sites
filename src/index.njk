@@ -123,8 +123,10 @@ scripts:
                   tekst. -#}
               <span class="results__rose" aria-hidden="true"></span>
               <span class="results__body">
-                {#- Starthøyde til høyre for navnet, når den er registrert. -#}
+                {#- Starthøyde til høyre for navnet, når den er registrert. Kommunen på linjen under. -#}
                 <span class="results__head"><span class="results__name">{{ s.data.name }}</span>{% if s.data.elevation and s.data.elevation.launch_masl %}<span class="results__elev">{{ s.data.elevation.launch_masl }} {{ t.units.masl }}</span>{% endif %}</span>
+                {#- Kommunen starten ligger i, under navnet. -#}
+                <span class="results__place">{{ s.data.municipality }}</span>
                 <span class="directions">{% for code in (s.data.wind_directions.primary.concat(s.data.wind_directions.possible or [])) | sortDirections %}{{ m.directionBadge(code, s.data.wind_directions) }}{% endfor %}</span>
               </span>
             </button>
