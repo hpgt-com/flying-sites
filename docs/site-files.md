@@ -25,7 +25,7 @@ aldri som gjetninger.
 | `name`, `id` | Navnet som vises, og id-en (samme som mappenavnet). |
 | `status`, `reviewed` | `draft` eller `reviewed`. `reviewed` krever `reviewed.by` (navn) og `reviewed.date` (`'2026-10-06'`). |
 | `region` | For eksempel «Harstad og Kvæfjord» eller «Lofoten». Kartet på forsiden åpner over regionen i `src/_data/site.js`. |
-| `municipality` | Kommunen starten ligger i, fra Kartverket (for eksempel «Kvæfjord»). Påkrevd. Søket på forsiden finner flystedet på kommune og region. |
+| `municipality` | Kommunen starten ligger i, fra Kartverket (for eksempel «Kvæfjord»). Påkrevd. Vises på kortet på forsiden og over navnet på stedssiden. Søket på forsiden finner flystedet på kommune og region. |
 | `external` | `flightlog_id`, `yr_id` (stedet på Yr nærmest starten). |
 | `level` | `PP2`–`PP5`. Se [Nivå](#nivå). |
 | `training_site` | `true` for en kursplass. |
