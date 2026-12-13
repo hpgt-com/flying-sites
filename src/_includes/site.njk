@@ -40,7 +40,8 @@ scripts:
         «Vinden nå – kan det passe?» rett under. -#}
     {% if wind_directions.primary.length %}<div class="hero__rose">{{ m.rose(wind_directions, 104) }}</div>{% endif %}
     <div class="hero__text">
-      {% if region %}<span class="hero__eyebrow">{{ region }}</span>{% endif %}
+      {#- Kommunen starten ligger i, som på kortene på forsiden. Regionen (som «Harstad og Kvæfjord») bare når kommunen mangler. -#}
+      {% if municipality or region %}<span class="hero__eyebrow">{{ municipality or region }}</span>{% endif %}
       <h1 id="site-name">{{ name }}</h1>
       <ul class="hero__chips" aria-label="{{ t.site.keyFacts }}">
         {#- Vurderingen nå fra «Vinden nå – kan det passe?» (site-wind.js), så den ses først. Lenker ned til boksen. -#}
