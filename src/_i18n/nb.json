@@ -126,7 +126,6 @@
     "dayPlanTitle": "Når kan det passe?",
     "dayPlanNote": "Tidsrom i dagslys der vindvarselet fra MET kan passe (grønt) eller er usikkert (gult), for stedene som passer filtrene. Bak tidsrommet står vanligste retning, middelvind og høyeste kast i parentes (m/s). Grov vurdering, sjekk alltid selv.",
     "openDataDocs": "Om dataformatet",
-    "eyebrow": "Harstad, Kvæfjord og omegn",
     "allDirections": "Alle retninger",
     "directionHelp": "Trykk på retningene vinden kommer fra. Du kan velge flere.",
     "tapAgain": "Trykk igjen for å åpne flystedet ›",

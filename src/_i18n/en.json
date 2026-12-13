@@ -126,7 +126,6 @@
     "dayPlanTitle": "When might it work?",
     "dayPlanNote": "Daylight periods where the MET wind forecast might work (green) or is uncertain (yellow), for the sites matching the filters. After each period: most common direction, mean wind and highest gust in brackets (m/s). Rough assessment, always check for yourself.",
     "openDataDocs": "About the data format",
-    "eyebrow": "Harstad, Kvæfjord and around",
     "allDirections": "All directions",
     "directionHelp": "Tap the directions the wind comes from. You can choose several.",
     "tapAgain": "Tap again to open the site ›",

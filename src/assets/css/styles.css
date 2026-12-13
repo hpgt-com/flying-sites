@@ -506,8 +506,6 @@ p { margin: 0; }
 .topbar a.logo { font: 700 24px/1 var(--font-heading); color: var(--text); text-decoration: none; }
 a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; border-radius: 8px; }
 .home__intro { order: 2; display: flex; flex-direction: column; gap: 2px; }
-.home__eyebrow { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fjord); }
-[data-theme="dark"] .home__eyebrow { color: var(--link); }
 /* Et helt antall piksler høyt (1,05 × 30 ville vært 31,5): med en halv piksel over ligger kartflisene på halve
    enhetspiksler på mobil, og det tegner en hårstrek mellom flisradene. */
 .home__intro h1 { font-size: 30px; line-height: 32px; }
@@ -2166,10 +2164,10 @@ body.sheet-open { overflow: hidden; }
 :root[data-design="hpgt"] :is(.logo, .topbar a.logo) { font-weight: 800; font-size: 21px; letter-spacing: -0.04em; }
 :root[data-design="hpgt"] .home__intro h1 { font-size: 30px; letter-spacing: -0.05em; }
 /* De små overtitlene i versaler: monospace, som på hpgt.com. */
-:root[data-design="hpgt"] :is(.home__eyebrow, .hero__eyebrow, .site-page__body .block--now .now-eyebrow, .results h2, .link-group__title, .weather-page__label, .weather-tile__label, .met-stations__table thead th) {
+:root[data-design="hpgt"] :is(.hero__eyebrow, .site-page__body .block--now .now-eyebrow, .results h2, .link-group__title, .weather-page__label, .weather-tile__label, .met-stations__table thead th) {
   font-family: var(--font-mono); font-weight: 600; font-size: 11px; letter-spacing: 0.14em;
 }
-:root[data-design="hpgt"] .home__eyebrow::before, :root[data-design="hpgt"] .hero__eyebrow::before {
+:root[data-design="hpgt"] .hero__eyebrow::before {
   content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #F2A33A; vertical-align: 1px;
 }
 :root[data-design="hpgt"] :is(.block--now .site-wind .site-wind__word, .access-stats strong, .status-summary dd, .weather-row__wind, .weather-tile__big) {
