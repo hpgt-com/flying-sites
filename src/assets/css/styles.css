@@ -2176,3 +2176,24 @@ body.sheet-open { overflow: hidden; }
   font-weight: 800; letter-spacing: -0.04em;
 }
 :root[data-design="hpgt"] .hero__status a { color: color-mix(in srgb, var(--r) 40%, #0E1B2B); }
+/* Formen fra hpgt.com: mindre avrundede kort uten skygge, en større og tettere tittel i toppbildet, og den blå
+   overtonen fra toppbildet på hpgt.com. Samme oppsett som standarddesignet, bare strammere. */
+:root[data-design="hpgt"] .hero { background: linear-gradient(160deg, #1569A8, #0B2340); }
+:root[data-design="hpgt"] .hero::after { background: linear-gradient(180deg, rgba(11, 35, 64, 0.1) 0%, rgba(11, 35, 64, 0.35) 45%, rgba(10, 36, 68, 0.9) 100%); }
+:root[data-design="hpgt"] .hero h1 { font-size: 52px; font-weight: 900; letter-spacing: -0.06em; line-height: 0.9; }
+:root[data-design="hpgt"] .hero__eyebrow { color: #9FD3F5; }
+:root[data-design="hpgt"] .hero__back { background: rgba(5, 10, 18, 0.55); }
+:root[data-design="hpgt"] .hero__back:hover { background: rgba(5, 10, 18, 0.75); }
+:root[data-design="hpgt"] .hero__chips li:not(.hero__status) { background: rgba(5, 10, 18, 0.35); border: 1.5px solid rgba(255, 255, 255, 0.8); font-weight: 700; }
+:root[data-design="hpgt"] .site-page__body .block:not(.block--notice) { border: 1px solid var(--line); border-radius: 8px; box-shadow: none; }
+:root[data-design="hpgt"] .site-page__body .block h2 { font-size: 28px; letter-spacing: -0.045em; }
+:root[data-design="hpgt"] .block--notice { border-width: 1.5px; border-radius: 8px; }
+:root[data-design="hpgt"] :is(.results__item, .selected, .station, .weather-row, .day-plan, .big-btn, .action-bar a) { border-radius: 6px; }
+:root[data-design="hpgt"] .hour-card { border-radius: 6px; }
+:root[data-design="hpgt"] .site-cluster__ring { font-family: var(--font-heading); font-weight: 800; }
+:root[data-design="hpgt"] :is(.hero__status[data-rating="maybe"] .hero__status-icon, .block--now[data-rating="maybe"] .site-wind .site-wind__icon, .hour-card--maybe .hour-card__icon) { color: #0E1B2B; }
+@media (min-width: 800px) {
+  :root[data-design="hpgt"] .hero { border-radius: 8px; }
+  :root[data-design="hpgt"] .hero h1 { font-size: 80px; }
+  :root[data-design="hpgt"] .action-bar { border-radius: 8px; }
+}
