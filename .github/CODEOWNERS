@@ -1,5 +1,6 @@
 # Hvem som eier hva i repoet. GitHub ber disse om review på PR-er som endrer filene.
-# Workflowene og sikkerhetsoppsettet er de mest følsomme filene.
-*                 @hpgt-com/maintainers
+# Workflowene og sikkerhetsoppsettet er de mest følsomme filene, så bare de har eier.
+# Review fra eierne kreves ikke for å merge. Filen styrer hvem som får varsel, og en linje
+# for hele repoet (`*`) ville gitt hele teamet e-post om hver PR.
 /.github/         @hpgt-com/maintainers
 /SECURITY.md      @hpgt-com/maintainers
