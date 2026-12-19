@@ -20,6 +20,8 @@ access:
 links:
   - title: Sollifjellet alpinsenter
     text: Opening hours for the lift
+  - title: Night flying under floodlights
+    text: The club's rules for flying when Sollia is open with floodlights
 ---
 
 One of the club's most used sites. People fly here all year round, for everything from short sled runs to thermals and nice XC flights.
@@ -27,6 +29,8 @@ One of the club's most used sites. People fly here all year round, for everythin
 ## Launch
 
 Large launch area on the top, with good ground in winter and somewhat rocky in summer. SPG mainly launch on the left side of the lift and land in a separate landing field in the forest (see «SPG landing» on the map).
+
+In the dark, flying is only allowed when Sollia is open with the floodlights on, as organised flying with a duty officer. It requires a separate floodlight check-out and a flashing light on the pilot. See «Night flying under floodlights» under Links.
 
 ## Landing
 
