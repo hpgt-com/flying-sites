@@ -211,9 +211,9 @@ Funn:
 - `docs/decisions/0009-site-editor.md:61` viste til `docs/security.md`. Filen heter `SECURITY.md` og ligger i roten.
   Rettet i PR #360.
 - `docs/operations.md` nevnte grensene for varsel, stasjoner, høydevind og verifisering, men ikke for prognosenettene
-  (`grid` 400 min, `grid-wide` 760 min i `workers/data/src/health.js`). Rettet, og `test/docs-numbers.test.js` sjekker
-  nå at tallene er de samme som i koden.
-- `README.md` sa `npm ci`. `AGENTS.md` og `CONTRIBUTING.md` sier `npm ci --ignore-scripts`. Rettet.
+  (`grid` 400 min, `grid-wide` 760 min i `workers/data/src/health.js`). Rettet i PR #363, og `test/docs-numbers.test.js`
+  sjekker nå at tallene er de samme som i koden.
+- `README.md` sa `npm ci`. `AGENTS.md` og `CONTRIBUTING.md` sier `npm ci --ignore-scripts`. Rettet i PR #363.
 
 Generelt: dokumentasjonen er grundig, men lang (operations 720 linjer). Tall som finnes i koden (intervaller, grenser,
 miljøer), drifter lett. Løsning: la en test sjekke at tallene i dokumentasjonen er de samme som i koden (`INTERVALS`,

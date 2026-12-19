@@ -1,6 +1,6 @@
 # 0010: Innstillingene som kode (OpenTofu), og Azure bare til kopi og tilstand
 
-- **Status:** Foreslått
+- **Status:** Foreslått (konsept: skal diskuteres før noe lages)
 - **Dato:** 2026-12-19
 
 ## Bakgrunn

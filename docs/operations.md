@@ -132,15 +132,23 @@ lenger peker dit.
   `data`, lagt til for hånd i Cloudflare (Workers & Pages → data → Settings → Domains & Routes → Add → Custom domain →
   `data.hpgt.com`); Cloudflare lager DNS-posten og sertifikatet. Den står ikke i `wrangler.toml`, fordi
   publiseringstokenet bare kan publisere Workeren og ikke kan lage DNS-poster, og publiseringer lar den være som den er.
+- **Grense per adresse (for hånd, i sonen hpgt.com):** Security → WAF → Rate limiting rules → én regel «data.hpgt.com
+  per IP»: `http.host eq "data.hpgt.com"`, 60 forespørsler per 10 sekunder per IP, handling Block i 10 sekunder.
+  Gratisplanen har én slik regel. Den hindrer at én adresse bruker opp Workerens 100 000 forespørsler i døgnet, som
+  ville stoppet siden for alle. En vanlig sidevisning bruker under 10, og kartet spør etter piloter hvert 10. sekund.
+- **Browser Cache TTL (for hånd):** Caching → Configuration → Browser Cache TTL: «Respect Existing Headers». Ellers
+  setter Cloudflare `max-age=14400` på svar fra Workerens buffer. Workeren setter hodet på nytt selv (`cache.js`,
+  `live.js`), så dette er en ekstra sikring.
 
 ## Helsesjekk for datatjenesten
 
 - `https://data.hpgt.com/v1/status.json` (`workers/data/src/health.js`) viser for hver kilde når den sist kjørte, sist
   lyktes og siste feil, og hvor lang tid kjøringene tar (`lastMs`, `avgMs` som glidende snitt, `maxMs` den tregeste i
   dag: en feil på 20 000 ms er et tidsavbrudd, en suksess på 8 000 en treg kilde). For hvert datasett viser den når det
-  sist ble skrevet og om det er innenfor grensen (varsel 60 min, stasjoner 15, høydevind 90, verifisering 90, nært prognosenett 400, vidt prognosenett 760), hvilke
+  sist ble skrevet og om det er innenfor grensen (varsel 60 min, stasjoner 15, høydevind 90, verifisering 90), hvilke
   startsteder varselet og høydevinden mangler, og siste arkiverte dag per stasjonskilde. `"ok": false` når et datasett
-  er for gammelt.
+  er for gammelt. «Meld fra» vises som kilden `report`: når GitHub sist tok imot en sak (`ok`), og siste feil.
+  Helsesjekken melder fra når saker ikke har kunnet lages på et døgn, som for de andre kildene.
 - «Helsesjekk for datatjenesten» (`health.yml`) sjekker den utenfra hver time. Når noe er galt, åpner den saken
   «Datatjenesten: data mangler eller er for gamle» (eller kommenterer på den åpne), og lukker den når alt er i orden
   igjen. GitHub kan kjøre den sent, så et problem kan bruke en time eller to på å vises. Kjør den nå: Actions → «Data
