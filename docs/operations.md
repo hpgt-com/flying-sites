@@ -328,7 +328,8 @@ lenger peker dit.
      og `REPORT_IMAGE_VIEWERS` med redaktørenes e-postadresser, kommaseparert (ikke i repoet).
   3. Sjekk at `https://data.hpgt.com/v1/report-images/00000000000000000000000000000000/1.jpg` ber om innlogging, gir
      404 etter innlogging som redaktør, og 403 for en adresse som ikke står i `REPORT_IMAGE_VIEWERS`.
-  4. Sett `reportImages: true` i `src/_data/site.js` i en pull request. Da vises bildefeltet i skjemaene.
+  4. Sett `reportImages: true` i `src/_data/site.js` i en pull request. Da vises bildefeltet i skjemaene. Slått på
+     19.12.2026.
   - Uten alle fire svarer opplastingen 503, og en melding med bilder avvises («no-images»). Selv om Access-regelen
     skulle mangle eller slippe inn for mange, viser Workeren bare bilder til en gyldig JWT fra Access med riktig AUD
     og en adresse i listen.
