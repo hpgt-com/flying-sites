@@ -42,6 +42,14 @@ test("cache: et datasett leses fra lageret én gang i minuttet, uansett spørres
       assert.match(res.headers.get("cache-control"), /max-age=60/);
       assert.equal(res.headers.get("content-security-policy"), "default-src 'none'; frame-ancestors 'none'");
     }
+    // Cloudflare kan bytte ut cache-control i bufferen med sonens Browser Cache TTL (fire timer).
+    const stored = cache.entries.get("https://data.test/v1/forecast.json");
+    const h = new Headers(stored.headers);
+    h.set("cache-control", "public, max-age=14400");
+    cache.entries.set("https://data.test/v1/forecast.json", new Response(await stored.clone().text(), { headers: h }));
+    const hit = await worker.fetch(new Request("https://data.test/v1/forecast.json"), svc.env, {});
+    assert.equal(hit.headers.get("cache-control"), "public, max-age=60", "nettleseren får bufferens egen tid, ikke sonens");
+    assert.equal(hit.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
     const head = await worker.fetch(new Request("https://data.test/v1/forecast.json", { method: "HEAD" }), svc.env, {});
     assert.equal(head.status, 200);
     assert.equal(await head.text(), "");
