@@ -92,6 +92,12 @@ avvises forslaget, og det må lastes inn på nytt.
 **Det appen ikke endrer:** luftrommet (arbeidsflyten for luftrom), gangrutene (GPX), bildene og tegningen. De endres i
 repoet som før. Bilder fra medlemmer kommer via «Meld fra».
 
+**Utseendet** er det samme som på nettstedet. `scripts/build-editor.mjs` lager `theme.css` fra fargene i `:root` i
+`src/assets/css/styles.css`, med mørkt tema etter innstillingen på enheten, og kopierer Barlow-skriftene og ikonet ved
+hver publisering. Endrer du fargene på nettstedet, følger appen etter av seg selv. Komponentene i
+`workers/editor/public/app.css` (toppfeltet, knappene, feltene, merkelappene og vindrosen) er kopiert fra
+`styles.css` og må endres for hånd.
+
 **Sette den opp** (én gang, av en med tilgang til Cloudflare og GitHub-organisasjonen):
 1. **D1:** Cloudflare → Storage & Databases → D1 → Create, navn `flysteder-editor`, plassering EU. Legg ID-en i
    `database_id` i `workers/editor/wrangler.toml` i en pull request. Kjør migreringene én gang i D1-konsollen
