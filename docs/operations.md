@@ -222,6 +222,25 @@ lenger peker dit.
      Deretter «Install App» → bare repoet `flying-sites`. Legg til hemmelighetene `REPORTS_APP_ID` (App ID, eller
      Client ID) og `REPORTS_APP_PRIVATE_KEY` (hele `.pem`-filen, som den er) på datatjenesten som over, og slett
      `.pem`-filen. Det finnes ingen reserve med personlig token.
+- **Bilder** (`workers/data/src/report-images.js`): opptil 3 per melding, skalert ned og uten metadata fra
+  nettleseren, lagret privat i arkivbøtta i R2 under `report-images/<rapport>/<n>.jpg`. Mappen er utelatt fra
+  sikkerhetskopien til Backblaze (`backup.yml`), og Workeren sletter bilder eldre enn 90 dager en gang i døgnet.
+  Saken har en lenke til hvert bilde, `https://data.hpgt.com/v1/report-images/…`, som bare åpnes for redaktørene.
+  **Slå det på** (én gang, etter at «Meld fra» virker):
+  1. Cloudflare → Zero Trust → Access → Applications → Add an application → Self-hosted: navn «Flysteder: bilder
+     fra Meld fra», domene `data.hpgt.com`, sti `v1/report-images/`, innlogging med engangskode på e-post. Policy
+     «Allow» for redaktørenes adresser (eller gruppen «HPGT: administratorer»). Noter **AUD-taggen** og teamdomenet
+     (`<team>.cloudflareaccess.com`, under Settings → Custom pages eller i adressen til innloggingssiden).
+  2. Variablene `ACCESS_TEAM_DOMAIN` og `ACCESS_AUD` på datatjenesten (Workers & Pages → data → Settings →
+     Variables and Secrets, som tekst), og hemmeligheten `REPORT_UPLOAD_SECRET`, en lang tilfeldig verdi
+     (`openssl rand -hex 32`), som bare brukes til å signere opplastingsadressene.
+  3. Sjekk at `https://data.hpgt.com/v1/report-images/00000000000000000000000000000000/1.jpg` ber om innlogging,
+     og gir 404 etter innlogging.
+  4. Sett `reportImages: true` i `src/_data/site.js` i en pull request. Da vises bildefeltet i skjemaene.
+  - Uten alle tre svarer opplastingen 503, og en melding med bilder avvises («no-images»). Selv om Access-regelen
+    skulle mangle, viser Workeren ingen bilder uten en gyldig JWT fra Access med riktig AUD.
+  - Et bilde som skal brukes: last det ned fra lenken i saken (innlogget), og legg det inn med `npm run images`
+    med fotografen fra saken og lisensen CC BY-NC 4.0 som avsenderen godtok, i en pull request som lenker til saken.
 - Uten Turnstile og appen svarer endepunktet 503 «not-configured». Feil fra GitHub står i datatjenestens logger
   (Observability), som `report: GitHub svarte …`.
 
@@ -531,6 +550,7 @@ Navngiving før import: `Storlitinden_Takeoff_SE_1_DSC04968.jpg`, `Storlitinden_
 | `HOLFUY_KEY` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | Holfuy-stasjonene |
 | `FROST_CLIENT_ID` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | METs stasjoner (Frost) |
 | `TURNSTILE_SECRET` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | «Meld fra»: robotsjekken (site key er offentlig, i `src/_data/site.js`) |
+| `REPORT_UPLOAD_SECRET`, og variablene `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets; Access-appen under Zero Trust → Access → Applications | «Meld fra»: signerer opplastingsadressene for bilder, og slipper bare redaktørene til bildene |
 | GitHub App «HPGT Flying Sites Reports»: `REPORTS_APP_ID`, `REPORTS_APP_PRIVATE_KEY` | Cloudflare (som over); appen under hpgt-com → Developer settings → GitHub Apps | «Meld fra»: lager sakene (bare Issues: read and write) |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | flying-sites → Settings → Environments → `cloudflare` (bare `main`) | Publisering av datatjenesten. Tokenet er et kontotoken som bare kan publisere Workeren `data`, laget under Workers & Pages → data → Settings → Builds → «API token for external CI/CD» (står under Manage Account → Account API Tokens). Bytte det: lag et nytt der, oppdater hemmeligheten, kjør «Datatjenesten» én gang, og slett det gamle tokenet. |
 | `CLOUDFLARE_SITE_TOKEN` | flying-sites → Settings → Environments → `cloudflare` (bare `main`) | Publisering av siden til Cloudflare (jobben «cloudflare» i «Bygg og publiser»). Et kontotoken som bare kan publisere Workeren `flysteder`, laget fra Workeren. Utløper 19.11.2027. Se [Siden på Cloudflare](#siden-på-cloudflare). |

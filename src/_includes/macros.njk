@@ -137,10 +137,35 @@
   <label class="report__field">{{ t.report.name }}
     <input type="text" name="name" maxlength="80" autocomplete="name">
   </label>
+  {%- if site.reportImages %}
+  {#- Bilder (report.js): feltene for hvert bilde lages fra malen under når bildet er valgt. -#}
+  <fieldset class="report__images" id="report-images" hidden>
+    <legend>{{ t.report.images }}</legend>
+    <input type="file" id="report-files" accept="image/*" multiple aria-describedby="report-images-hint">
+    <span class="muted report__hint" id="report-images-hint">{{ t.report.imagesHint }}</span>
+    <ol class="report__image-list" id="report-image-list"></ol>
+  </fieldset>
+  <template id="report-image-template">
+    <li class="report__image">
+      <p class="report__image-name"></p>
+      <label class="report__field">{{ t.report.imageKind }}
+        <select name="imageKind">{% for k in ["overview", "takeoff", "landing", "access", "hazard", "other"] %}<option value="{{ k }}">{{ t.report["imageKind_" + k] }}</option>{% endfor %}</select>
+      </label>
+      <label class="report__field">{{ t.report.photographer }}
+        <input type="text" name="photographer" maxlength="80" autocomplete="name">
+      </label>
+      <label class="report__field">{{ t.report.people }}
+        <select name="people"><option value="">{{ t.report.people_choose }}</option><option value="none">{{ t.report.people_none }}</option><option value="consent">{{ t.report.people_consent }}</option></select>
+      </label>
+      <label class="report__check-row"><input type="checkbox" name="rights"> {{ t.report.rights }}</label>
+      <button type="button" class="btn btn--small report__remove">{{ t.report.removeImage }}</button>
+    </li>
+  </template>
+  {%- endif %}
   <div class="report__check" id="report-check"></div>
   <button type="submit" class="btn report__send" disabled>{{ t.report.send }}</button>
   <p class="report__status" id="report-status" role="status" aria-live="polite"></p>
-  <p class="muted report__privacy">{{ t.report.privacy }}</p>
+  <p class="muted report__privacy">{{ t.report.privacy }}{% if site.reportImages %} {{ t.report.privacyImages }}{% endif %}</p>
 </form>
 {%- endmacro %}
 

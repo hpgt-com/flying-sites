@@ -754,7 +754,13 @@
       "limit": "Many reports have been sent today. Try again tomorrow.",
       "checkFailed": "The robot check failed. Reload the page and try again.",
       "waitCheck": "Wait for the robot check to finish.",
-      "tooShort": "Write at least 10 characters."
+      "tooShort": "Write at least 10 characters.",
+      "imagesTooMany": "Up to 3 photos.",
+      "imageUnreadable": "Could not read the photo “{name}”. Try a JPEG or PNG photo.",
+      "imageIncomplete": "Fill in the photographer, people and the checkbox for each photo.",
+      "preparing": "Preparing the photos …",
+      "uploading": "Uploading photo {n} of {total} …",
+      "imagesFailed": "The report was sent, but {n} photo(s) did not arrive."
     },
     "live": {
       "layer": "Pilots in the air",
@@ -921,7 +927,7 @@
     "privacySearch": "What you type in the search field is never sent anywhere. Searches without hits are only counted as a number.",
     "privacyStorage": "Your choices for colour mode, colour-blind-friendly colours and the hpgt.com design trial are only stored in your browser. Once you have visited a page, the browser may store it and the map tiles you have seen, so it works offline.",
     "privacyThirdParty": "Maps, satellite imagery, thermals, radar and the Yr meteogram are loaded from the services that make them, and they see your IP address, as with any website. The fonts are served from the site itself.",
-    "privacyReport": "«Report a change» on the site pages sends what you write to the club as a public issue on GitHub, with your name only if you write it. Cloudflare Turnstile checks that it is not a robot, and is loaded only when you open the form. The data service counts the reports per day, and per sender as a code made from the IP address (a hash, not the address itself). The code is deleted the next day.",
+    "privacyReport": "«Report a change» on the site pages sends what you write to the club as a public issue on GitHub, with your name only if you write it. Cloudflare Turnstile checks that it is not a robot, and is loaded only when you open the form. The data service counts the reports per day, and per sender as a code made from the IP address (a hash, not the address itself). The code is deleted the next day. Photos you attach are scaled down and have GPS and other metadata removed on your own phone before they are sent. They are kept privately by the club (in Cloudflare) for 90 days, shown only to the club’s editors, and are not part of the issue. The photographer’s name is in the issue.",
     "privacyData": "The forecast and the measurements are fetched from the club's own data service on Cloudflare, which sees your IP address like other websites. It stores only weather data (the measurements for 7 days, older ones in an archive), nothing about you.",
     "privacyNoAccount": "The site has no login or account. Apart from what you send yourself with «Report a change», and the OGN tracks above, it stores no data about you.",
     "dataTitle": "Open data",
@@ -957,6 +963,23 @@
     "kind_idea": "Idea",
     "menuLink": "Report",
     "menuSub": "new site, error or idea",
-    "messageGeneral": "What would you like to report?"
+    "messageGeneral": "What would you like to report?",
+    "images": "Photos (optional, up to 3)",
+    "imagesHint": "Large and older photos are fine. Your phone scales them down and removes GPS and other metadata before sending, so the original is never uploaded. The photos are not shown in the issue, but are kept privately for the club’s editors for 90 days.",
+    "imageKind": "What does the photo show?",
+    "imageKind_overview": "Overview or from the air",
+    "imageKind_takeoff": "Launch",
+    "imageKind_landing": "Landing",
+    "imageKind_access": "Parking and access",
+    "imageKind_hazard": "Hazard or obstacle",
+    "imageKind_other": "Other",
+    "photographer": "Photographer (the name shown with the photo)",
+    "rights": "I took the photo, or have permission to share it, and the club may publish it on the site with the photographer’s name, under the CC BY-NC 4.0 licence like the other photos.",
+    "people": "People in the photo",
+    "people_choose": "Choose …",
+    "people_none": "No recognisable people",
+    "people_consent": "The people have agreed",
+    "removeImage": "Remove the photo",
+    "privacyImages": "Photos are kept privately by the club (Cloudflare) for 90 days and are shown only to the editors."
   }
 }

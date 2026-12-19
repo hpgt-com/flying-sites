@@ -21,6 +21,8 @@
 // - live: luftfartøyene Open Glider Network hører i området nå (live.js), hentet ved behov og bufret noen sekunder,
 //   for kartlaget «Piloter i lufta» (src/assets/js/live.js).
 // - POST /v1/report: «Meld fra om endring» fra stedssidene, som en sak på GitHub (report.js).
+// - PUT /v1/report-image: et bilde til en rapport, med signaturen rapporten fikk. GET /v1/report-images/…: bildene for
+//   redaktørene bak Cloudflare Access (report-images.js).
 // - POST /v1/csp-report: nettlesernes rapporter om CSP-brudd på sidene, som korte linjer i loggen uten
 //   personopplysninger (csp-report.js).
 // - status: hvordan det går med kildene og datasettene (health.js), for timesjekken i .github/workflows/health.yml.
@@ -38,6 +40,7 @@ import { HOLFUY_STATIONS, MET_STATION_SITES, MET_EXCLUDE, siteLinks } from "./st
 import { due, INTERVALS } from "./schedule.js";
 import { mergeStations } from "./merge.js";
 import { handleReport, ORIGINS } from "./report.js";
+import { handleImageGet, handleImageUpload, pruneImages } from "./report-images.js";
 import { handleCspReport } from "./csp-report.js";
 import { handleLive } from "./live.js";
 import { recordRuns, buildStatus, MAX_AGE } from "./health.js";
@@ -95,6 +98,8 @@ export default {
       // Saltene og adressehashene for «Meld fra» fra tidligere dager (report.js): slettes med dagen, ikke først når
       // neste rapport kommer.
       ctx.waitUntil(s.pruneReports(day));
+      // Bildene til «Meld fra» eldre enn 90 dager (report-images.js).
+      ctx.waitUntil(pruneImages(env, now).catch((err) => console.warn(`report-images: ${err.message}`)));
     }
     timed("ognDdb", () => s.refreshNoTrack(now));
     // Et lager uten en vellykket gjenoppretting i helsetilstanden er nytt (eller tapt). Da leses den siste
@@ -121,7 +126,7 @@ export default {
       return await handle(request, env, ctx);
     } catch (err) {
       console.warn(`fetch ${new URL(request.url).pathname}: ${err.message}`);
-      const report = new URL(request.url).pathname === "/v1/report";
+      const report = ["/v1/report", "/v1/report-image"].includes(new URL(request.url).pathname);
       return Response.json({ error: "unavailable" }, { status: 503, headers: { ...(report ? reportCors(request, env).cors : HEADERS), "cache-control": "no-store" } });
     }
   },
@@ -132,7 +137,7 @@ export default {
 function reportCors(request, env) {
   const origin = request.headers.get("origin") || "";
   const allowed = (env.REPORT_ORIGINS ? env.REPORT_ORIGINS.split(",") : ORIGINS).includes(origin);
-  const cors = { "access-control-allow-origin": allowed ? origin : ORIGINS[0], "access-control-allow-methods": "POST, OPTIONS",
+  const cors = { "access-control-allow-origin": allowed ? origin : ORIGINS[0], "access-control-allow-methods": "POST, PUT, OPTIONS",
     "access-control-allow-headers": "content-type", vary: "origin", "x-content-type-options": "nosniff", "cache-control": "no-store", ...INERT };
   return { allowed, cors };
 }
@@ -156,6 +161,18 @@ async function handle(request, env, ctx) {
     if (!allowed) return Response.json({ error: "origin" }, { status: 403, headers: cors });
     const { status, body } = await handleReport(request, env, store(env), Object.fromEntries(SITES.map((s) => [s.id, s.name ?? s.id])));
     return Response.json(body, { status, headers: cors });
+  }
+  if (pathname === "/v1/report-image") {
+    const { allowed, cors } = reportCors(request, env);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (request.method !== "PUT") return new Response("Method not allowed", { status: 405, headers: cors });
+    if (!allowed) return Response.json({ error: "origin" }, { status: 403, headers: cors });
+    const { status, body } = await handleImageUpload(request, env);
+    return Response.json(body, { status, headers: cors });
+  }
+  if (pathname.startsWith("/v1/report-images/")) {
+    if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: HEADERS });
+    return handleImageGet(request, env, pathname);
   }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: HEADERS });

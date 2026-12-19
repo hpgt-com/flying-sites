@@ -1896,6 +1896,16 @@ body.sheet-open { overflow: hidden; }
 .report__send { justify-self: start; }
 .report__status { margin: 0; font-size: 14px; }
 .report__status:empty { display: none; }
+/* Bildene i «Meld fra» (report.js): ett kort per bilde med hva det viser, fotografen, personer og lov til å dele. */
+.report__images { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.report__images legend { padding: 0 4px; font-weight: 600; font-size: 14px; }
+.report__images input[type="file"] { min-height: 44px; font-size: 14px; }
+.report__image-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.report__image { display: grid; gap: 8px; padding: 10px; border-radius: 8px; background: var(--surface); }
+.report__image-name { margin: 0; font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
+.report__check-row { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.report__check-row input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }
+.report__remove { justify-self: start; min-height: 44px; }
 .report__status--ok { font-weight: 600; }
 .report__status--error { color: var(--hazard-text); font-weight: 600; }
 
