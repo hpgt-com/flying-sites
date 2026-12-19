@@ -145,7 +145,7 @@ lenger peker dit.
 - `https://data.hpgt.com/v1/status.json` (`workers/data/src/health.js`) viser for hver kilde når den sist kjørte, sist
   lyktes og siste feil, og hvor lang tid kjøringene tar (`lastMs`, `avgMs` som glidende snitt, `maxMs` den tregeste i
   dag: en feil på 20 000 ms er et tidsavbrudd, en suksess på 8 000 en treg kilde). For hvert datasett viser den når det
-  sist ble skrevet og om det er innenfor grensen (varsel 60 min, stasjoner 15, høydevind 90, verifisering 90), hvilke
+  sist ble skrevet og om det er innenfor grensen (varsel 60 min, stasjoner 15, høydevind 90, verifisering 90, nært prognosenett 400, vidt prognosenett 760), hvilke
   startsteder varselet og høydevinden mangler, og siste arkiverte dag per stasjonskilde. `"ok": false` når et datasett
   er for gammelt. «Meld fra» vises som kilden `report`: når GitHub sist tok imot en sak (`ok`), og siste feil.
   Helsesjekken melder fra når saker ikke har kunnet lages på et døgn, som for de andre kildene.
@@ -230,6 +230,32 @@ lenger peker dit.
      Deretter «Install App» → bare repoet `flying-sites`. Legg til hemmelighetene `REPORTS_APP_ID` (App ID, eller
      Client ID) og `REPORTS_APP_PRIVATE_KEY` (hele `.pem`-filen, som den er) på datatjenesten som over, og slett
      `.pem`-filen. Det finnes ingen reserve med personlig token.
+- **Bilder** (`workers/data/src/report-images.js`): opptil 3 per melding, skalert ned og uten metadata fra
+  nettleseren, lagret i en egen privat R2-bøtte, `hpgt-report-images`, under `report-images/<rapport>/<n>.jpg`. Bøtta
+  har ingen API-tokens og er ikke med i sikkerhetskopien. Workeren sletter bilder eldre enn 90 dager en gang i døgnet,
+  og en livssyklusregel på bøtta gjør det samme som reserve. Saken har en lenke til hvert bilde,
+  `https://data.hpgt.com/v1/report-images/…`, som bare åpnes for redaktørene i `REPORT_IMAGE_VIEWERS`.
+  **Før denne koden publiseres**, må bøtta finnes (ellers feiler publiseringen av datatjenesten og rulles tilbake):
+  R2 → Create bucket, navn `hpgt-report-images`, samme plassering som `hpgt-data-archive`. Under bøttas Settings →
+  Object lifecycle rules: «Delete objects» etter 90 dager for alle objekter. Ingen offentlig tilgang og ingen tokens.
+  **Slå det på** (én gang, etter at «Meld fra» virker):
+  1. Cloudflare → Zero Trust → Access → Applications → Add an application → Self-hosted: navn «Flysteder: bilder
+     fra Meld fra», domene `data.hpgt.com`, sti `v1/report-images/`, innlogging med engangskode på e-post. Policy
+     «Allow» for redaktørenes adresser. Noter **AUD-taggen**. Teamdomenet er `hpgt.cloudflareaccess.com`.
+  2. På datatjenesten (Workers & Pages → data → Settings → Variables and Secrets): variablene `ACCESS_TEAM_DOMAIN`
+     og `ACCESS_AUD` som tekst, hemmeligheten `REPORT_UPLOAD_SECRET`, en lang tilfeldig verdi (`openssl rand -hex 32`)
+     som bare signerer opplastingsadressene, og hemmeligheten `REPORT_IMAGE_VIEWERS` med redaktørenes e-postadresser,
+     kommaseparert (ikke i repoet).
+  3. Sjekk at `https://data.hpgt.com/v1/report-images/00000000000000000000000000000000/1.jpg` ber om innlogging, gir
+     404 etter innlogging som redaktør, og 403 for en adresse som ikke står i `REPORT_IMAGE_VIEWERS`.
+  4. Sett `reportImages: true` i `src/_data/site.js` i en pull request. Da vises bildefeltet i skjemaene.
+  - Uten alle fire svarer opplastingen 503, og en melding med bilder avvises («no-images»). Selv om Access-regelen
+    skulle mangle eller slippe inn for mange, viser Workeren bare bilder til en gyldig JWT fra Access med riktig AUD
+    og en adresse i listen.
+  - `REPORT_LIMIT` (rate limit-binding, 10 i minuttet fra én adresse, et /64 for IPv6) gjelder både meldingene og
+    opplastingen, før Turnstile.
+  - Et bilde som skal brukes: last det ned fra lenken i saken (innlogget), og legg det inn med `npm run images`
+    med fotografen fra saken og lisensen CC BY-NC 4.0 som avsenderen godtok, i en pull request som lenker til saken.
 - Uten Turnstile og appen svarer endepunktet 503 «not-configured». Feil fra GitHub står i datatjenestens logger
   (Observability), som `report: GitHub svarte …`.
 
@@ -539,6 +565,7 @@ Navngiving før import: `Storlitinden_Takeoff_SE_1_DSC04968.jpg`, `Storlitinden_
 | `HOLFUY_KEY` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | Holfuy-stasjonene |
 | `FROST_CLIENT_ID` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | METs stasjoner (Frost) |
 | `TURNSTILE_SECRET` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | «Meld fra»: robotsjekken (site key er offentlig, i `src/_data/site.js`) |
+| `REPORT_UPLOAD_SECRET`, `REPORT_IMAGE_VIEWERS`, og variablene `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`; R2-bøtta `hpgt-report-images` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets; Access-appen under Zero Trust → Access → Applications | «Meld fra»: signerer opplastingsadressene for bilder, og slipper bare redaktørene til bildene |
 | GitHub App «HPGT Flying Sites Reports»: `REPORTS_APP_ID`, `REPORTS_APP_PRIVATE_KEY` | Cloudflare (som over); appen under hpgt-com → Developer settings → GitHub Apps | «Meld fra»: lager sakene (bare Issues: read and write) |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | flying-sites → Settings → Environments → `cloudflare` (bare `main`) | Publisering av datatjenesten. Tokenet er et kontotoken som bare kan publisere Workeren `data`, laget under Workers & Pages → data → Settings → Builds → «API token for external CI/CD» (står under Manage Account → Account API Tokens). Bytte det: lag et nytt der, oppdater hemmeligheten, kjør «Datatjenesten» én gang, og slett det gamle tokenet. |
 | `CLOUDFLARE_SITE_TOKEN` | flying-sites → Settings → Environments → `cloudflare` (bare `main`) | Publisering av siden til Cloudflare (jobben «cloudflare» i «Bygg og publiser»). Et kontotoken som bare kan publisere Workeren `flysteder`, laget fra Workeren. Utløper 19.11.2027. Se [Siden på Cloudflare](#siden-på-cloudflare). |

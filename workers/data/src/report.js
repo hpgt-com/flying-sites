@@ -10,6 +10,8 @@
 // svaret gir nummeret og adressen, så skjemaet kan lenke til den. Testet i test/data-worker.test.js.
 
 import { installationToken } from "./github-app.js";
+import { readLimited } from "./csp-report.js";
+import { IMAGE_FILE_KINDS, IMAGE_KIND_TITLES, IMAGE_KINDS, MAX_IMAGES, MAX_PHOTOGRAPHER, imagesEnabled, newReportId, uploadsFor } from "./report-images.js";
 
 // Hva en rapport om et sted kan gjelde, og en fra /meld-fra/ (uten sted). Sidene har de samme listene (macros.njk).
 export const KINDS = ["landing", "access", "hazard", "launch", "other"];
@@ -36,8 +38,25 @@ export const LABELS = { landing: SITE_LABELS, access: SITE_LABELS, launch: SITE_
 // Adressen til en sak i repoet, den eneste typen lenke som sendes videre til siden.
 const ISSUE_URL = new RegExp(`^https://github\\.com/${REPO}/issues/\\d+$`);
 
+// Opplysningene om bildene (ikke bildene selv, de lastes opp etterpå, report-images.js), sjekket: [{ kind, photographer,
+// people }] eller null når de ikke er gyldige. Den som sender, må ha tatt bildet eller ha lov til å dele det, og
+// personer på bildet må ha sagt ja (people: "none" eller "consent").
+export function checkImages(list) {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list) || list.length > MAX_IMAGES) return null;
+  const out = [];
+  for (const i of list) {
+    const photographer = typeof i?.photographer === "string" ? i.photographer.trim() : "";
+    if (!IMAGE_KINDS.includes(i?.kind) || !photographer || photographer.length > MAX_PHOTOGRAPHER || i.rights !== true ||
+      !["none", "consent"].includes(i.people)) return null;
+    out.push({ kind: i.kind, photographer, people: i.people });
+  }
+  return out;
+}
+
 // Rapporten sjekket og trimmet, eller { error } med det som er feil. siteNames: { id: name } for stedene som finnes.
-export function checkReport(body, siteNames) {
+// withImages: om bilder kan tas imot (report-images.js imagesEnabled).
+export function checkReport(body, siteNames, withImages = false) {
   if (!body || typeof body !== "object") return { error: "bad-request" };
   const site = typeof body.site === "string" ? body.site : "";
   const kind = typeof body.kind === "string" ? body.kind : "";
@@ -48,7 +67,10 @@ export function checkReport(body, siteNames) {
   if (site === "" ? !GENERAL_KINDS.includes(kind) : !Object.hasOwn(siteNames, site) || !KINDS.includes(kind)) return { error: "bad-request" };
   if (message.length < MIN_MESSAGE || message.length > MAX_MESSAGE || name.length > MAX_NAME) return { error: "bad-length" };
   if (!token || token.length > 4096) return { error: "no-token" };
-  return { site, siteName: site ? siteNames[site] : null, kind, message, name, token };
+  const images = checkImages(body.images);
+  if (!images) return { error: "bad-images" };
+  if (images.length && !withImages) return { error: "no-images" };
+  return { site, siteName: site ? siteNames[site] : null, kind, message, name, token, images };
 }
 
 // Saken: tittelen nevner stedet og typen. Teksten fra skjemaet legges i en kodeblokk, så ingenting i den leses som
@@ -64,6 +86,16 @@ export function issueFor(report, now = Date.now()) {
     fence(report.message),
   ];
   if (report.name) lines.push("", "Fra:", fence(report.name));
+  if (report.images?.length) {
+    // Bildene ligger privat i datatjenesten bak Cloudflare Access (report-images.js), ikke i saken, og slettes etter
+    // 90 dager. Fotografen står i en kodeblokk som resten av teksten fra skjemaet.
+    lines.push("", `### Bilder (${report.images.length})`, "", "Lastet opp uten GPS og andre metadata. Åpnes bare for redaktørene (innlogging med Cloudflare Access), og slettes etter 90 dager.", "");
+    report.images.forEach((img, i) => {
+      const file = report.site && IMAGE_FILE_KINDS[img.kind] ? ` Filnavn hvis det brukes: \`${report.site}-${IMAGE_FILE_KINDS[img.kind]}-<nr>.jpg\`.` : "";
+      lines.push(`${i + 1}. [${IMAGE_KIND_TITLES[img.kind]}](${report.imageBase}/v1/report-images/${report.id}/${i + 1}.jpg). ` +
+        `${img.people === "consent" ? "Personer på bildet har sagt ja." : "Ingen personer på bildet."}${file} Fotograf:`, "", fence(img.photographer).replace(/^/gm, "   "), "");
+    });
+  }
   lines.push("", "_Sendt inn av en besøkende. Sjekk opplysningene før stedet endres._");
   // «Annet» på en stedsside gjelder stedet. «Annet» fra /meld-fra/ kan være hva som helst, så den får ingen etikett.
   const labels = report.kind === "other" ? (report.site ? SITE_LABELS : []) : LABELS[report.kind];
@@ -98,9 +130,20 @@ async function turnstileOk(env, token, ip) {
 }
 
 // Avsenderens adresse som en hash med dagens salt (aldri selve adressen), eller "" uten adresse.
+// Adressen slik den telles: en IPv6-adresse som sitt /64-nett, siden en vanlig kunde har et helt /64 og kan bytte
+// adresse fritt innenfor det.
+export function ipNet(ip) {
+  const s = String(ip ?? "").trim().toLowerCase();
+  if (!s.includes(":")) return s;
+  const [head, tail = ""] = s.split("::");
+  const h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];
+  const groups = s.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
+}
+
 export async function ipKey(ip, salt) {
   if (!ip) return "";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${ip}`));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${ipNet(ip)}`));
   return [...new Uint8Array(digest)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -120,16 +163,28 @@ async function createIssue(env, issue, now) {
   return d && Number.isInteger(d.number) && ISSUE_URL.test(d.html_url) ? { number: d.number, url: d.html_url } : null;
 }
 
+// Hvordan siste forsøk på å lage en sak gikk, under REPORT_HEALTH i lageret. Statusen viser det som kilden «report»
+// (index.js status), så health.yml melder fra når saker ikke har kunnet lages på et døgn, som for de andre kildene.
+export const REPORT_HEALTH = "report-health";
+async function noteHealth(store, change) {
+  try {
+    await store.putState(REPORT_HEALTH, { ...((await store.getState(REPORT_HEALTH)) ?? {}), ...change });
+  } catch (err) {
+    console.warn(`report-health: ${err.message}`);
+  }
+}
+
 // Svaret på POST /v1/report: { status, body }. store: for dagens telling. siteNames som for checkReport.
 export async function handleReport(request, env, store, siteNames, now = Date.now()) {
   if (!env.TURNSTILE_SECRET || !hasApp(env)) return { status: 503, body: { error: "not-configured" } };
   if (!/^application\/json\b/i.test(request.headers.get("content-type") || "")) return { status: 415, body: { error: "bad-request" } };
   if (Number(request.headers.get("content-length")) > MAX_BODY) return { status: 413, body: { error: "bad-length" } };
-  const text = await request.text().catch(() => "");
-  if (text.length > MAX_BODY) return { status: 413, body: { error: "bad-length" } };
+  // Strømmen leses med en grense, også når Content-Length mangler.
+  const text = await readLimited(request, MAX_BODY).catch(() => "");
+  if (text === null) return { status: 413, body: { error: "bad-length" } };
   let body = null;
   try { body = JSON.parse(text); } catch { /* ikke JSON */ }
-  const report = checkReport(body, siteNames);
+  const report = checkReport(body, siteNames, imagesEnabled(env));
   if (report.error) return { status: 400, body: { error: report.error } };
   const ip = request.headers.get("cf-connecting-ip");
   if (!(await turnstileOk(env, report.token, ip))) return { status: 403, body: { error: "turnstile" } };
@@ -137,13 +192,21 @@ export async function handleReport(request, env, store, siteNames, now = Date.no
   const who = await ipKey(ip, await store.reportSalt(day));
   const reserved = await store.reserveReport(day, who, DAILY_LIMIT, PER_IP_LIMIT);
   if (reserved !== "ok") return { status: 429, body: { error: "limit" } };
+  if (report.images.length) {
+    report.id = newReportId();
+    report.imageBase = new URL(request.url).origin;
+  }
   let issue;
+  const at = new Date(now).toISOString();
   try {
     issue = await createIssue(env, issueFor(report, now), now);
   } catch (err) {
     console.warn(`report: ${err.message}`);
     await store.releaseReport(day, who);
+    await noteHealth(store, { errorAt: at, error: err.message.slice(0, 200) });
     return { status: 502, body: { error: "github" } };
   }
-  return { status: 200, body: issue ? { ok: true, issue: issue.number, url: issue.url } : { ok: true } };
+  await noteHealth(store, { ok: at });
+  const uploads = report.images.length ? await uploadsFor(env, report.id, report.images.length, now) : undefined;
+  return { status: 200, body: { ok: true, ...(issue ? { issue: issue.number, url: issue.url } : {}), ...(uploads ? { uploads } : {}) } };
 }

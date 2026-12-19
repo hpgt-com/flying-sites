@@ -3,6 +3,9 @@
 // klubben. Når den svarer med adressen til saken, lenker takken dit, så avsenderen kan følge med på hva som skjer.
 // På stedssiden lastes Cloudflares Turnstile-skript først når skjemaet åpnes, så et besøk som ikke bruker det,
 // aldri kontakter Cloudflare. På /meld-fra/ er skjemaet selve siden, så det lastes med en gang.
+// Bilder (når site.reportImages er på): hvert bilde skaleres ned til høyst MAX_EDGE px og tegnes på nytt som JPEG her,
+// så GPS og andre metadata aldri forlater telefonen og originalen aldri lastes opp. Etter at meldingen er sendt, lastes
+// hvert bilde opp til adressen datatjenesten ga (workers/data/src/report-images.js).
 (function () {
   "use strict";
 
@@ -16,6 +19,68 @@
   var token = "", widget = null, loading = false;
   // Knappen er av i HTML-en til skriptet kjører (macros.njk), så nettleseren aldri sender skjemaet på egen hånd.
   sendEl.disabled = false;
+
+  // --- Bilder ---
+  var MAX_IMAGES = 3, MAX_EDGE = 2400, QUALITY = 0.85;
+  var imagesEl = document.getElementById("report-images");
+  var filesEl = document.getElementById("report-files");
+  var listEl = document.getElementById("report-image-list");
+  var templateEl = document.getElementById("report-image-template");
+  var images = []; // [{ file, li }]
+  if (imagesEl && filesEl && listEl && templateEl && window.createImageBitmap) {
+    imagesEl.hidden = false;
+    filesEl.addEventListener("change", function () {
+      Array.prototype.forEach.call(filesEl.files, function (file) {
+        if (images.length >= MAX_IMAGES) { say("imagesTooMany", "error"); return; }
+        var li = templateEl.content.firstElementChild.cloneNode(true);
+        li.querySelector(".report__image-name").textContent = file.name + " (" + Math.round(file.size / 1024) + " kB)";
+        var entry = { file: file, li: li };
+        li.querySelector(".report__remove").addEventListener("click", function () {
+          images = images.filter(function (e) { return e !== entry; });
+          li.remove();
+          filesEl.disabled = images.length >= MAX_IMAGES;
+        });
+        images.push(entry);
+        listEl.appendChild(li);
+      });
+      filesEl.value = "";
+      filesEl.disabled = images.length >= MAX_IMAGES;
+    });
+  }
+  function imageMeta(e) {
+    var li = e.li;
+    return { kind: li.querySelector("[name=imageKind]").value, photographer: li.querySelector("[name=photographer]").value.trim(),
+      people: li.querySelector("[name=people]").value, rights: li.querySelector("[name=rights]").checked };
+  }
+  // Bildet som en ny JPEG, høyst MAX_EDGE px, rotert slik telefonen tok det. Et nytt bilde fra lerretet har ingen
+  // metadata. Avvises med filnavnet når nettleseren ikke kan lese formatet (for eksempel HEIC utenfor Safari).
+  function shrink(file) {
+    return window.createImageBitmap(file, { imageOrientation: "from-image" }).then(function (bmp) {
+      var scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.round(bmp.width * scale);
+      canvas.height = Math.round(bmp.height * scale);
+      canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      if (bmp.close) bmp.close();
+      return new Promise(function (resolve, reject) {
+        canvas.toBlob(function (b) { if (b) resolve(b); else reject(new Error("encode")); }, "image/jpeg", QUALITY);
+      });
+    }).catch(function () { throw { unreadable: file.name }; });
+  }
+  // Laster opp bildene ett og ett. Gir antallet som ikke kom fram.
+  function upload(blobs, uploads) {
+    var failed = 0, i = 0;
+    function next() {
+      if (i >= blobs.length) return Promise.resolve(failed);
+      var u = uploads && uploads[i], blob = blobs[i];
+      i++;
+      if (!u || typeof u.url !== "string" || u.url.indexOf("/v1/report-image?") !== 0) { failed++; return next(); }
+      statusEl.textContent = FS.t("report.uploading", { n: i, total: blobs.length });
+      return fetch(new URL(u.url, box.getAttribute("data-url")).href, { method: "PUT", credentials: "omit", headers: { "content-type": "image/jpeg" }, body: blob })
+        .then(function (r) { if (!r.ok) failed++; }, function () { failed++; }).then(next);
+    }
+    return next();
+  }
 
   function say(key, kind) {
     statusEl.textContent = key ? FS.t("report." + key) : "";
@@ -68,23 +133,44 @@
     ev.preventDefault();
     var message = form.elements.message.value.trim();
     if (message.length < 10) { say("tooShort", "error"); form.elements.message.focus(); return; }
+    var meta = images.map(imageMeta);
+    if (meta.some(function (m) { return !m.photographer || !m.people || !m.rights; })) { say("imageIncomplete", "error"); return; }
     if (!token) { say("waitCheck", "error"); return; }
     sendEl.disabled = true;
-    say("sending");
-    fetch(box.getAttribute("data-url"), {
-      method: "POST",
-      credentials: "omit",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ site: box.getAttribute("data-site"), kind: form.elements.kind.value, message: message, name: form.elements.name.value.trim(), token: token }),
+    say(images.length ? "preparing" : "sending");
+    var blobs = [];
+    Promise.all(images.map(function (e) { return shrink(e.file); })).then(function (b) {
+      blobs = b;
+      say("sending");
+      return fetch(box.getAttribute("data-url"), {
+        method: "POST",
+        credentials: "omit",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ site: box.getAttribute("data-site"), kind: form.elements.kind.value, message: message, name: form.elements.name.value.trim(), token: token,
+          images: meta.length ? meta : undefined }),
+      });
     }).then(function (r) {
       if (r.ok) {
-        form.reset();
         FS.track("report/sent/" + (box.getAttribute("data-site") || "general"));
-        return r.json().catch(function () { return null; }).then(saySent);
+        return r.json().catch(function () { return null; }).then(function (d) {
+          return (blobs.length ? upload(blobs, d && d.uploads) : Promise.resolve(0)).then(function (failed) {
+            form.reset();
+            images = [];
+            if (listEl) listEl.replaceChildren();
+            if (filesEl) filesEl.disabled = false;
+            saySent(d);
+            if (failed) statusEl.append(" " + FS.t("report.imagesFailed", { n: failed }));
+          });
+        });
       } else {
         say(r.status === 429 ? "limit" : r.status === 403 ? "checkFailed" : "failed", "error");
       }
-    }).catch(function () { say("failed", "error"); }).then(function () {
+    }).catch(function (err) {
+      if (err && err.unreadable) {
+        statusEl.textContent = FS.t("report.imageUnreadable", { name: err.unreadable });
+        statusEl.className = "report__status report__status--error";
+      } else say("failed", "error");
+    }).then(function () {
       sendEl.disabled = false;
       token = "";
       if (window.turnstile && widget !== null) window.turnstile.reset(widget);

@@ -60,7 +60,12 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   lagres bare som en hash med et salt for dagen, og slettes med tellingen dagen etter. Teksten legges inn i saken i
   en kodeblokk, så den ikke kan legge til lenker, bilder eller @-omtaler. Sakene lages av klubbens GitHub-app, som
   bare er installert på dette repoet og bare har Issues: read and write; den private nøkkelen er en hemmelighet i
-  Cloudflare, og hver rapport får et token som varer i en time (`workers/data/src/github-app.js`).
+  Cloudflare, og hver rapport får et token som varer i en time (`workers/data/src/github-app.js`). Om GitHub tar
+  imot sakene, vises i `/v1/status.json` som kilden `report`, så helsesjekken melder fra om skjemaet slutter å virke.
+- Alle svar fra datatjenesten har `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `nosniff`
+  og HSTS (`max-age=31536000; includeSubDomains`), og datasettene får høyst 60 sekunder i nettleserens buffer, også
+  når svaret kommer fra Cloudflares buffer (`cache.js`). Én adresse kan ikke bruke opp Workerens døgnkvote: en
+  WAF-regel i sonen begrenser `data.hpgt.com` per IP (se «Adressen til datatjenesten» i `docs/operations.md`).
 - Varselet fra datatjenesten brukes bare når det har den ventede formen (tider som strenger, rader med tall eller
   null; `isNewerForecast` i `wind.js`), og det tolkes aldri som HTML.
 - Service workeren (`lib/service-worker.js`) lagrer bare sidens egne sider og filer, og kartflisene fra Kartverket
@@ -135,8 +140,13 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   legges i et eget miljø, `recovery` (bare `main`, krever godkjenning fra teamet `maintainers`), og slettes
   etterpå. Kontoen har tofaktorinnlogging med en sikkerhetsnøkkel og en autentiseringsapp. Tjenestens hemmeligheter
   settes i Cloudflare, aldri i GitHub eller koden, og logges aldri: `HOLFUY_KEY` (sendes bare til api.holfuy.com),
-  `FROST_CLIENT_ID` (METs Frost), `TURNSTILE_SECRET`, og `REPORTS_APP_ID` med `REPORTS_APP_PRIVATE_KEY` (GitHub-appen
-  for «Meld fra»). Tjenesten serverer bare offentlige data: varsel, målt vind, høydevind, hvor godt varselet traff,
+  `FROST_CLIENT_ID` (METs Frost), `TURNSTILE_SECRET`, `REPORTS_APP_ID` med `REPORTS_APP_PRIVATE_KEY` (GitHub-appen
+  for «Meld fra») og `REPORT_UPLOAD_SECRET` (signerer opplastingsadressene for bilder). Bildene til «Meld fra» er det
+  eneste som ikke er offentlig: de ligger i en egen privat R2-bøtte (`hpgt-report-images`) uten API-tokens og utenfor
+  sikkerhetskopien, slettes etter 90 dager, og vises bare bak Cloudflare Access, med JWT-en og adressen
+  (`REPORT_IMAGE_VIEWERS`) sjekket i Workeren. Workeren fjerner metadata også mellom skanningene og etter slutten av
+  bildet, leser innholdet med en grense, og `REPORT_LIMIT` begrenser forespørsler per adresse (et /64 for IPv6) før
+  Turnstile. Tjenesten serverer bare offentlige data: varsel, målt vind, høydevind, hvor godt varselet traff,
   flyaktivitet som summer per sted og dag, og piloter i lufta fra Open Glider Network (sporene deres de siste 10
   minuttene bare i minnet). For å telle dagens flyturer tar den vare på, til neste dag, et tilfeldig salt, en hash
   per enhet og hver pilots siste posisjon i lufta, og spør Kartverket om terrenghøyden der; ingenting som navngir en

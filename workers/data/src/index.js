@@ -21,6 +21,8 @@
 // - live: luftfartøyene Open Glider Network hører i området nå (live.js), hentet ved behov og bufret noen sekunder,
 //   for kartlaget «Piloter i lufta» (src/assets/js/live.js).
 // - POST /v1/report: «Meld fra om endring» fra stedssidene, som en sak på GitHub (report.js).
+// - PUT /v1/report-image: et bilde til en rapport, med signaturen rapporten fikk. GET /v1/report-images/…: bildene for
+//   redaktørene bak Cloudflare Access (report-images.js).
 // - POST /v1/csp-report: nettlesernes rapporter om CSP-brudd på sidene, som korte linjer i loggen uten
 //   personopplysninger (csp-report.js).
 // - status: hvordan det går med kildene og datasettene (health.js), for timesjekken i .github/workflows/health.yml.
@@ -37,7 +39,8 @@ import * as grid from "./sources/grid.js";
 import { HOLFUY_STATIONS, MET_STATION_SITES, MET_EXCLUDE, siteLinks } from "./stations.js";
 import { due, INTERVALS } from "./schedule.js";
 import { mergeStations } from "./merge.js";
-import { handleReport, ORIGINS } from "./report.js";
+import { handleReport, ipKey, ORIGINS, REPORT_HEALTH } from "./report.js";
+import { handleImageGet, handleImageUpload, pruneImages } from "./report-images.js";
 import { handleCspReport } from "./csp-report.js";
 import { handleLive } from "./live.js";
 import { recordRuns, buildStatus, MAX_AGE } from "./health.js";
@@ -55,7 +58,12 @@ const store = (env) => env.STORE.get(env.STORE.idFromName("main"));
 // Åpne data, lest av sidene på flysteder.hpgt.com (og alle andre), så alle opphav kan lese dem. Kort hurtigbuffer:
 // dataene endres med få minutters mellomrom. Svarene er data, aldri en side. Åpnet som dokument eller i en ramme kan
 // de ikke gjøre noe (content-security-policy), og andre nettsteder kan laste dem (cross-origin-resource-policy).
-const INERT = { "content-security-policy": "default-src 'none'; frame-ancestors 'none'", "cross-origin-resource-policy": "cross-origin" };
+const INERT = {
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "cross-origin-resource-policy": "cross-origin",
+  // HSTS: hpgt.com setter includeSubDomains, men det gjelder bare nettlesere som har vært der.
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+};
 const HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, HEAD, OPTIONS",
@@ -95,6 +103,8 @@ export default {
       // Saltene og adressehashene for «Meld fra» fra tidligere dager (report.js): slettes med dagen, ikke først når
       // neste rapport kommer.
       ctx.waitUntil(s.pruneReports(day));
+      // Bildene til «Meld fra» eldre enn 90 dager (report-images.js).
+      ctx.waitUntil(pruneImages(env, now).catch((err) => console.warn(`report-images: ${err.message}`)));
     }
     timed("ognDdb", () => s.refreshNoTrack(now));
     // Et lager uten en vellykket gjenoppretting i helsetilstanden er nytt (eller tapt). Da leses den siste
@@ -121,7 +131,7 @@ export default {
       return await handle(request, env, ctx);
     } catch (err) {
       console.warn(`fetch ${new URL(request.url).pathname}: ${err.message}`);
-      const report = new URL(request.url).pathname === "/v1/report";
+      const report = ["/v1/report", "/v1/report-image"].includes(new URL(request.url).pathname);
       return Response.json({ error: "unavailable" }, { status: 503, headers: { ...(report ? reportCors(request, env).cors : HEADERS), "cache-control": "no-store" } });
     }
   },
@@ -132,7 +142,7 @@ export default {
 function reportCors(request, env) {
   const origin = request.headers.get("origin") || "";
   const allowed = (env.REPORT_ORIGINS ? env.REPORT_ORIGINS.split(",") : ORIGINS).includes(origin);
-  const cors = { "access-control-allow-origin": allowed ? origin : ORIGINS[0], "access-control-allow-methods": "POST, OPTIONS",
+  const cors = { "access-control-allow-origin": allowed ? origin : ORIGINS[0], "access-control-allow-methods": "POST, PUT, OPTIONS",
     "access-control-allow-headers": "content-type", vary: "origin", "x-content-type-options": "nosniff", "cache-control": "no-store", ...INERT };
   return { allowed, cors };
 }
@@ -148,14 +158,34 @@ async function handle(request, env, ctx) {
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: CSP_REPORT_HEADERS });
     return new Response(null, { status: await handleCspReport(request, env), headers: CSP_REPORT_HEADERS });
   }
-  // «Meld fra om endring» (report.js).
+  // «Meld fra om endring» (report.js) og bildene. REPORT_LIMIT stopper mange forespørsler fra samme nett før
+  // Turnstile og opplastingen (wrangler.toml).
+  const reportLimited = async () => {
+    if (!env.REPORT_LIMIT) return false;
+    const { success } = await env.REPORT_LIMIT.limit({ key: await ipKey(request.headers.get("cf-connecting-ip") || "", "report-limit") });
+    return !success;
+  };
   if (pathname === "/v1/report") {
     const { allowed, cors } = reportCors(request, env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
     if (!allowed) return Response.json({ error: "origin" }, { status: 403, headers: cors });
+    if (await reportLimited()) return Response.json({ error: "limit" }, { status: 429, headers: cors });
     const { status, body } = await handleReport(request, env, store(env), Object.fromEntries(SITES.map((s) => [s.id, s.name ?? s.id])));
     return Response.json(body, { status, headers: cors });
+  }
+  if (pathname === "/v1/report-image") {
+    const { allowed, cors } = reportCors(request, env);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (request.method !== "PUT") return new Response("Method not allowed", { status: 405, headers: cors });
+    if (!allowed) return Response.json({ error: "origin" }, { status: 403, headers: cors });
+    if (await reportLimited()) return Response.json({ error: "limit" }, { status: 429, headers: cors });
+    const { status, body } = await handleImageUpload(request, env);
+    return Response.json(body, { status, headers: cors });
+  }
+  if (pathname.startsWith("/v1/report-images/")) {
+    if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: HEADERS });
+    return handleImageGet(request, env, pathname);
   }
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: HEADERS });
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: HEADERS });
@@ -175,14 +205,16 @@ const JSON_HEADERS = { ...HEADERS, "content-type": "application/json; charset=ut
 // Hvordan det går med kildene og datasettene (health.js).
 async function status(env) {
   const s = store(env);
-  const [runs, snapshots, holfuyArchive, metArchive, backup, restore] = await Promise.all([
+  const [runs, snapshots, holfuyArchive, metArchive, backup, restore, report] = await Promise.all([
     s.getState("health"), s.snapshotsFor([...Object.keys(MAX_AGE), frost.DATASET]),
     s.getState(`${holfuy.KEY}-archive`), s.getState(`${frost.KEY}-archive`), s.getState("backup"), s.getState("restore"),
+    s.getState(REPORT_HEALTH),
   ]);
+  // «Meld fra» vises som en kilde, så feil i å lage saker gir varsel som de andre kildene (health.yml).
   // Stasjonsdatasettet sendes slått sammen fra Holfuys og METs. Statusen regner med det nyeste av de to.
   const st = [snapshots[holfuy.DATASET], snapshots[frost.DATASET]].filter(Boolean).sort((a, b) => (a.updated < b.updated ? 1 : -1))[0];
   if (st) snapshots[holfuy.DATASET] = st;
-  const body = buildStatus({ runs, snapshots, now: Date.now(),
+  const body = buildStatus({ runs: report ? { ...runs, report } : runs, snapshots, now: Date.now(),
     expected: { forecast: SITES.map((x) => x.id), windgram: WINDGRAM_SITES.filter((id) => SITES.some((x) => x.id === id)) },
     archive: { [holfuy.KEY]: holfuyArchive?.through ?? null, [frost.KEY]: metArchive?.through ?? null },
     // Uten arkivet (ingen R2-binding) er det ingen sikkerhetskopi å melde om.
