@@ -100,9 +100,10 @@ repoet som før. Bilder fra medlemmer kommer via «Meld fra».
 2. **GitHub-appen** «HPGT Flying Sites Editor» under hpgt-com → Developer settings → GitHub Apps: ingen webhook,
    rettighetene Contents (read and write) og Pull requests (read and write), og installert bare på `flying-sites`.
    App-ID og installasjons-ID legges i `GH_APP_ID` og `GH_APP_INSTALLATION_ID` i `wrangler.toml` (ikke hemmelige).
-3. **Første publisering** for hånd, fra en innlogget Wrangler: `node scripts/build-editor.mjs`, så
-   `../data/node_modules/.bin/wrangler deploy` i `workers/editor`. Legg til domenet `flysteder-admin.hpgt.com` under
-   Workers & Pages → flysteder-editor → Settings → Domains & Routes.
+3. **Workeren** `flysteder-editor` må finnes før publiseringstokenet kan lages (steg 6). Lag den med en plassholder
+   som svarer 503, for eksempel med «Hello World» under Workers & Pages → Create, og slå av workers.dev og
+   forhåndsvisninger under Settings → Domains & Routes. Legg til domenet `flysteder-admin.hpgt.com` samme sted.
+   Den virkelige appen publiseres fra GitHub i steg 6, og domenet blir stående.
 4. **Hemmelighetene** på Workeren (Settings → Variables and Secrets): `EDITOR_OWNERS` og `GITHUB_APP_PRIVATE_KEY`
    (hele .pem-fila fra GitHub-appen).
 5. **Cloudflare Access:** Zero Trust → Access → Applications → Self-hosted, navn «Flysteder: redigering», domenet
