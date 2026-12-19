@@ -43,7 +43,7 @@
     if (map) { map.remove(); map = null; }
     main.replaceChildren();
     add(main, Array.prototype.slice.call(arguments));
-    main.focus();
+    main.focus({ preventScroll: true }); window.scrollTo(0, 0);
   }
   function status(el, kind, text, list) {
     el.replaceChildren(text, list && list.length ? h("ul", { class: "errors" }, list.map(function (e) { return h("li", null, e); })) : null);
@@ -283,7 +283,7 @@
             " A" + r + " " + r + " 0 0 1 " + r * Math.cos(a1) + " " + r * Math.sin(a1) + " L" + r0 * Math.cos(a1) + " " + r0 * Math.sin(a1) +
             " A" + r0 + " " + r0 + " 0 0 0 " + r0 * Math.cos(a0) + " " + r0 * Math.sin(a0) + "Z");
           var type = wd.primary.indexOf(d) >= 0 ? "primary" : wd.possible.indexOf(d) >= 0 ? "possible" : "none";
-          p.setAttribute("fill", type === "primary" ? "var(--primary)" : type === "possible" ? "var(--possible)" : "#d5dde0");
+          p.setAttribute("fill", type === "primary" ? "var(--primary)" : type === "possible" ? "var(--possible)" : "var(--rose-none)");
           p.setAttribute("tabindex", "0");
           p.setAttribute("role", "button");
           p.setAttribute("aria-label", "Vind fra " + DIR_NAMES[d] + ": " + (type === "primary" ? "hovedretning" : type === "possible" ? "mulig" : "passer ikke"));
@@ -308,7 +308,7 @@
       };
       draw();
       return h("div", { class: "rose" }, svg, h("div", null,
-        h("p", null, "Klikk eller trykk Enter på en retning: grå passer ikke, grønn er hovedretning, gul er mulig."),
+        h("p", null, "Klikk eller trykk Enter på en retning: uten farge passer ikke, mørk blå er hovedretning og lyseblå er mulig, som på nettstedet."),
         h("p", { class: "hint" }, "Retningen er der vinden kommer fra. Den avgjør vurderingen på forsiden, så vær nøyaktig.")));
     }
 
