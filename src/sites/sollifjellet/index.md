@@ -142,6 +142,9 @@ links:
 - title: Sollifjellet alpinsenter
   text: Åpningstider for heisen
   url: https://sollifjellet.no/
+- title: Mørkeflyging i flomlys
+  text: Klubbens regler for flyging når Sollia er åpen med flomlys
+  url: https://hpgt.com/for-piloter/morkeflyging/
 reviewed:
   by: Kristoffer D. Hofstad
   date: '2026-09-24'
@@ -152,6 +155,8 @@ Et av klubbens mest brukte steder. Her flys det året rundt, til alt fra korte s
 ## Start
 
 Stort startområde på toppen, med fint underlag om vinteren og noe steinete om sommeren. SPG starter primært på venstre side av heisen og lander på en egen landingsplass i skogen (se «SPG-landing» i kartet).
+
+I mørket kan det bare flys når Sollia er åpen med flomlys, som organisert flyging med en dagsansvarlig. Det krever egen utsjekk i flomlys og blinkende lys på piloten. Se «Mørkeflyging i flomlys» under Lenker.
 
 ## Landing
 

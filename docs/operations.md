@@ -159,8 +159,9 @@ lenger peker dit.
   til versjonen som kjørte før (`wrangler rollback`) og feiler, så varselet åpner en sak. Tilbakerulling for hånd:
   Cloudflare → Workers & Pages → data → Deployments, eller `npx wrangler rollback` i `workers/data`.
 - Prognosenettene (`/v1/grid.json`, `/v1/grid-wide.json`, `sources/grid.js`) bruker Open-Meteos gratis,
-  ikke-kommersielle tilgang: høyst 600 punkter i minuttet og 10 000 i døgnet. Det nære nettet (omtrent 540 punkter)
-  hentes hver 3. time og det vide (omtrent 380) hver 6., på ulike minutter, så et døgn bruker omtrent 5 800, og
+  ikke-kommersielle tilgang: høyst 600 punkter i minuttet og 10 000 i døgnet. Det nære nettet (omtrent 570 punkter, med
+  0,3° marg nord–sør rundt stedene) hentes hver 3. time og det vide (omtrent 380) hver 6., på ulike minutter, så et
+  døgn bruker omtrent 6 100, og
   høydevinden omtrent 300 til. `test/data-store.test.js` feiler hvis et nett får over 600 punkter eller døgnet over
   7 000. Et større område eller et finere nett krever Open-Meteos betalte API.
 - Gjenoppretting: koden ligger i Git (publiser på nytt med Actions → «Datatjenesten» → «Run workflow»). Lageret (Durable
