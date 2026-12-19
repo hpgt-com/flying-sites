@@ -106,8 +106,7 @@ repoet som før. Bilder fra medlemmer kommer via «Meld fra».
 `src/assets/css/styles.css`, med mørkt tema etter innstillingen på enheten, og kopierer Barlow-skriftene og ikonet ved
 hver publisering. Endrer du fargene på nettstedet, følger appen etter av seg selv. Komponentene i
 `workers/editor/public/app.css` (toppfeltet, knappene, feltene, merkelappene og vindrosen) er kopiert fra
-`styles.css` og må endres for hånd. Nederst i `app.css` ligger et moderne lag (glass i toppfeltet, menyen og linjen
-nederst, runde knapper og en fargeovergang fra fjord til retningsfargen), bygd på de samme fargene.
+`styles.css` og må endres for hånd.
 
 **Sette den opp** (én gang, av en med tilgang til Cloudflare og GitHub-organisasjonen):
 1. **D1:** Cloudflare → Storage & Databases → D1 → Create, navn `flysteder-editor`, plassering EU. Legg ID-en i
