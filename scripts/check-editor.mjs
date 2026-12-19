@@ -77,7 +77,7 @@ async function run({ bypassCSP }) {
 {
   const { page, errors, sent, context } = await run({ bypassCSP: false });
   check(await page.locator(".pin").count() === 1 + (before.landings?.length ?? 0) + (before.parking?.length ?? 0), "kartet viser start, landinger og parkering");
-  check(await page.locator(".sidenav [data-to]").count() >= 10 && !(await page.locator(".card--changed").count()) && await page.locator(".sendbar button").isDisabled(),
+  check(await page.locator(".sidenav [data-to]").count() === 7 && !(await page.locator(".card--changed").count()) && await page.locator(".sendbar button").isDisabled(),
     "menyen finnes, og ingenting er merket som endret før noe er endret");
   await page.locator(".sidenav [data-to=vind]").click();
   await page.locator(".rose svg path").nth(6).click(); // vest: ingen → hovedretning
@@ -85,8 +85,8 @@ async function run({ bypassCSP }) {
   check(await page.locator("#vind.card--changed").count() === 1 && /Endret: Vind/.test(await page.locator(".sendbar__text").innerText()),
     "vindkortet merkes som endret, og linjen nederst sier det");
   check(await page.locator(".sidenav button.is-changed[data-to=vind]").count() === 1, "menyen merker delen som er endret");
-  await page.locator(".sidenav [data-to=lenker]").click();
-  check(await page.locator("#lenker").isVisible() && !(await page.locator("#vind").isVisible()), "menyen viser én del om gangen");
+  await page.locator(".sidenav [data-to=adkomst]").click();
+  check(await page.locator("#adkomst").isVisible() && !(await page.locator("#vind").isVisible()), "menyen viser én del om gangen");
   await page.locator(".sidenav [data-to=vind]").click();
   await page.locator("#vind .item .item__toggle").first().click();
   // En start som passer for en retning vindrosen ikke har: varselet, og knappen legger den til som mulig.
@@ -101,10 +101,16 @@ async function run({ bypassCSP }) {
   if (warned) await warning.locator("button").click();
   check(warned && (await page.locator("#vind .status--info[hidden]").count()) === 1, `en startretning som mangler i vindrosen (${NAMES[fresh]}), varsles og kan legges til`);
   await chip.click(); // av igjen; retningen står nå som mulig i rosen
-  page.once("dialog", (d) => d.dismiss());
+  // Endringene lagres i nettleseren: gå fra stedet og tilbake, og de er der fortsatt.
+  let asked = false;
+  page.once("dialog", (d) => { asked = true; d.dismiss(); });
   await page.click(".top__nav a[href='#/']");
-  await page.waitForTimeout(300);
-  check(/#\/sted\//.test(page.url()), "appen spør før man går fra endringer som ikke er sendt");
+  await page.waitForSelector(".sites li");
+  await page.click(`a[href="#/sted/${ID}"]`);
+  await page.waitForSelector(".sidenav [data-to]");
+  await page.waitForTimeout(200);
+  check(!asked && await page.locator(".draft-note").count() === 1 && await page.locator(".sidenav button.is-changed[data-to=vind]").count() === 1,
+    "endringene som ikke er sendt, lagres i nettleseren og hentes fram når man åpner stedet igjen");
   await page.locator(".sidenav [data-to=farer]").click();
   await page.click("text=Legg til fare");
   const hazard = page.locator("#farer .item").last();
@@ -112,6 +118,7 @@ async function run({ bypassCSP }) {
   await hazard.locator("textarea").first().fill("Over landingen.");
   await page.locator(".sidenav [data-to=send]").click();
   check(/Vind/.test(await page.locator(".review").innerText()) && /Farer/.test(await page.locator(".review").innerText()), "gjennomgangen viser delene som er endret");
+  check(/^Endret vind og starter, farer: $/.test(await page.locator("label:has-text('Hva endrer du, og hvorfor?') textarea").inputValue()), "oppsummeringen er fylt inn med delene som er endret");
   await page.locator("label:has-text('Hva endrer du, og hvorfor?') textarea").fill("Vest er også mulig, og en ny kraftlinje.");
   check(!/(^|\n)null(\n|$)/.test(await page.locator("main").innerText()), "ingen «null» på siden");
   await page.click("text=Send til gjennomgang");

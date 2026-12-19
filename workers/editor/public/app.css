@@ -225,6 +225,11 @@ button.linkish { min-height: 32px; padding: 0 12px; border-radius: 16px; border-
 .sendbar { position: sticky; bottom: 0; z-index: 1000; margin: 20px -16px 0; border-radius: 0; padding: 10px 16px; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -2px 8px rgba(28, 43, 51, .08); }
 .sendbar__inner { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
 .sendbar__text { color: var(--muted); font-size: 15px; }
+.sendbar__info { display: flex; flex-direction: column; min-width: 0; }
+.sendbar__saved { color: var(--muted); font-size: 13px; }
+.sendbar__saved[hidden] { display: none; }
+.draft-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 16px; }
+.draft-note button.ghost { color: var(--notice-text); text-decoration: underline; }
 .sendbar--dirty .sendbar__text { color: var(--text); font-weight: 600; }
 .status button { margin-top: 8px; }
 
