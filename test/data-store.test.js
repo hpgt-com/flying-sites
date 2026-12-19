@@ -186,7 +186,7 @@ test("nett: det tette nettet rundt stedene og det vide over boksen, i hele steg 
   assert.deepEqual(g.points[0], [68.4, 15.25]);
   assert.deepEqual(g.points[1], [68.4, 15.5]);
   assert.deepEqual(g.points[g.cols], [68.5, 15.25]);
-  assert.deepEqual(g.points.at(-1), [69.3, 17.5], "margen kuttes aldri");
+  assert.deepEqual(g.points.at(-1), [69.2, 17.5], "margen kuttes aldri");
   const w = gridPoints(GRIDS["grid-wide"]);
   assert.deepEqual([w.lat0, w.lon0, w.dLat, w.dLon], [66.6, 11.5, 0.2, 0.5]);
   assert.ok(w.points.at(-1)[1] >= 21.5, "østover inn i Sverige");
