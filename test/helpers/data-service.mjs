@@ -86,12 +86,19 @@ export function rpcStub(object, calls) {
 
 export function fakeR2() {
   const files = new Map();
-  const ops = { put: 0, get: 0, delete: 0 };
+  const uploaded = new Map();
+  const ops = { put: 0, get: 0, delete: 0, list: 0 };
   return {
     files, ops,
-    async put(key, body) { ops.put++; files.set(key, typeof body === "string" ? body : String(body)); },
+    async put(key, body) { ops.put++; files.set(key, typeof body === "string" ? body : String(body)); uploaded.set(key, new Date()); },
     async get(key) { ops.get++; return files.has(key) ? { text: async () => files.get(key) } : null; },
-    async delete(key) { ops.delete++; files.delete(key); },
+    // Som i R2 tar delete én nøkkel eller en liste.
+    async delete(keys) { ops.delete++; for (const key of [].concat(keys)) { files.delete(key); uploaded.delete(key); } },
+    async list({ prefix = "" } = {}) {
+      ops.list++;
+      const objects = [...files.keys()].filter((key) => key.startsWith(prefix)).map((key) => ({ key, uploaded: uploaded.get(key) }));
+      return { objects, truncated: false };
+    },
   };
 }
 

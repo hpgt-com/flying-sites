@@ -77,7 +77,7 @@ direkte fra tjenestene.
 - **Ferske data fra datatjenesten.** Sidene leser varselet, stasjonene, høydevinden, flyaktiviteten og piloter i
   lufta fra Cloudflare-Workeren etter lasting, og sender «Meld fra» dit. Se [Datamoduler](#datamoduler).
 - **Ingen hemmeligheter i nettleseren.** `OPENAIP_API_KEY` brukes bare i arbeidsflyten. Nøklene til datatjenesten
-  (`HOLFUY_KEY`, `FROST_CLIENT_ID`, `TURNSTILE_SECRET`, `REPORTS_APP_*`) er hemmeligheter i Cloudflare, aldri i repoet
+  (`HOLFUY_KEY`, `FROST_CLIENT_ID`, `TURNSTILE_SECRET`, `REPORTS_APP_*`, `REPORT_UPLOAD_SECRET`, `REPORT_IMAGE_VIEWERS`) er hemmeligheter i Cloudflare, aldri i repoet
   eller på sidene.
 
 ## Bygget
@@ -162,7 +162,7 @@ flowchart LR
   sitewind["site-wind.js<br/>«Vinden nå – kan det passe?» på stedssiden"]
   stations["stations.js<br/>værstasjoner: kartlag, rader,<br/>kort, grafer, vurdering"]
   weather["weather.js<br/>værsiden /vaer/"]
-  data["datatjenesten<br/>data.hpgt.com<br/>/v1/stations, forecast, windgram,<br/>verification, flights, live, grid (.json),<br/>POST /v1/report, POST /v1/csp-report"]
+  data["datatjenesten<br/>data.hpgt.com<br/>/v1/stations, forecast, windgram,<br/>verification, flights, live, grid (.json),<br/>POST /v1/report, PUT /v1/report-image,<br/>GET /v1/report-images/* (Access), POST /v1/csp-report"]
   live["live.js<br/>kartlaget «Piloter i lufta»"]
   forecastlayer["forecast-layer.js<br/>kartlagene «Prognose»: termikk,<br/>topp og skybase, vindpiler,<br/>temperatur, lave skyer og regn"]
   windgram["windgram.js<br/>«Vind over starten»"]
@@ -377,6 +377,7 @@ flowchart LR
     cron["Workeren «data»<br/>planlagte kjøringer"]
     store[("Durable Object<br/>SQLite-lager")]
     r2[("R2 hpgt-data-archive<br/>holfuy/ … CSV per dag<br/>backup/ … JSON hver natt")]
+    r2img[("R2 hpgt-report-images<br/>bilder fra «Meld fra», privat, 90 dager")]
     api["/v1/*.json"]
   end
 
@@ -391,6 +392,7 @@ flowchart LR
 
   met & holfuy & om & ogn --> cron --> store
   store --> api --> browser
+  browser -- "bilder fra «Meld fra»" --> cron --> r2img
   store -- "arkiv fra 03.00<br/>sikkerhetskopi 02.14" --> r2
   r2 -- "lesenøkkel" --> backup --> b2
   b2 --> drill
@@ -436,7 +438,7 @@ flowchart TB
   end
 
   subgraph cfsecrets["Cloudflare: hemmelighetene til Workeren «data»"]
-    s["HOLFUY_KEY, FROST_CLIENT_ID,<br/>TURNSTILE_SECRET,<br/>REPORTS_APP_ID, REPORTS_APP_PRIVATE_KEY"]
+    s["HOLFUY_KEY, FROST_CLIENT_ID,<br/>TURNSTILE_SECRET,<br/>REPORTS_APP_ID, REPORTS_APP_PRIVATE_KEY,<br/>REPORT_UPLOAD_SECRET, REPORT_IMAGE_VIEWERS"]
   end
 
   automation --> air

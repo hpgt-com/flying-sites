@@ -1042,3 +1042,114 @@ test("turer: én gang etter endringen ryddes turene som ikke telles, og loggen l
     globalThis.fetch = realFetch;
   }
 });
+
+// --- Bilder til «Meld fra» (report-images.js) ---
+const imagesMod = await import("../workers/data/src/report-images.js");
+
+// En liten JPEG med Exif (APP1 med «GPS»), en kommentar og et rammehode på 10 × 20 px.
+function jpeg({ width = 10, height = 20, exif = true } = {}) {
+  const seg = (marker, payload) => [0xff, marker, (payload.length + 2) >> 8, (payload.length + 2) & 255, ...payload];
+  return new Uint8Array([
+    0xff, 0xd8,
+    ...seg(0xe0, [...Buffer.from("JFIF\0"), 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+    ...(exif ? seg(0xe1, [...Buffer.from("Exif\0\0GPS 68.8N 16.5E")]) : []),
+    ...seg(0xfe, [...Buffer.from("kommentar")]),
+    ...seg(0xc0, [8, height >> 8, height & 255, width >> 8, width & 255, 1, 1, 0x11, 0]),
+    ...seg(0xda, [1, 1, 0, 0, 0x3f, 0]), 1, 2, 3, 0xff, 0xd9,
+  ]);
+}
+
+test("bilder: metadata fjernes, størrelsen leses, og bare JPEG godtas", () => {
+  // Metadata mellom skanningene (progressiv JPEG) og data etter slutten fjernes også.
+  const app1 = [0xff, 0xe1, 0, 8, ...Buffer.from("GPS!xx")];
+  const progressive = new Uint8Array([...jpeg().slice(0, -2), ...app1, 0xff, 0xda, 0, 8, 1, 1, 0, 0, 0x3f, 0, 4, 0xff, 0x00, 5, 0xff, 0xd0, 6, 0xff, 0xd9, ...Buffer.from("motion-photo GPS")]);
+  const p = Buffer.from(imagesMod.stripJpeg(progressive)).toString("latin1");
+  assert.ok(!p.includes("GPS") && !p.includes("motion"), "APP1 etter første skanning og data etter EOI er borte");
+  assert.deepEqual([...imagesMod.stripJpeg(progressive).slice(-9)], [4, 0xff, 0x00, 5, 0xff, 0xd0, 6, 0xff, 0xd9], "bildedataene i andre skanning er uendret");
+  assert.throws(() => imagesMod.stripJpeg(jpeg().slice(0, -2)), /bad-jpeg/, "uten EOI");
+  const clean = imagesMod.stripJpeg(jpeg());
+  const text = Buffer.from(clean).toString("latin1");
+  assert.ok(!text.includes("GPS") && !text.includes("Exif") && !text.includes("kommentar"), "Exif og kommentarer er borte");
+  assert.ok(text.includes("JFIF"), "JFIF beholdes");
+  assert.deepEqual([...clean.slice(-5)], [1, 2, 3, 0xff, 0xd9], "bildedataene er uendret");
+  assert.deepEqual(imagesMod.jpegSize(clean), { width: 10, height: 20 });
+  assert.throws(() => imagesMod.stripJpeg(new Uint8Array([0x89, 0x50, 0x4e, 0x47])), /not-jpeg/);
+  assert.throws(() => imagesMod.stripJpeg(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff])), /bad-jpeg/);
+});
+
+test("bilder: opplasting bare med gyldig signatur, én gang, innenfor størrelsen", async () => {
+  const objects = new Map();
+  // Som R2: put med If-None-Match: * gir null når nøkkelen finnes.
+  const REPORT_IMAGES = {
+    put: async (k, v, opt) => { if (opt?.onlyIf?.get?.("if-none-match") === "*" && objects.has(k)) return null; objects.set(k, v); return { key: k }; },
+  };
+  const env = { REPORT_UPLOAD_SECRET: "hemmelig", REPORT_IMAGE_VIEWERS: "red@example.org", ACCESS_TEAM_DOMAIN: "hpgt.cloudflareaccess.com", ACCESS_AUD: "aud", REPORT_IMAGES };
+  const id = imagesMod.newReportId();
+  const [u] = await imagesMod.uploadsFor(env, id, 1, NOW);
+  const put = (url, body, type = "image/jpeg") => imagesMod.handleImageUpload(new Request(new URL(url, "https://data.test").href, { method: "PUT", body, headers: { "content-type": type } }), env, NOW);
+  assert.equal((await imagesMod.handleImageUpload(new Request("https://data.test" + u.url, { method: "PUT", body: jpeg() }), {}, NOW)).status, 503, "av uten oppsett");
+  assert.equal((await put(u.url.replace(/sig=\w/, "sig=0"), jpeg())).status, 403, "feil signatur");
+  assert.equal((await put(u.url.replace("n=1", "n=2"), jpeg())).status, 403, "signaturen gjelder bare det nummeret");
+  assert.equal((await imagesMod.handleImageUpload(new Request("https://data.test" + u.url, { method: "PUT", body: jpeg(), headers: { "content-type": "image/jpeg" } }), env, NOW + 16 * 60000)).status, 403, "utløpt");
+  assert.equal((await put(u.url, jpeg(), "image/png")).status, 415);
+  assert.equal((await put(u.url, jpeg({ width: 3000 }))).status, 413, "større enn nettleseren lager");
+  assert.equal((await put(u.url, jpeg())).status, 200);
+  const stored = Buffer.from(objects.get(`report-images/${id}/1.jpg`)).toString("latin1");
+  assert.ok(!stored.includes("GPS"), "lagret uten metadata");
+  assert.equal((await put(u.url, jpeg())).status, 409, "bare én gang");
+  // Uten Content-Length leses strømmen bare til grensen.
+  const big = new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(1024 * 1024)); } });
+  const [u2] = await imagesMod.uploadsFor(env, imagesMod.newReportId(), 1, NOW);
+  const r = await imagesMod.handleImageUpload(new Request("https://data.test" + u2.url, { method: "PUT", body: big, duplex: "half", headers: { "content-type": "image/jpeg" } }), env, NOW);
+  assert.equal(r.status, 413, "for stort uten Content-Length");
+});
+
+test("bilder: vises bare med en gyldig Access-JWT for en av redaktørene", async () => {
+  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "k1" };
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const jwt = async (email) => {
+    const head = b64({ alg: "RS256", kid: "k1" }), body = b64({ email, aud: ["aud"], iss: "https://hpgt.cloudflareaccess.com", exp: Math.floor(Date.now() / 1000) + 600 });
+    return `${head}.${body}.${Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(`${head}.${body}`))).toString("base64url")}`;
+  };
+  const env = { REPORT_UPLOAD_SECRET: "s", REPORT_IMAGE_VIEWERS: "Red@Example.org, annen@example.org", ACCESS_TEAM_DOMAIN: "hpgt.cloudflareaccess.com", ACCESS_AUD: "aud", REPORT_IMAGES: { get: async () => ({ body: "jpeg" }) } };
+  const id = "0".repeat(32);
+  const get = (headers = {}) => imagesMod.handleImageGet(new Request(`https://data.test/v1/report-images/${id}/1.jpg`, { headers }), env, `/v1/report-images/${id}/1.jpg`);
+  assert.equal((await imagesMod.handleImageGet(new Request("https://data.test/x"), {}, `/v1/report-images/${id}/1.jpg`)).status, 503);
+  assert.equal((await get()).status, 403, "uten Access");
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ keys: [jwk] });
+  try {
+    assert.equal((await get({ "cf-access-jwt-assertion": "a.b.c" })).status, 403, "en falsk JWT");
+    assert.equal((await get({ "cf-access-jwt-assertion": await jwt("fremmed@example.org") })).status, 403, "innlogget, men ikke redaktør");
+    assert.equal((await get({ "cf-access-jwt-assertion": await jwt("red@example.org") })).status, 200, "redaktør");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal((await imagesMod.handleImageGet(new Request("https://data.test/"), env, "/v1/report-images/../x.jpg")).status, 404);
+});
+
+test("rapport med bilder: sjekkes, får adresser til opplastingen og lenker i saken", () => {
+  const names = { heia: "Heia" };
+  const base = { site: "heia", kind: "landing", message: "Ny landing ved fotballbanen.", token: "t" };
+  const img = { kind: "landing", photographer: "Ola", people: "none", rights: true };
+  assert.equal(reportMod.checkReport({ ...base, images: [img] }, names).error, "no-images", "av uten oppsett");
+  assert.equal(reportMod.checkReport({ ...base, images: [{ ...img, rights: false }] }, names, true).error, "bad-images", "må ha lov til å dele");
+  assert.equal(reportMod.checkReport({ ...base, images: [{ ...img, people: "" }] }, names, true).error, "bad-images");
+  assert.equal(reportMod.checkReport({ ...base, images: [img, img, img, img] }, names, true).error, "bad-images", "høyst tre");
+  const r = reportMod.checkReport({ ...base, images: [img] }, names, true);
+  assert.deepEqual(r.images, [{ kind: "landing", photographer: "Ola", people: "none" }]);
+  const issue = reportMod.issueFor({ ...r, id: "a".repeat(32), imageBase: "https://data.hpgt.com" }, NOW);
+  assert.match(issue.body, /\[Landing\]\(https:\/\/data\.hpgt\.com\/v1\/report-images\/a{32}\/1\.jpg\)/);
+  assert.match(issue.body, /`heia-landing-<nr>\.jpg`/);
+  assert.match(issue.body, /~~~text\n {3}Ola/, "fotografen i en kodeblokk");
+});
+
+test("rapport: en IPv6-adresse telles som sitt /64-nett", async () => {
+  assert.equal(reportMod.ipNet("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+  assert.equal(reportMod.ipNet("2001:db8:1:2:bbbb:cccc:dddd:eeee"), "2001:db8:1:2::/64");
+  assert.equal(reportMod.ipNet("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(reportMod.ipNet("192.0.2.7"), "192.0.2.7");
+  assert.equal(await reportMod.ipKey("2001:db8:1:2::1", "s"), await reportMod.ipKey("2001:db8:1:2:ffff::9", "s"));
+  assert.notEqual(await reportMod.ipKey("2001:db8:1:2::1", "s"), await reportMod.ipKey("2001:db8:1:3::1", "s"));
+});
