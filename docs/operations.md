@@ -84,11 +84,14 @@ sjekkene og den samme gjennomgangen som andre endringer. Ingenting publiseres fr
 - En redaktør eller godkjenner kan begrenses til noen regioner (for eksempel «Andøya»).
 
 **Daglig bruk:** Logg inn med engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
-vindrosen, og skriv hva og hvorfor under «Send forslaget». Menyen øverst i skjemaet hopper til hver del (Adkomst,
-Lenker og Fjern stedet er lukket til man åpner dem). Det som er endret, merkes i kortene og i menyen, og linjen nederst
-viser hva som er endret og har «Se over og send». Appen spør før man går fra endringer som ikke er sendt. Vindrosen er
-det forsiden vurderer etter; retningene under «Starter» vises på stedssiden, og appen varsler når en start passer for
-en retning rosen ikke har. Appen viser lenken til pull requesten. En med skrivetilgang
+vindrosen, og skriv hva og hvorfor under «Send». Skjemaet viser én del om gangen, med delene i en meny til venstre
+(en stripe øverst på mobil) og «forrige» og «neste» nederst i hver del. Startene, landingene, farene og de andre
+oppføringene er lukket med et kort sammendrag til man åpner dem, og de engelske feltene er skjult til man slår på
+«Vis engelsk» (valget huskes i nettleseren). En oppføring som mangler engelsk tekst, merkes «EN mangler». Det som er
+endret, merkes i delen og i menyen, og linjen nederst viser hva som er endret og har «Se over og send». Under «Send»
+står delene som er endret, og «Fjern stedet» ligger nederst der. Appen spør før man går fra endringer som ikke er
+sendt. Vindrosen er det forsiden vurderer etter; retningene til hver start, som står under rosen i «Vind og starter»,
+vises på stedssiden, og appen varsler når en start passer for en retning rosen ikke har. Appen viser lenken til pull requesten. En med skrivetilgang
 til repoet leser den (gjerne en godkjenner som kjenner stedet), og fletter når sjekkene er grønne. PR-en merkes når
 den endrer vind, farer, landinger, posisjoner eller nivå. Har noen endret stedet på `main` etter at det ble åpnet,
 avvises forslaget, og det må lastes inn på nytt.

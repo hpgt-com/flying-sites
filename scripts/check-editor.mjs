@@ -69,7 +69,7 @@ async function run({ bypassCSP }) {
   await page.goto(`${origin}/`);
   await page.waitForSelector(".sites li");
   await page.click(`a[href="#/sted/${ID}"]`);
-  await page.waitForSelector(".rose svg path");
+  await page.waitForSelector(".sidenav [data-to]");
   return { page, errors, sent, context };
 }
 
@@ -77,34 +77,41 @@ async function run({ bypassCSP }) {
 {
   const { page, errors, sent, context } = await run({ bypassCSP: false });
   check(await page.locator(".pin").count() === 1 + (before.landings?.length ?? 0) + (before.parking?.length ?? 0), "kartet viser start, landinger og parkering");
-  check(await page.locator(".jump a").count() >= 10 && !(await page.locator(".card--changed").count()) && await page.locator(".sendbar button").isDisabled(),
+  check(await page.locator(".sidenav [data-to]").count() >= 10 && !(await page.locator(".card--changed").count()) && await page.locator(".sendbar button").isDisabled(),
     "menyen finnes, og ingenting er merket som endret før noe er endret");
+  await page.locator(".sidenav [data-to=vind]").click();
   await page.locator(".rose svg path").nth(6).click(); // vest: ingen → hovedretning
   await page.waitForTimeout(100);
   check(await page.locator("#vind.card--changed").count() === 1 && /Endret: Vind/.test(await page.locator(".sendbar__text").innerText()),
     "vindkortet merkes som endret, og linjen nederst sier det");
-  await page.locator(".jump a[data-to=lenker]").click();
-  check(await page.locator("details#lenker").evaluate((d) => d.open), "menyen åpner et lukket kort");
+  check(await page.locator(".sidenav button.is-changed[data-to=vind]").count() === 1, "menyen merker delen som er endret");
+  await page.locator(".sidenav [data-to=lenker]").click();
+  check(await page.locator("#lenker").isVisible() && !(await page.locator("#vind").isVisible()), "menyen viser én del om gangen");
+  await page.locator(".sidenav [data-to=vind]").click();
+  await page.locator("#vind .item .item__toggle").first().click();
   // En start som passer for en retning vindrosen ikke har: varselet, og knappen legger den til som mulig.
   const NAMES = { N: "N", NE: "NØ", E: "Ø", SE: "SØ", S: "S", SW: "SV", W: "V", NW: "NV" };
   const inRose = [...(before.wind_directions?.primary ?? []), ...(before.wind_directions?.possible ?? []), "W"];
   const fresh = Object.keys(NAMES).find((d) => !inRose.includes(d) && !(before.launches?.[0]?.directions ?? []).includes(d));
-  const chip = page.locator("#starter .item").first().locator(".chip", { hasText: new RegExp(`^${NAMES[fresh]}$`) });
+  const chip = page.locator("#vind .item").first().locator(".chip", { hasText: new RegExp(`^${NAMES[fresh]}$`) });
   await chip.click();
   await page.waitForTimeout(100);
-  const warning = page.locator("#starter .status--info:not([hidden])");
+  const warning = page.locator("#vind .status--info:not([hidden])");
   const warned = (await warning.count()) === 1 && (await warning.innerText()).includes(NAMES[fresh]);
   if (warned) await warning.locator("button").click();
-  check(warned && (await page.locator("#starter .status--info[hidden]").count()) === 1, `en startretning som mangler i vindrosen (${NAMES[fresh]}), varsles og kan legges til`);
+  check(warned && (await page.locator("#vind .status--info[hidden]").count()) === 1, `en startretning som mangler i vindrosen (${NAMES[fresh]}), varsles og kan legges til`);
   await chip.click(); // av igjen; retningen står nå som mulig i rosen
   page.once("dialog", (d) => d.dismiss());
   await page.click(".top__nav a[href='#/']");
   await page.waitForTimeout(300);
   check(/#\/sted\//.test(page.url()), "appen spør før man går fra endringer som ikke er sendt");
+  await page.locator(".sidenav [data-to=farer]").click();
   await page.click("text=Legg til fare");
   const hazard = page.locator("#farer .item").last();
   await hazard.locator("input").first().fill("Ny kraftlinje");
   await hazard.locator("textarea").first().fill("Over landingen.");
+  await page.locator(".sidenav [data-to=send]").click();
+  check(/Vind/.test(await page.locator(".review").innerText()) && /Farer/.test(await page.locator(".review").innerText()), "gjennomgangen viser delene som er endret");
   await page.locator("label:has-text('Hva endrer du, og hvorfor?') textarea").fill("Vest er også mulig, og en ny kraftlinje.");
   check(!/(^|\n)null(\n|$)/.test(await page.locator("main").innerText()), "ingen «null» på siden");
   await page.click("text=Send til gjennomgang");
@@ -124,8 +131,16 @@ async function run({ bypassCSP }) {
 {
   const { page, context } = await run({ bypassCSP: true });
   await page.evaluate(axeSource);
-  const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ["violations"] }));
-  check(violations.length === 0, `ingen brudd fra axe${violations.length ? `: ${violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")}` : ""}`);
+  // Hver del vises for seg, så axe kjøres på alle delene, med den første oppføringen åpen.
+  const found = new Set();
+  for (const sid of await page.locator(".sidenav [data-to]").evaluateAll((bs) => bs.map((b) => b.dataset.to))) {
+    await page.locator(`.sidenav [data-to=${sid}]`).click();
+    const toggle = page.locator(`#${sid} .item__toggle[aria-expanded=false]`).first();
+    if (await toggle.count()) await toggle.click();
+    const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ["violations"] }));
+    for (const v of violations) found.add(`${sid}: ${v.id} (${v.nodes.length})`);
+  }
+  check(found.size === 0, `ingen brudd fra axe i noen av delene${found.size ? `: ${[...found].join(", ")}` : ""}`);
   await context.close();
 }
 

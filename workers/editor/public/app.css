@@ -29,7 +29,7 @@ h3 { font-size: 19px; font-weight: 600; margin: 0 0 8px; }
 /* Kort og hjelpetekst. */
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px 20px; margin: 0 0 16px; box-shadow: 0 1px 2px rgba(28, 43, 51, .04); }
 @media (max-width: 40rem) { .card { padding: 16px; } }
-.card > h2, .card--fold > summary h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0; }
+.card > h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0; }
 /* Under tittelen: status, kommune og region, og lenken til stedssiden. */
 .page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 18px; color: var(--muted); font-size: 15px; }
 .page-meta a { margin-left: auto; font-weight: 600; }
@@ -125,7 +125,7 @@ button:disabled { opacity: .5; cursor: default; }
 /* Vindrosen med fargene fra nettstedet: hovedretning, mulig retning og ingen. */
 .rose { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; --primary: var(--dir-primary); }
 .rose svg { width: 15rem; height: 15rem; }
-.rose path { stroke: var(--rose-border); stroke-width: 1; cursor: pointer; }
+.rose path { scroll-margin: 96px; stroke: var(--rose-border); stroke-width: 1; cursor: pointer; }
 .rose path:focus { outline: none; stroke: var(--text); stroke-width: 3; }
 .rose text { font: 600 12px var(--font-body); fill: var(--text); pointer-events: none; text-anchor: middle; dominant-baseline: middle; }
 .rose__help { flex: 1; min-width: 14rem; }
@@ -143,35 +143,86 @@ button:disabled { opacity: .5; cursor: default; }
 .chip:hover { background: var(--surface); }
 .chip[aria-pressed="true"]:hover { background: var(--fjord); border-color: var(--fjord); color: var(--on-color); }
 
-/* Menyen over skjemaet: hopp til et kort. Blir stående øverst når man ruller, og ruller sidelengs på mobil. */
-.jump { position: sticky; top: 0; z-index: 1000; margin: 0 -16px 16px; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
-.jump__inner { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-.jump__inner::-webkit-scrollbar { display: none; }
-.jump a { flex: none; min-height: 36px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 18px; border: 1px solid var(--rose-border); color: var(--text); text-decoration: none; font-size: 15px; white-space: nowrap; }
-.jump a:hover { background: var(--card); }
-/* En del med endringer: kant og en prikk, ikke fylt, så det ikke ser ut som «du er her». */
-.jump a.jump--changed { border-color: var(--fjord); border-width: 2px; font-weight: 600; }
-.jump a.jump--changed::after { content: ""; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: var(--fjord); }
-/* Kortene ligger under menyen når man hopper til dem. */
-[data-section], #send { scroll-margin-top: 72px; }
+/* Skjemaet: en meny med delene til venstre, og én del om gangen til høyre. På mobil ligger menyen øverst og ruller sidelengs. */
+.crumb { display: inline-flex; min-height: 36px; align-items: center; font-size: 15px; font-weight: 600; text-decoration: none; }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
+.page-head h1 { margin-bottom: 4px; }
+.editor { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 24px; align-items: start; }
+.sidenav ol { list-style: none; margin: 0; padding: 0; }
+.sidenav { position: sticky; top: 12px; margin: 0; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.sidenav button { width: 100%; justify-content: flex-start; gap: 10px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; font-weight: 500; font-size: 15px; text-align: left; }
+.sidenav button:hover { background: var(--bg); border: 0; }
+.sidenav button[aria-current="step"] { background: var(--surface); font-weight: 700; }
+.sidenav__n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 700 12px/1 var(--font-body); background: var(--bg); color: var(--muted); }
+.sidenav button[aria-current="step"] .sidenav__n { background: var(--inverse-bg); color: var(--inverse-text); }
+.sidenav__dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: transparent; }
+/* En del med endringer: en prikk, ikke fylt, så det ikke ser ut som «du er her». */
+.sidenav button.is-changed .sidenav__dot { background: var(--fjord); }
+.sidenav button.is-changed { font-weight: 600; }
+@media (max-width: 52rem) {
+  .editor { grid-template-columns: 1fr; gap: 12px; }
+  .sidenav ol { display: flex; gap: 4px; }
+  .sidenav { top: 0; z-index: 1000; display: block; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; border-radius: 0; border-width: 0 0 1px; padding: 8px 12px; background: var(--bg); }
+  .sidenav::-webkit-scrollbar { display: none; }
+  .sidenav li { flex: none; }
+  .sidenav button { width: auto; white-space: nowrap; border: 1px solid var(--line); border-radius: 18px; min-height: 36px; }
+  .sidenav button[aria-current="step"] { background: var(--inverse-bg); color: var(--inverse-text); border-color: var(--inverse-bg); }
+  .sidenav__n { display: none; }
+  .sidenav__dot { margin-left: 0; }
+  .sidenav button:not(.is-changed) .sidenav__dot { display: none; }
+}
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px 18px; box-shadow: 0 1px 2px rgba(28, 43, 51, .04), 0 8px 24px rgba(28, 43, 51, .04); }
+.panel[hidden] { display: none; }
+@media (max-width: 40rem) { .panel { padding: 16px; } }
+.panel__head { margin-bottom: 14px; }
+.panel__head h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0; margin: 0; font-size: 28px; }
+.panel__head h2:focus { outline: none; }
+.panel__head .hint { margin: 6px 0 0; }
+.subsection { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line-soft); }
+.subhead { font-size: 18px; margin: 0 0 4px; }
+/* Forrige og neste del nederst i hver del. */
+.stepper { display: flex; justify-content: space-between; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.stepper button:only-child { margin-left: auto; }
 
-/* Et kort med endringer: en strek i kanten og «Endret» ved overskriften. */
-.card--changed { border-left: 5px solid var(--fjord); }
+/* «Vis engelsk»: av/på-bryter. Når den er av, skjules de engelske feltene og parene blir én kolonne. */
+.switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch__track { position: relative; width: 40px; height: 24px; border-radius: 12px; background: var(--rose-border); transition: background .15s; }
+.switch__track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .15s; }
+.switch input:checked + .switch__track { background: var(--fjord); }
+.switch input:checked + .switch__track::after { transform: translateX(16px); }
+.switch input:focus-visible + .switch__track { outline: 3px solid var(--link); outline-offset: 2px; }
+.hide-en .lang-en { display: none; }
+.hide-en .pair { grid-template-columns: 1fr; }
+
+/* Oppføringene kan åpnes og lukkes: tittel og et kort sammendrag når de er lukket. */
+.item__head { margin-bottom: 0; }
+.item__toggle { flex: 1; min-width: 0; justify-content: flex-start; gap: 12px; padding: 6px 8px; margin-left: -8px; border: 0; text-align: left; font-weight: 400; }
+.item__toggle:hover { background: var(--bg); border: 0; }
+.item__label { display: flex; flex-direction: column; min-width: 0; }
+.item__label strong { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item__label small { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item__chev { margin-left: auto; padding: 0 4px; color: var(--muted); font-size: 20px; line-height: 1; transform: translateY(-4px); transition: transform .15s; }
+.item__toggle[aria-expanded="true"] .item__chev { transform: translateY(4px) rotate(180deg); }
+.item__body { padding: 12px 0 4px; }
+.item__body[hidden] { display: none; }
+.badge--en { font-size: 12px; padding: 1px 7px; background: var(--notice-bg); color: var(--notice-text); flex: none; }
+.hide-en .badge--en { display: none; }
+
+/* Gjennomgangen før man sender: delene som er endret, som lenker. */
+.review-box { margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; background: var(--bg); }
+.review { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; }
+button.linkish { min-height: 32px; padding: 0 12px; border-radius: 16px; border-color: var(--fjord); color: var(--text); font-size: 14px; }
+.danger-zone { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.danger-zone > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--hazard-text); font-weight: 600; }
+
+/* En del med endringer: «Endret» ved overskriften. */
+.panel.card--changed { box-shadow: inset 4px 0 0 var(--fjord), 0 1px 2px rgba(28, 43, 51, .04); }
 .changed-tag { display: inline-block; margin-left: 10px; vertical-align: middle; font: 600 13px/1.4 var(--font-body); padding: 2px 8px; border-radius: 6px; background: var(--fjord); color: var(--on-color); letter-spacing: 0; }
 .changed-tag[hidden] { display: none; }
 
-/* Kort som er lukket til man åpner dem (adkomst, lenker, fjerne stedet). */
-.card--fold > summary { display: flex; align-items: baseline; gap: 12px; cursor: pointer; list-style: none; min-height: 44px; }
-.card--fold > summary::-webkit-details-marker { display: none; }
-.card--fold > summary::before { content: "▸"; color: var(--muted); font-size: 18px; }
-.card--fold[open] > summary::before { content: "▾"; }
-.card--fold > summary h2 { margin: 0; }
-.card--fold[open] > summary { margin-bottom: 12px; }
-.card--danger > summary h2 { color: var(--hazard-text); }
-.card--danger { margin-top: 40px; }
-
 /* Linjen nederst: hva som er endret, og «Se over og send». */
-.sendbar { position: sticky; bottom: 0; z-index: 1000; margin: 16px -16px 0; padding: 10px 16px; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -2px 8px rgba(28, 43, 51, .08); }
+.sendbar { position: sticky; bottom: 0; z-index: 1000; margin: 20px -16px 0; border-radius: 0; padding: 10px 16px; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -2px 8px rgba(28, 43, 51, .08); }
 .sendbar__inner { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
 .sendbar__text { color: var(--muted); font-size: 15px; }
 .sendbar--dirty .sendbar__text { color: var(--text); font-weight: 600; }
@@ -193,3 +244,5 @@ th { font-weight: 600; color: var(--muted); font-size: 14px; }
   .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85) saturate(0.7); }
   .leaflet-container { background: #1E2A30; }
 }
+/* Det som rulles fram, havner ikke under menyen øverst eller linjen nederst på mobil. */
+.panel input, .panel textarea, .panel select, .panel button { scroll-margin: 96px; }
