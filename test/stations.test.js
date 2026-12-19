@@ -13,9 +13,11 @@ await import("../src/assets/js/wind.js");
 await import("../src/assets/js/stations.js");
 const ST = globalThis.FlyingSitesStations;
 const texts = { "stations.min": ", min {min}", "stations.speed": "{speed} m/s", "stations.gust": ", kast {gust}", "stations.noData": "Ingen måling ennå",
-  "stations.old": "Gammel måling, kl. {time}", "stations.justNow": "Nå nettopp", "stations.minutesAgo": "for {n} min siden" };
+  "stations.old": "Gammel måling, kl. {time} ({ago})", "stations.justNow": "Nå nettopp", "stations.minutesAgo": "for {n} min siden",
+  "stations.hoursAgo": "for {h} t siden", "stations.hoursMinutesAgo": "for {h} t {n} min siden" };
 ST.useText((key, vars) => texts[key].replace(/\{(\w+)\}/g, (_, k) => vars[k]));
 globalThis.FlyingSitesWind.useText((key) => key);
+const W = globalThis.FlyingSitesWind;
 
 const NOW = Date.parse("2026-10-18T15:20:00Z");
 const item = (over = {}) => ({ id: 490, name: "HPGT Heia", site: "heia", lat: 68.8, lon: 16.5, time: "2026-10-18T15:17:00.000Z",
@@ -135,6 +137,18 @@ test("METs stasjoner, som stort sett måler én gang i timen, er gamle etter 90 
   assert.equal(ST.isOld(item({ time: at(45), source: "MET Norge", id: "SN84970" }), NOW), false);
   assert.equal(ST.isOld(item({ time: at(95), source: "MET Norge", id: "SN84970" }), NOW), true);
   assert.equal(ST.ageText(item({ time: at(45), source: "MET Norge" }), NOW), "for 45 min siden");
+  assert.equal(ST.ageText(item({ time: at(70), source: "MET Norge" }), NOW), "for 1 t 10 min siden");
+  assert.equal(ST.ageText(item({ time: at(120), source: "MET Norge" }), NOW), "Gammel måling, kl. " + W.formatClock(NOW - 120 * 60000) + " (for 2 t siden)");
+});
+
+test("en gammel måling vises dempet med tallene til den er tre timer gammel, men teller aldri som vinden nå", () => {
+  const at = (min) => new Date(NOW - min * 60000).toISOString();
+  const met = (min) => item({ time: at(min), source: "MET Norge", id: "SN84970" });
+  assert.equal(ST.showsWind(met(100), NOW), true);
+  assert.equal(ST.isOld(met(100), NOW), true);
+  assert.equal(ST.showsWind(met(ST.SHOW_MINUTES + 1), NOW), false, "eldre enn tre timer: en strek");
+  assert.equal(ST.showsWind(item({ time: at(45) }), NOW), true, "Holfuy etter 45 min: dempet, men med tallene");
+  assert.equal(ST.showsWind(item({ time: null }), NOW), false);
 });
 
 test("klubbens stasjoner først, så METs, hver i oppgitt rekkefølge", () => {

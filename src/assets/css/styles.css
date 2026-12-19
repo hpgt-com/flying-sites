@@ -1801,6 +1801,8 @@ body.sheet-open { overflow: hidden; }
 .weather-row__change { font-size: 12px; font-weight: 600; }
 .weather-row--old .station-compass { opacity: 0.5; }
 .weather-row--old .weather-row__sub { color: var(--hazard-text); }
+/* En gammel måling vises dempet med alderen, ikke som vinden nå (stations.js showsWind). */
+.weather-row--old .weather-row__nums, .weather-row--old .weather-row__dir, .station--old .station-now__wind { opacity: 0.55; }
 /* Vær-fanen: omtrent like høy som stedskortene ved siden av (samme rosestørrelse, hjørner og padding), navnet på
    én linje. */
 .stations .weather-row { grid-template-columns: 40px minmax(0, 1fr) auto; align-items: start; padding: 10px 12px; border-radius: 14px; }
@@ -1821,6 +1823,7 @@ body.sheet-open { overflow: hidden; }
 .met-stations__table tbody th small { display: block; font-weight: 400; color: var(--muted); }
 .met-stations__num { font-weight: 700; white-space: nowrap; }
 .met-stations__old td { color: var(--muted); }
+.met-stations__table td small { display: block; font-size: 12px; color: var(--muted); }
 /* Kortene (utkast 6). */
 .weather-cards { display: grid; gap: 16px; }
 .weather-card { gap: 12px; padding: 16px; scroll-margin-top: 16px; }
