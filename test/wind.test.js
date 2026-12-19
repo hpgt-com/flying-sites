@@ -365,3 +365,35 @@ test("dagsoversikten regner et 6-timerssteg som seks timer", () => {
   // 10 og 11 UTC, så 17 UTC (etter solnedgang, utelatt): 11 UTC teller til 17.
   assert.deepEqual(days["2026-10-24"].map((w) => [new Date(w.start).toISOString(), new Date(w.end).toISOString()]), [["2026-10-24T10:00:00.000Z", "2026-10-24T17:00:00.000Z"]]);
 });
+
+test("natt er når sola står mer enn 6° under horisonten (NLF), ikke etter solnedgang", () => {
+  const night = (iso) => W.isNight(Date.parse(iso), 3600000, 68.8, 16.3);
+  assert.equal(W.NIGHT_ELEVATION, -6);
+  // 9. oktober: sola ned 17.46 norsk tid, men 18.00–19.00 er tussmørke, ikke natt. 19.00–20.00 er natt.
+  assert.equal(night("2026-10-09T16:00:00Z"), false, "kveldsskumring");
+  assert.equal(night("2026-10-09T17:00:00Z"), true);
+  assert.equal(night("2026-10-09T02:00:00Z"), true, "04.00 norsk tid");
+  // 10. mai: sola går så vidt ned, men det blir aldri natt.
+  assert.equal(night("2026-05-10T23:00:00Z"), false, "lys sommernatt, 01.00 norsk tid");
+  // Mørketid: midt på dagen er det ikke natt, men morgen og ettermiddag er det.
+  assert.equal(night("2026-12-15T11:00:00Z"), false, "12.00 i mørketida");
+  assert.equal(night("2026-12-15T06:00:00Z"), true, "07.00 i mørketida");
+  assert.equal(night("2026-12-15T15:00:00Z"), true, "16.00 i mørketida");
+});
+
+test("dagsplanen tar med lyse sommernetter og tussmørke, men ikke natt", () => {
+  const forecast = (start, hours) => {
+    const times = hourly(start, hours);
+    return { times, sites: { x: times.map(() => [247, 4, 6, 0]) } };
+  };
+  // 10. mai: hele døgnet, også natta.
+  let days = W.dayWindows(forecast("2026-05-09T22:00:00Z", 24), { id: "x", ...site }, rules, 68.8, 16.3);
+  assert.equal(days["2026-05-10"].length, 1);
+  assert.equal(days["2026-05-10"][0].end - days["2026-05-10"][0].start, 24 * 3600000, "hele døgnet");
+  // 15. desember (mørketid): bare midt på dagen.
+  days = W.dayWindows(forecast("2026-12-14T23:00:00Z", 24), { id: "x", ...site }, rules, 68.8, 16.3);
+  const [w] = days["2026-12-15"];
+  assert.equal(days["2026-12-15"].length, 1);
+  assert.ok(W.osloParts(w.start).hour <= 10 && W.osloParts(w.end).hour >= 14, "minst 10–14");
+  assert.ok(W.osloParts(w.start).hour >= 8 && W.osloParts(w.end).hour <= 16, "ikke morgen og kveld");
+});

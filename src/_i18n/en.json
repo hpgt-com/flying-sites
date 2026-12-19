@@ -124,7 +124,7 @@
     "ratingNo": "Not suitable",
     "windLegendArrow": "The raised sector shows where the wind comes from",
     "dayPlanTitle": "When might it work?",
-    "dayPlanNote": "Daylight periods where the MET wind forecast might work (green) or is uncertain (yellow), for the sites matching the filters. After each period: most common direction, mean wind and highest gust in brackets (m/s). Rough assessment, always check for yourself.",
+    "dayPlanNote": "Periods outside night (night is when the sun is more than 6° below the horizon, as in the NLF rules) where the MET wind forecast might work (green) or is uncertain (yellow), for the sites matching the filters. After each period: most common direction, mean wind and highest gust in brackets (m/s). Rough assessment, always check for yourself.",
     "openDataDocs": "About the data format",
     "allDirections": "All directions",
     "directionHelp": "Tap the directions the wind comes from. You can choose several.",
