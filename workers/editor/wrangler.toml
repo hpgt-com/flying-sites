@@ -24,8 +24,8 @@ ACCESS_AUD = "8b226a07de7748bf25a3aa53c6b1b568ab29c628eb690524327bcc1f6c49d72c"
 # GitHub-appen «HPGT Flying Sites Editor»: Contents og Pull requests (skrive) bare på flying-sites. Tomme verdier betyr
 # at forslag ikke kan sendes ennå.
 SITES_REPO = "hpgt-com/flying-sites"
-GH_APP_ID = ""
-GH_APP_INSTALLATION_ID = ""
+GH_APP_ID = "6304092"
+GH_APP_INSTALLATION_ID = "195016437"
 
 # Personene med tilgang og loggen (migrations/). I EU. ID-en fylles inn når databasen er laget, og er ikke hemmelig.
 [[d1_databases]]
