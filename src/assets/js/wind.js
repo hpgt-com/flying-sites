@@ -369,25 +369,33 @@
     return text("wind.sunOn", { hours: hours });
   }
 
-  // Dagsoversikt for et sted: for hver dag i varselet, periodene i dagslys der vurderingen er «Kan passe»
+  // Natt slik NLF definerer den i sikkerhetssystemet for HPS (pkt. 3.4, etter SERA): sola mer enn 6° under
+  // horisonten. Flyging om natta er ikke tillatt uten dispensasjon. Tussmørket før soloppgang og etter
+  // solnedgang er altså ikke natt, og i lyse sommernetter og midt på dagen i mørketida er det aldri natt.
+  var NIGHT_ELEVATION = -6;
+  // true når det er natt hele tiden fra ms og step millisekunder fram (målt hvert 10. minutt og i slutten).
+  function isNight(ms, step, lat, lon) {
+    for (var t = ms; t < ms + step; t += HOUR / 6) {
+      if (sunPosition(t, lat, lon).elevation > NIGHT_ELEVATION) return false;
+    }
+    return sunPosition(ms + step, lat, lon).elevation <= NIGHT_ELEVATION;
+  }
+
+  // Dagsoversikt for et sted: for hver dag i varselet, periodene der vurderingen er «Kan passe»
   // eller «Usikkert», som [{ start, end, rating }] (millisekunder, end er slutten på siste time, eller på siste
-  // 6-timerssteg lenger fram). Timer i mørket
-  // utelates. Med midnattssol gjelder hele døgnet, i mørketid 10–14, når det er lysest. Hver periode
+  // 6-timerssteg lenger fram). Timer som er natt hele timen (isNight), utelates. Hver periode
   // har også vinden: dir (vanligste retning), min og max (middelvind, m/s) og gust (høyeste kast).
   // { "2026-10-09": [...] }, bare dager med minst én periode.
   function dayWindows(forecast, site, rules, lat, lon) {
     var series = forecast && forecast.sites && forecast.sites[site.id];
     if (!series) return {};
     var days = {};
-    var suns = {};
     forecast.times.forEach(function (time, i) {
       var ms = Date.parse(time);
       var p = osloParts(ms);
-      var sun = suns[p.date] || (suns[p.date] = sunTimes(p.date, lat, lon));
       var step = stepAt(forecast.times, i);
-      var light = sun.polar === "day" ? true : sun.polar === "night" ? p.hour >= 10 && p.hour < 14 : ms + step > sun.rise && ms < sun.set;
       var wind = windAt(forecast, site.id, i);
-      if (!light || !wind) return;
+      if (!wind || isNight(ms, step, lat, lon)) return;
       var rating = rateWind(site, wind, rules).rating;
       if (rating !== "ok" && rating !== "maybe") return;
       var list = days[p.date] || (days[p.date] = []);
@@ -436,6 +444,8 @@
     sunOnLaunch: sunOnLaunch,
     sunOnLaunchText: sunOnLaunchText,
     dayWindows: dayWindows,
+    isNight: isNight,
+    NIGHT_ELEVATION: NIGHT_ELEVATION,
     useText: useText,
   };
 })();

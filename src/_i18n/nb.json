@@ -124,7 +124,7 @@
     "ratingNo": "Passer ikke",
     "windLegendArrow": "Den løftede sektoren viser hvor vinden kommer fra",
     "dayPlanTitle": "Når kan det passe?",
-    "dayPlanNote": "Tidsrom i dagslys der vindvarselet fra MET kan passe (grønt) eller er usikkert (gult), for stedene som passer filtrene. Bak tidsrommet står vanligste retning, middelvind og høyeste kast i parentes (m/s). Grov vurdering, sjekk alltid selv.",
+    "dayPlanNote": "Tidsrom utenom natt (natt er når sola står mer enn 6° under horisonten, som i NLFs regler) der vindvarselet fra MET kan passe (grønt) eller er usikkert (gult), for stedene som passer filtrene. Bak tidsrommet står vanligste retning, middelvind og høyeste kast i parentes (m/s). Grov vurdering, sjekk alltid selv.",
     "openDataDocs": "Om dataformatet",
     "allDirections": "Alle retninger",
     "directionHelp": "Trykk på retningene vinden kommer fra. Du kan velge flere.",
