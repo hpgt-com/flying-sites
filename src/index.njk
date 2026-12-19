@@ -115,8 +115,10 @@ scripts:
       <section class="results" aria-labelledby="results-title">
         <h2 id="results-title">{{ t.home.sitesCount | fmt({ n: collections.sites.length }) }}</h2>
         <p class="muted" id="no-results" hidden>{{ t.home.noResults }}</p>
-        <ul class="results__list" id="results-list">
-          {% for s in collections.sites %}
+        {#- Bare stedene i hjemmeregionen skrives her, så forsiden ikke vokser med antall steder (beslutning 0008).
+            home.js lager radene for de andre fra #sites-data, med de samme tekstene (data-masl, data-tap-again). -#}
+        <ul class="results__list" id="results-list" data-masl="{{ t.units.masl }}" data-tap-again="{{ t.home.tapAgain }}">
+          {% for s in collections.sites %}{% if s.data.region == site.homeRegion %}
           <li data-id="{{ s.data.id }}">
             <button type="button" class="results__item" data-select="{{ s.data.id }}">
               {#- Rosen tegnes av home.js, med vindsektoren og vurderingsringen. Uten JavaScript er lista bare
@@ -133,6 +135,7 @@ scripts:
             {#- Vises på valgt sted på mobil. Et nytt trykk på stedet åpner det (home.js klikker på denne lenken). -#}
             <a class="results__open" href="{{ s.url | localeUrl(lang) | url }}" tabindex="-1">{{ t.home.tapAgain }}</a>
           </li>
+          {%- endif %}
           {% endfor %}
         </ul>
         <button type="button" class="results__more" id="results-more" hidden></button>
@@ -234,4 +237,4 @@ scripts:
 </div>
 
 <script type="application/json" id="sites-data">{{ collections.sites | homeData(lang) | json | safe }}</script>
-<script type="application/json" id="forecast-data">{{ { forecast: forecast, rules: windRules, live: site.forecastUrl } | json | safe }}</script>
+<script type="application/json" id="forecast-data">{{ { forecast: forecast | regionForecast(collections.sites, site.homeRegion), rules: windRules, live: site.forecastUrl } | json | safe }}</script>

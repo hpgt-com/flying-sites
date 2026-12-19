@@ -139,6 +139,13 @@ Sidene virker uten JavaScript for det viktigste (tekst, bilder, lenker). Skripte
 vindvurderingen. Dataene ligger i siden som JSON (`<script type="application/json">`), så skriptene trenger ikke selv
 hente noe fra siden.
 
+Forsiden skal ikke vokse med antall steder ([0008](decisions/0008-scaling-to-all-launches.md)). Listen i HTML-en har
+bare radene for hjemmeregionen (`homeRegion` i `src/_data/site.js`), og `home.js` lager de andre fra `#sites-data`
+først når de vises. Bare radene som vises, ligger i DOM-en. `#forecast-data` har bare varselet for hjemmeregionen,
+merket `partial`, så siden tar datatjenestens fulle varsel selv om det er opptil en time eldre (`isNewerForecast` i
+`wind.js`). `check:output` feiler hvis forsiden får rader eller varsel for steder utenfor hjemmeregionen
+(`findHomeGrowth` i `lib/output-check.js`).
+
 ```mermaid
 flowchart LR
   subgraph page["HTML fra bygget"]

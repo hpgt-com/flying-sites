@@ -40,16 +40,19 @@ området man ser på, ikke for alle stedene.** Det gjøres i tre trinn, så hver
 
 ### Trinn 1: forsiden vokser ikke med antall steder (uten ny infrastruktur)
 
-- Listen tegnes fra `#sites-data` i nettleseren (home.js gjør det meste av jobben allerede: roser, vurdering,
-  sortering). Bygget skriver bare de første stedene i hjemmeregionen som HTML, så siden virker uten JavaScript og
-  ikke flytter seg når den lastes. Listen viser bare det som er synlig (5, «Vis alle» gir flere i sider à 50).
-- `#forecast-data` tas ut av HTML-en for steder utenfor hjemmeregionen. Siden henter allerede varselet fra
-  datatjenesten med en gang (SPEC.md, «Vindvurdering»), og bruker det innebygde bare til første tegning.
-- `#sites-data` gjøres kompakt: korte nøkler, og retningene som et tall (8 biter) i stedet for en liste med strenger.
-- En test i `check:budget` som legger til 500 falske steder og sjekker at forsiden er nesten like stor. Da er det
-  testet at den ikke vokser, ikke bare at den er under grensen i dag.
+- Listen tegnes fra `#sites-data` i nettleseren. Bygget skriver bare radene for hjemmeregionen som HTML, så siden virker
+  uten JavaScript og ikke flytter seg når den lastes. `home.js` lager de andre radene først når de vises, og bare
+  radene som vises, ligger i DOM-en (5 uten filter, alle som passer med filter eller «Vis alle»).
+- `#forecast-data` har bare varselet for hjemmeregionen, merket `partial`. Siden henter allerede varselet fra
+  datatjenesten med en gang (SPEC.md, «Vindvurdering»), og tar det da selv om det er opptil en time eldre, så de
+  andre stedene får en vurdering.
+- `check:output` feiler hvis forsiden får rader eller varsel for steder utenfor hjemmeregionen. Det tester at den ikke
+  vokser, ikke bare at den er under budsjettet i dag.
+- Målt lokalt 19.12.2026, med 68 steder: forsiden gikk fra 208 til 133 KB HTML og fra 2 991 til 777 DOM-noder.
 
-Gir plass til noen hundre steder. Dette bør gjøres uansett.
+Gir plass til noen hundre steder. Det som fortsatt vokser med antall steder, er `#sites-data` (ca. 0,45 KB per sted),
+markørene i kartet og listen med filter på. Det tas i trinn 2: kompakte data hentet i ruter, prikker i stedet for roser
+når man har zoomet ut, og listen i sider à 50.
 
 ### Trinn 2: to slags steder
 

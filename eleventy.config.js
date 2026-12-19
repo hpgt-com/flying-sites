@@ -10,6 +10,7 @@ import { statusSummary } from "./lib/status.js";
 import { assetUrl } from "./lib/assets.js";
 import { airspaceProfile } from "./lib/airspace-profile.js";
 import { fmt, localeUrl } from "./lib/i18n.js";
+import { regionForecast } from "./lib/region-forecast.js";
 
 export default function (eleventyConfig) {
   eleventyConfig.addPlugin(HtmlBasePlugin);
@@ -130,6 +131,11 @@ export default function (eleventyConfig) {
     }));
   });
 
+  // Varselet i forsiden bare for stedene i en region (hjemmeregionen), så forsiden ikke vokser med antall steder
+  // (beslutning 0008). Siden henter hele varselet fra datatjenesten med en gang. `partial` sier at det mangler
+  // steder, så siden tar datatjenestens varsel selv om det ikke er nyere (wind.js isNewerForecast).
+  eleventyConfig.addFilter("regionForecast", (forecast, sites, region) => regionForecast(forecast, sites, region));
+
   eleventyConfig.addFilter("homeData", function (sites, lang = "nb") {
     const url = eleventyConfig.getFilter("url");
     const municipalities = new Set(sites.map((s) => s.data.municipality).filter(Boolean));
@@ -140,6 +146,7 @@ export default function (eleventyConfig) {
         id: d.id,
         name: d.name,
         region: d.region ?? null,
+        municipality: d.municipality ?? null,
         places: searchPlaces(d, municipalities),
         lat: d.launch.lat,
         lon: d.launch.lon,
