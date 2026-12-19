@@ -14,3 +14,4 @@ gjør endringen. Et notat redigeres ikke i etterkant; det erstattes av et nytt, 
 | [0005](0005-scoped-tokens-recovery-environment.md) | Avgrensede tokens eid av klubben, og et eget miljø for gjenoppretting | Vedtatt |
 | [0006](0006-site-served-by-cloudflare.md) | Siden serveres av Cloudflare, med GitHub Pages som reserve | Vedtatt |
 | [0007](0007-external-data-merged-automatically.md) | PR-ene med luftrom, kraftlinjer og hindre merges automatisk | Vedtatt |
+| [0008](0008-scaling-to-all-launches.md) | Fra 68 flysteder til alle startene: forsiden og varselet for området man ser på | Foreslått |
