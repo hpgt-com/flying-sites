@@ -102,7 +102,7 @@ async function run({ bypassCSP }) {
   await page.waitForTimeout(300);
   check(/#\/sted\//.test(page.url()), "appen spør før man går fra endringer som ikke er sendt");
   await page.click("text=Legg til fare");
-  const hazard = page.locator(".item").filter({ hasText: /^Fare \d/ }).last();
+  const hazard = page.locator("#farer .item").last();
   await hazard.locator("input").first().fill("Ny kraftlinje");
   await hazard.locator("textarea").first().fill("Over landingen.");
   await page.locator("label:has-text('Hva endrer du, og hvorfor?') textarea").fill("Vest er også mulig, og en ny kraftlinje.");

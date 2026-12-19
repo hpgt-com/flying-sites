@@ -10,7 +10,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.5 var(
 a { color: var(--link); }
 a:hover { color: var(--text); }
 h1, h2 { font-family: var(--font-heading); font-weight: 700; line-height: 1.05; }
-h1 { font-size: 36px; letter-spacing: -0.5px; margin: 8px 0 16px; }
+h1 { font-size: 40px; letter-spacing: -0.5px; margin: 8px 0 10px; }
 h2 { font-size: 24px; margin: 0 0 12px; }
 h3 { font-size: 19px; font-weight: 600; margin: 0 0 8px; }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
@@ -27,7 +27,12 @@ h3 { font-size: 19px; font-weight: 600; margin: 0 0 8px; }
 .main:focus { outline: none; }
 
 /* Kort og hjelpetekst. */
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 0 0 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px 20px; margin: 0 0 16px; box-shadow: 0 1px 2px rgba(28, 43, 51, .04); }
+@media (max-width: 40rem) { .card { padding: 16px; } }
+.card > h2, .card--fold > summary h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0; }
+/* Under tittelen: status, kommune og region, og lenken til stedssiden. */
+.page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 18px; color: var(--muted); font-size: 15px; }
+.page-meta a { margin-left: auto; font-weight: 600; }
 .hint { color: var(--muted); font-size: 14px; margin: 4px 0 12px; }
 .readonly { color: var(--muted); font-size: 14px; }
 
@@ -37,6 +42,7 @@ h3 { font-size: 19px; font-weight: 600; margin: 0 0 8px; }
 @media (max-width: 40rem) { .pair { grid-template-columns: 1fr; } }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field > span { font-weight: 600; font-size: 14px; }
+.field--spaced { margin-top: 16px; }
 .field--row { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; }
 .field--row > span { font-weight: 400; font-size: 16px; }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--fjord); }
@@ -45,7 +51,9 @@ input[type=text], input[type=number], input[type=email], input[type=search], inp
   background: var(--card); color: var(--text); font: 400 16px/1.4 var(--font-body); }
 textarea { min-height: 6rem; resize: vertical; }
 textarea.md { min-height: 16rem; font: 400 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--fjord); outline-offset: 1px; }
+input:hover, select:hover, textarea:hover { border-color: var(--rose-border); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--fjord); outline-offset: 1px; border-color: var(--fjord); }
+input[type=search] { min-height: 48px; padding-left: 14px; font-size: 17px; }
 fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
 legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
 
@@ -53,7 +61,16 @@ legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
 button { min-height: 44px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text);
   font: 600 16px/1.2 var(--font-body); cursor: pointer; }
-button:hover { background: var(--card); }
+button:hover { background: var(--card); border-color: var(--rose-border); }
+/* Små knapper uten kant, for verktøyene på hver oppføring. */
+button.ghost { min-height: 36px; min-width: 36px; padding: 0 8px; border-color: transparent; color: var(--muted); font-size: 15px; }
+button.ghost:hover:not(:disabled) { background: var(--surface); color: var(--text); border-color: transparent; }
+button.ghost--danger { color: var(--hazard-text); }
+button.ghost--danger:hover:not(:disabled) { background: var(--hazard-bg); color: var(--hazard-text); }
+button.ghost:disabled { opacity: .3; }
+/* «+ Legg til …»: stiplet, så den skiller seg fra handlingene. */
+button.add { border-style: dashed; border-color: var(--rose-border); color: var(--link); }
+button.add:hover { border-style: solid; }
 button.primary { background: var(--inverse-bg); border-color: var(--inverse-bg); color: var(--inverse-text); }
 button.primary:hover { background: var(--fjord); border-color: var(--fjord); color: var(--on-color); }
 button.danger { border-color: var(--hazard-text); color: var(--hazard-text); }
@@ -62,13 +79,31 @@ button:disabled { opacity: .5; cursor: default; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 /* Lister: punkter, bilder og personer. */
-.item { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 0 0 12px; background: var(--bg); }
-.item__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; }
-.item__tools { display: flex; gap: 4px; }
-.item__tools button { min-height: 36px; padding: 0 10px; font-size: 14px; }
-.sites { list-style: none; padding: 0; margin: 0; }
-.sites li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
-.sites a { font-weight: 600; text-decoration: none; }
+/* Oppføringene (starter, landinger, farer …): skilt med en linje og nummerert, ikke bokser i boksen. */
+.item { padding: 14px 0 16px; border-top: 1px solid var(--line-soft); }
+.item:first-child { border-top: 0; padding-top: 4px; }
+.item__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.item__title { display: flex; align-items: center; gap: 10px; font-weight: 600; min-width: 0; }
+.item__title > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item__num { flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font: 700 13px/1 var(--font-body); background: var(--surface); color: var(--text); }
+.item__num--landing { background: #1C2B33; color: #FFFFFF; }
+.item__num--parking { background: var(--parking); color: #FFFFFF; border-radius: 6px; }
+.item__num--launch { background: var(--dir-primary); color: var(--dir-primary-text); }
+/* Farene som tegningsnummerne for farer på stedssidene: gul med mørk kant. */
+.item__num--hazard { background: #FFF3D1; color: #4A3510; border: 2px solid #B7791F; border-radius: 5px; }
+.item__tools { display: flex; gap: 2px; flex: none; }
+
+/* Listen over stedene: hele raden er en lenke. */
+.sites { list-style: none; padding: 0; margin: 4px -20px 0; }
+.sites li + li { border-top: 1px solid var(--line-soft); }
+.site-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 20px; color: var(--text); text-decoration: none; }
+.site-row:hover { background: var(--bg); color: var(--text); }
+.site-row__name { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.site-row__name strong { font-weight: 600; color: var(--link); }
+.site-row__name small { color: var(--muted); font-size: 14px; }
+.site-row__go { color: var(--muted); font-size: 22px; line-height: 1; }
+@media (max-width: 40rem) { .sites { margin: 4px -16px 0; } .site-row { padding: 8px 16px; } }
 
 /* Status for stedet, som merkelappene (.tag) på nettstedet. */
 .badge { display: inline-block; font-size: 14px; font-weight: 600; line-height: 1.4; padding: 3px 9px; border-radius: 6px; background: var(--surface); color: var(--text); white-space: nowrap; }
