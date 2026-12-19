@@ -64,8 +64,9 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   imot sakene, vises i `/v1/status.json` som kilden `report`, så helsesjekken melder fra om skjemaet slutter å virke.
 - Alle svar fra datatjenesten har `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `nosniff`
   og HSTS (`max-age=31536000; includeSubDomains`), og datasettene får høyst 60 sekunder i nettleserens buffer, også
-  når svaret kommer fra Cloudflares buffer (`cache.js`). Én adresse kan ikke bruke opp Workerens døgnkvote: en
-  WAF-regel i sonen begrenser `data.hpgt.com` per IP (se «Adressen til datatjenesten» i `docs/operations.md`).
+  når svaret kommer fra Cloudflares buffer (`cache.js`). En brannmurregel i sonen (OpenTofu i hpgt-com/operations) slipper bare
+  gjennom adressene under `/v1/` og metodene tjenesten bruker. Sonen har ingen grense per IP for data.hpgt.com, fordi
+  gratisplanens ene regel brukes av konkurranse.hpgt.com (se «Adressen til datatjenesten» i `docs/operations.md`).
 - Varselet fra datatjenesten brukes bare når det har den ventede formen (tider som strenger, rader med tall eller
   null; `isNewerForecast` i `wind.js`), og det tolkes aldri som HTML.
 - Service workeren (`lib/service-worker.js`) lagrer bare sidens egne sider og filer, og kartflisene fra Kartverket
