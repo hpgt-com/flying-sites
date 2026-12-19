@@ -1,0 +1,42 @@
+# Redigeringsappen for flystedene (src/index.js, beslutning 0009). Publiseres fra main av .github/workflows/editor.yml
+# når repovariabelen EDITOR_ENABLED er «true», etter at D1-databasen, Access-appen og GitHub-appen finnes
+# (docs/operations.md «Redigeringsappen»). Domenet flysteder-admin.hpgt.com legges til for hånd under Workers & Pages →
+# flysteder-editor → Settings → Domains & Routes; publiseringer beholder det. Hemmelighetene EDITOR_OWNERS og
+# GITHUB_APP_PRIVATE_KEY settes i Cloudflare og står aldri her.
+name = "flysteder-editor"
+main = "src/index.js"
+compatibility_date = "2026-09-30"
+workers_dev = false
+preview_urls = false
+
+# Sidene i public/ (og sites.json fra scripts/build-editor.mjs) serveres uten at Workeren kjører; bare /api/* går til
+# Workeren. Sikkerhetshodene står i public/_headers.
+[assets]
+directory = "./public"
+not_found_handling = "404-page"
+run_worker_first = ["/api/*"]
+
+[vars]
+# Cloudflare Access for hele appen: teamet og AUD-taggen til appen «Flysteder: redigering». Ikke hemmelige. Tom AUD
+# betyr at ingen slipper inn.
+ACCESS_TEAM_DOMAIN = "hpgt.cloudflareaccess.com"
+ACCESS_AUD = ""
+# GitHub-appen «HPGT Flying Sites Editor»: Contents og Pull requests (skrive) bare på flying-sites. Tomme verdier betyr
+# at forslag ikke kan sendes ennå.
+SITES_REPO = "hpgt-com/flying-sites"
+GH_APP_ID = ""
+GH_APP_INSTALLATION_ID = ""
+
+# Personene med tilgang og loggen (migrations/). I EU. ID-en fylles inn når databasen er laget, og er ikke hemmelig.
+[[d1_databases]]
+binding = "DB"
+database_name = "flysteder-editor"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Workers Logs: bare Workerens egne linjer, uten Cloudflares logg per kall med IP-adresse og nettleser.
+[observability]
+enabled = true
+head_sampling_rate = 1
+[observability.logs]
+invocation_logs = false

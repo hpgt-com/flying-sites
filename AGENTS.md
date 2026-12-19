@@ -19,7 +19,7 @@ fremgangsmåter i [docs/operations.md](docs/operations.md).
 | `npm run lint` | Etter endringer i koden |
 | `npm run build` | Før hver pull request |
 | `npm run check:links`, `check:html`, `check:output` | Etter bygget |
-| `npm run check:a11y`, `check:behaviour`, `check:budget` | Etter bygget, med Playwright (`npx playwright install chromium`) |
+| `npm run check:a11y`, `check:behaviour`, `check:budget`, `check:editor` | Etter bygget, med Playwright (`npx playwright install chromium`) |
 
 ## Regler
 
@@ -28,7 +28,8 @@ fremgangsmåter i [docs/operations.md](docs/operations.md).
 - Oppdater dokumentasjonen i samme pull request som endringen.
 - Ingen hemmeligheter, tokens eller private opplysninger i repoet. Repoet er offentlig.
 - Flystedene ligger i `src/sites/<id>/`. Formatet står i [docs/site-files.md](docs/site-files.md), og ukjente
-  nøkler stopper bygget.
+  nøkler stopper bygget. Reglene i `lib/site-rules.js` brukes også av redigeringsappen (`workers/editor`), så en
+  endring i formatet gjelder begge.
 - All fast tekst i maler og skript ligger i ordbøkene i `src/_i18n/`, med de samme nøklene i alle språk.
 - Innstillinger i Cloudflare, GitHub og Backblaze som ikke er kode, beskrives i
   [docs/operations.md](docs/operations.md).

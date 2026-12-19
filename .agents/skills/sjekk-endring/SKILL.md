@@ -26,6 +26,7 @@ installer en ny):
 npm run check:a11y
 npm run check:behaviour
 npm run check:budget
+npm run check:editor
 ```
 
 Endringer i `workers/data/` sjekkes også med en tørrkjøring av publiseringen, som i jobben `worker` i pr-check.yml:

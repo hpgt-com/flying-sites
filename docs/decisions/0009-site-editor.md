@@ -1,6 +1,6 @@
 # 0009: Redigering av flystedene i en egen app, med pull request
 
-- **Status:** Foreslått
+- **Status:** Vedtatt. Trinn 1 og 2 er bygget (`workers/editor`), trinn 3 gjenstår.
 - **Dato:** 2026-12-19
 
 ## Bakgrunn
@@ -52,13 +52,29 @@ Rekkefølgen:
 2. Kart og vindrose, og nye steder.
 3. Bilder, gangruter (GPX) og tegningen (GeoJSON).
 
+Slik det ble bygget (trinn 1 og 2 sammen):
+
+- **Adresse:** `flysteder-admin.hpgt.com`, ikke en sti under `flysteder.hpgt.com`, så tokenet for publisering bare
+  trenger Workeren og ingen regel i sonen. Et underdomene på to nivåer dekkes ikke av sertifikatet.
+- **Tabellen** heter `people` (med rolle og regioner) i stedet for `editors`. Eierne er i `EDITOR_OWNERS`.
+- **Access** slipper inn alle med engangskode, og Workeren avgjør tilgangen ut fra listen, som i competition. Da
+  legges en person til bare ett sted.
+- **Reglene** for front matter er flyttet til `lib/site-rules.js` uten filtilgang, så Workeren bruker nøyaktig de
+  samme som bygget. `lib/site-yaml.js` skriver filene i stilen de hadde, så PR-en bare viser endringen; en test sjekker
+  dette for alle stedene.
+- **Forslag:** endring, nytt sted (alltid kladd) og fjerning (bare godkjennere). Workeren beholder luftrommet og
+  gangrutene fra `main`, og et forslag avvises hvis filen er endret på `main` etter at den ble åpnet.
+- **Kart og vindrose:** start, landinger og parkering dras på plass i kartet; høyde og kommune hentes fra Kartverket.
+  Vindrosen veksler mellom hovedretning, mulig og ingen.
+- **Bilder** sendes inntil videre gjennom «Meld fra», som skalerer dem ned og fjerner metadata.
+
 ## Konsekvenser
 
 - Klubbmedlemmer kan endre stedene uten GitHub, og ingen endring går ut uten grønne sjekker og gjennomgang.
 - Mye kan gjenbrukes fra competition: Access-oppsettet, `admins.js`, `audit.js` og `github.js`. Koden kopieres og
   tilpasses, så de to appene ikke er avhengige av hverandre.
 - En ny tjeneste å drifte: en Worker, en D1-database, en GitHub-app med nøkkel (hemmelighet på Workeren) og en
-  Access-applikasjon. Det skal beskrives i `docs/operations.md` og `docs/security.md` når den lages.
+  Access-applikasjon. Det er beskrevet i `docs/operations.md` («Redigeringsappen») og `SECURITY.md`.
 - Access sin gratisplan dekker 50 brukere, som deles med de andre HPGT-tjenestene. Det holder for redaktørene, men
   må følges med på.
 - Gratisplanen for Workers deler 100 000 forespørsler i døgnet med data.hpgt.com og konkurranse.hpgt.com. Appen

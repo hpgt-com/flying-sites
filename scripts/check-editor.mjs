@@ -1,0 +1,112 @@
+// Sjekk av redigeringsappen (workers/editor/public) i Chromium (Playwright), uten nett: sidene serveres herfra med CSP-en
+// fra _headers (også Trusted Types), og /api/* og kartflisene besvares av skriptet. Et sted åpnes fra filene i repoet,
+// en godkjenner legger til en vindretning og en fare og sender, og forslaget skal bare endre det som ble endret.
+// Til slutt axe-core. Kjøres etter `node scripts/build-editor.mjs`.
+//
+//   npm run check:editor
+//   CHROMIUM_PATH: en Chromium som alt er installert (ellers den fra `npx playwright install chromium`).
+
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { chromium } from "playwright";
+import { loadSite, changedKeys } from "../workers/editor/src/proposals.js";
+import { parseSiteFile } from "../lib/site-yaml.js";
+
+const ROOT = "workers/editor/public";
+const ID = "sollifjellet";
+if (!fs.existsSync(`${ROOT}/sites.json`)) {
+  console.error("Kjør `node scripts/build-editor.mjs` først.");
+  process.exit(1);
+}
+const csp = fs.readFileSync(`${ROOT}/_headers`, "utf8").match(/Content-Security-Policy: (.*)/)[1];
+const axeSource = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMB/6XhJqQAAAAASUVORK5CYII=", "base64");
+
+const server = http.createServer((req, res) => {
+  const pathname = new URL(req.url, "http://x").pathname;
+  const file = path.join(ROOT, path.normalize(pathname === "/" ? "/index.html" : pathname));
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream", "content-security-policy": csp });
+  fs.createReadStream(file).pipe(res);
+}).listen(0);
+const origin = `http://localhost:${server.address().port}`;
+
+// GitHub-stand-in: filene i repoet som «main».
+const fromRepo = async (method, p) => {
+  const file = decodeURIComponent(p.replace("/contents/", "").replace("?ref=main", ""));
+  return fs.existsSync(file) ? { type: "file", sha: `sha-${file}`, content: fs.readFileSync(file).toString("base64") } : null;
+};
+const site = await loadSite(fromRepo, ID);
+const before = parseSiteFile(fs.readFileSync(`src/sites/${ID}/index.md`, "utf8")).data;
+
+const failures = [];
+const check = (ok, what) => { if (!ok) failures.push(what); console.log(`${ok ? "✓" : "✗"} ${what}`); };
+
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+async function run({ bypassCSP }) {
+  const context = await browser.newContext({ bypassCSP, viewport: { width: 1100, height: 900 } });
+  const page = await context.newPage();
+  const errors = [], sent = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await context.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin === origin && u.pathname === "/api/me") return route.fulfill({ json: { email: "god@example.org", name: "Kari", role: "approver", regions: [], github: true } });
+    if (u.origin === origin && u.pathname === "/api/proposals") return route.fulfill({ json: { proposals: [] } });
+    if (u.origin === origin && u.pathname === "/api/site") return route.fulfill({ json: site });
+    if (u.origin === origin && u.pathname === "/api/proposal") {
+      sent.push(JSON.parse(route.request().postData()));
+      return route.fulfill({ json: { ok: true, url: "https://github.com/hpgt-com/flying-sites/pull/1", number: 1 } });
+    }
+    if (u.origin === origin) return route.continue();
+    if (u.host === "cache.kartverket.no") return route.fulfill({ contentType: "image/png", body: PNG });
+    return route.abort();
+  });
+  await page.goto(`${origin}/`);
+  await page.waitForSelector(".sites li");
+  await page.click(`a[href="#/sted/${ID}"]`);
+  await page.waitForSelector(".rose svg path");
+  return { page, errors, sent, context };
+}
+
+// Med CSP og Trusted Types slik de er i drift.
+{
+  const { page, errors, sent, context } = await run({ bypassCSP: false });
+  check(await page.locator(".pin").count() === 1 + (before.landings?.length ?? 0) + (before.parking?.length ?? 0), "kartet viser start, landinger og parkering");
+  await page.locator(".rose svg path").nth(6).click(); // vest: ingen → hovedretning
+  await page.click("text=Legg til fare");
+  const hazard = page.locator(".item").filter({ hasText: /^Fare \d/ }).last();
+  await hazard.locator("input").first().fill("Ny kraftlinje");
+  await hazard.locator("textarea").first().fill("Over landingen.");
+  await page.locator("label:has-text('Hva endrer du, og hvorfor?') textarea").fill("Vest er også mulig, og en ny kraftlinje.");
+  check(!/(^|\n)null(\n|$)/.test(await page.locator("main").innerText()), "ingen «null» på siden");
+  await page.click("text=Send til gjennomgang");
+  await page.waitForSelector(".status--ok", { timeout: 10000 });
+  const p = sent[0];
+  check(p?.action === "edit" && p.base.nb === site.base.nb, "forslaget sendes som en endring med base fra main");
+  check(JSON.stringify(changedKeys(before, p?.nb.data)) === JSON.stringify(["wind_directions", "hazards"]), `bare vindretningene og farene er endret (${changedKeys(before, p?.nb.data).join(", ")})`);
+  check(p?.nb.data.wind_directions.primary.includes("W"), "vest er lagt til som hovedretning");
+  check(JSON.stringify(p?.nb.data.reviewed) === JSON.stringify(before.reviewed), "«gjennomgått» er ikke endret når godkjenneren ikke rørte den");
+  check(errors.length === 0, `ingen feil i konsollen${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+  await context.close();
+}
+
+// axe-core, sprøytet inn utenfra (derfor uten CSP).
+{
+  const { page, context } = await run({ bypassCSP: true });
+  await page.evaluate(axeSource);
+  const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ["violations"] }));
+  check(violations.length === 0, `ingen brudd fra axe${violations.length ? `: ${violations.map((v) => `${v.id} (${v.nodes.length})`).join(", ")}` : ""}`);
+  await context.close();
+}
+
+await browser.close();
+server.close();
+if (failures.length) {
+  console.error(`\n${failures.length} sjekk(er) feilet.`);
+  process.exit(1);
+}
+console.log("\nRedigeringsappen virker.");

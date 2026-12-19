@@ -19,7 +19,7 @@ const browserGlobals = {
 };
 
 export default [
-  { ignores: ["_site/**", "node_modules/**", "workers/data/node_modules/**", ".cache/**", "src/assets/vendor/**"] },
+  { ignores: ["_site/**", "node_modules/**", "workers/data/node_modules/**", "workers/editor/public/vendor/**", "workers/editor/public/tt.js", ".cache/**", "src/assets/vendor/**"] },
   js.configs.recommended,
   {
     rules: {
@@ -31,7 +31,7 @@ export default [
   },
   // Node: byggingen, skriptene, testene og datatjenesten (ES-moduler).
   {
-    files: ["lib/**/*.js", "scripts/**/*.mjs", "test/**/*.{js,mjs}", "workers/data/src/**/*.js", "eleventy.config.js", "eslint.config.js", "src/_data/**/*.js", "src/**/*.11ty.js", "src/**/*.11tydata.js", ".htmlvalidate.mjs"],
+    files: ["lib/**/*.js", "scripts/**/*.mjs", "test/**/*.{js,mjs}", "workers/data/src/**/*.js", "workers/editor/src/**/*.js", "eleventy.config.js", "eslint.config.js", "src/_data/**/*.js", "src/**/*.11ty.js", "src/**/*.11tydata.js", ".htmlvalidate.mjs"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: {
       process: "readonly", console: "readonly", Buffer: "readonly", URL: "readonly", URLSearchParams: "readonly", fetch: "readonly",
       Request: "readonly", Response: "readonly", Headers: "readonly", FormData: "readonly", AbortSignal: "readonly", AbortController: "readonly",
@@ -43,12 +43,12 @@ export default [
   },
   // Nettlesersjekkene kjører kode på siden (page.evaluate), så de bruker også navnene i nettleseren.
   {
-    files: ["scripts/check-a11y.mjs", "scripts/check-behaviour.mjs", "scripts/check-budget.mjs"],
+    files: ["scripts/check-a11y.mjs", "scripts/check-behaviour.mjs", "scripts/check-budget.mjs", "scripts/check-editor.mjs"],
     languageOptions: { globals: browserGlobals },
   },
   // Nettleserskriptene: vanlige skript, én IIFE hver, som deler via globalThis.
   {
-    files: ["src/assets/js/**/*.js"],
+    files: ["src/assets/js/**/*.js", "workers/editor/public/**/*.js"],
     languageOptions: { ecmaVersion: 2020, sourceType: "script", globals: browserGlobals },
   },
   // Service workeren (satt sammen av src/sw.11ty.js med verdiene den trenger): et vanlig skript i workerens omfang.
