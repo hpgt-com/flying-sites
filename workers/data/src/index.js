@@ -37,7 +37,7 @@ import * as grid from "./sources/grid.js";
 import { HOLFUY_STATIONS, MET_STATION_SITES, MET_EXCLUDE, siteLinks } from "./stations.js";
 import { due, INTERVALS } from "./schedule.js";
 import { mergeStations } from "./merge.js";
-import { handleReport, ORIGINS } from "./report.js";
+import { handleReport, ORIGINS, REPORT_HEALTH } from "./report.js";
 import { handleCspReport } from "./csp-report.js";
 import { handleLive } from "./live.js";
 import { recordRuns, buildStatus, MAX_AGE } from "./health.js";
@@ -55,7 +55,12 @@ const store = (env) => env.STORE.get(env.STORE.idFromName("main"));
 // Åpne data, lest av sidene på flysteder.hpgt.com (og alle andre), så alle opphav kan lese dem. Kort hurtigbuffer:
 // dataene endres med få minutters mellomrom. Svarene er data, aldri en side. Åpnet som dokument eller i en ramme kan
 // de ikke gjøre noe (content-security-policy), og andre nettsteder kan laste dem (cross-origin-resource-policy).
-const INERT = { "content-security-policy": "default-src 'none'; frame-ancestors 'none'", "cross-origin-resource-policy": "cross-origin" };
+const INERT = {
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "cross-origin-resource-policy": "cross-origin",
+  // HSTS: hpgt.com setter includeSubDomains, men det gjelder bare nettlesere som har vært der.
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+};
 const HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, HEAD, OPTIONS",
@@ -175,14 +180,16 @@ const JSON_HEADERS = { ...HEADERS, "content-type": "application/json; charset=ut
 // Hvordan det går med kildene og datasettene (health.js).
 async function status(env) {
   const s = store(env);
-  const [runs, snapshots, holfuyArchive, metArchive, backup, restore] = await Promise.all([
+  const [runs, snapshots, holfuyArchive, metArchive, backup, restore, report] = await Promise.all([
     s.getState("health"), s.snapshotsFor([...Object.keys(MAX_AGE), frost.DATASET]),
     s.getState(`${holfuy.KEY}-archive`), s.getState(`${frost.KEY}-archive`), s.getState("backup"), s.getState("restore"),
+    s.getState(REPORT_HEALTH),
   ]);
+  // «Meld fra» vises som en kilde, så feil i å lage saker gir varsel som de andre kildene (health.yml).
   // Stasjonsdatasettet sendes slått sammen fra Holfuys og METs. Statusen regner med det nyeste av de to.
   const st = [snapshots[holfuy.DATASET], snapshots[frost.DATASET]].filter(Boolean).sort((a, b) => (a.updated < b.updated ? 1 : -1))[0];
   if (st) snapshots[holfuy.DATASET] = st;
-  const body = buildStatus({ runs, snapshots, now: Date.now(),
+  const body = buildStatus({ runs: report ? { ...runs, report } : runs, snapshots, now: Date.now(),
     expected: { forecast: SITES.map((x) => x.id), windgram: WINDGRAM_SITES.filter((id) => SITES.some((x) => x.id === id)) },
     archive: { [holfuy.KEY]: holfuyArchive?.through ?? null, [frost.KEY]: metArchive?.through ?? null },
     // Uten arkivet (ingen R2-binding) er det ingen sikkerhetskopi å melde om.
