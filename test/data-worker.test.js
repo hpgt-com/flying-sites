@@ -1051,6 +1051,13 @@ function jpeg({ width = 10, height = 20, exif = true } = {}) {
 }
 
 test("bilder: metadata fjernes, størrelsen leses, og bare JPEG godtas", () => {
+  // Metadata mellom skanningene (progressiv JPEG) og data etter slutten fjernes også.
+  const app1 = [0xff, 0xe1, 0, 8, ...Buffer.from("GPS!xx")];
+  const progressive = new Uint8Array([...jpeg().slice(0, -2), ...app1, 0xff, 0xda, 0, 8, 1, 1, 0, 0, 0x3f, 0, 4, 0xff, 0x00, 5, 0xff, 0xd0, 6, 0xff, 0xd9, ...Buffer.from("motion-photo GPS")]);
+  const p = Buffer.from(imagesMod.stripJpeg(progressive)).toString("latin1");
+  assert.ok(!p.includes("GPS") && !p.includes("motion"), "APP1 etter første skanning og data etter EOI er borte");
+  assert.deepEqual([...imagesMod.stripJpeg(progressive).slice(-9)], [4, 0xff, 0x00, 5, 0xff, 0xd0, 6, 0xff, 0xd9], "bildedataene i andre skanning er uendret");
+  assert.throws(() => imagesMod.stripJpeg(jpeg().slice(0, -2)), /bad-jpeg/, "uten EOI");
   const clean = imagesMod.stripJpeg(jpeg());
   const text = Buffer.from(clean).toString("latin1");
   assert.ok(!text.includes("GPS") && !text.includes("Exif") && !text.includes("kommentar"), "Exif og kommentarer er borte");
@@ -1063,11 +1070,11 @@ test("bilder: metadata fjernes, størrelsen leses, og bare JPEG godtas", () => {
 
 test("bilder: opplasting bare med gyldig signatur, én gang, innenfor størrelsen", async () => {
   const objects = new Map();
-  const ARCHIVE = {
-    head: async (k) => (objects.has(k) ? {} : null),
-    put: async (k, v) => { objects.set(k, v); },
+  // Som R2: put med If-None-Match: * gir null når nøkkelen finnes.
+  const REPORT_IMAGES = {
+    put: async (k, v, opt) => { if (opt?.onlyIf?.get?.("if-none-match") === "*" && objects.has(k)) return null; objects.set(k, v); return { key: k }; },
   };
-  const env = { REPORT_UPLOAD_SECRET: "hemmelig", ACCESS_TEAM_DOMAIN: "hpgt.cloudflareaccess.com", ACCESS_AUD: "aud", ARCHIVE };
+  const env = { REPORT_UPLOAD_SECRET: "hemmelig", REPORT_IMAGE_VIEWERS: "red@example.org", ACCESS_TEAM_DOMAIN: "hpgt.cloudflareaccess.com", ACCESS_AUD: "aud", REPORT_IMAGES };
   const id = imagesMod.newReportId();
   const [u] = await imagesMod.uploadsFor(env, id, 1, NOW);
   const put = (url, body, type = "image/jpeg") => imagesMod.handleImageUpload(new Request(new URL(url, "https://data.test").href, { method: "PUT", body, headers: { "content-type": type } }), env, NOW);
@@ -1081,18 +1088,32 @@ test("bilder: opplasting bare med gyldig signatur, én gang, innenfor størrelse
   const stored = Buffer.from(objects.get(`report-images/${id}/1.jpg`)).toString("latin1");
   assert.ok(!stored.includes("GPS"), "lagret uten metadata");
   assert.equal((await put(u.url, jpeg())).status, 409, "bare én gang");
+  // Uten Content-Length leses strømmen bare til grensen.
+  const big = new ReadableStream({ pull(c) { c.enqueue(new Uint8Array(1024 * 1024)); } });
+  const [u2] = await imagesMod.uploadsFor(env, imagesMod.newReportId(), 1, NOW);
+  const r = await imagesMod.handleImageUpload(new Request("https://data.test" + u2.url, { method: "PUT", body: big, duplex: "half", headers: { "content-type": "image/jpeg" } }), env, NOW);
+  assert.equal(r.status, 413, "for stort uten Content-Length");
 });
 
-test("bilder: vises bare med en gyldig Access-JWT", async () => {
-  const env = { REPORT_UPLOAD_SECRET: "s", ACCESS_TEAM_DOMAIN: "hpgt.cloudflareaccess.com", ACCESS_AUD: "aud", ARCHIVE: { get: async () => ({ body: "jpeg" }) } };
+test("bilder: vises bare med en gyldig Access-JWT for en av redaktørene", async () => {
+  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "k1" };
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const jwt = async (email) => {
+    const head = b64({ alg: "RS256", kid: "k1" }), body = b64({ email, aud: ["aud"], iss: "https://hpgt.cloudflareaccess.com", exp: Math.floor(Date.now() / 1000) + 600 });
+    return `${head}.${body}.${Buffer.from(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(`${head}.${body}`))).toString("base64url")}`;
+  };
+  const env = { REPORT_UPLOAD_SECRET: "s", REPORT_IMAGE_VIEWERS: "Red@Example.org, annen@example.org", ACCESS_TEAM_DOMAIN: "hpgt.cloudflareaccess.com", ACCESS_AUD: "aud", REPORT_IMAGES: { get: async () => ({ body: "jpeg" }) } };
   const id = "0".repeat(32);
   const get = (headers = {}) => imagesMod.handleImageGet(new Request(`https://data.test/v1/report-images/${id}/1.jpg`, { headers }), env, `/v1/report-images/${id}/1.jpg`);
   assert.equal((await imagesMod.handleImageGet(new Request("https://data.test/x"), {}, `/v1/report-images/${id}/1.jpg`)).status, 503);
   assert.equal((await get()).status, 403, "uten Access");
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => Response.json({ keys: [] });
+  globalThis.fetch = async () => Response.json({ keys: [jwk] });
   try {
     assert.equal((await get({ "cf-access-jwt-assertion": "a.b.c" })).status, 403, "en falsk JWT");
+    assert.equal((await get({ "cf-access-jwt-assertion": await jwt("fremmed@example.org") })).status, 403, "innlogget, men ikke redaktør");
+    assert.equal((await get({ "cf-access-jwt-assertion": await jwt("red@example.org") })).status, 200, "redaktør");
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -1113,4 +1134,13 @@ test("rapport med bilder: sjekkes, får adresser til opplastingen og lenker i sa
   assert.match(issue.body, /\[Landing\]\(https:\/\/data\.hpgt\.com\/v1\/report-images\/a{32}\/1\.jpg\)/);
   assert.match(issue.body, /`heia-landing-<nr>\.jpg`/);
   assert.match(issue.body, /~~~text\n {3}Ola/, "fotografen i en kodeblokk");
+});
+
+test("rapport: en IPv6-adresse telles som sitt /64-nett", async () => {
+  assert.equal(reportMod.ipNet("2001:db8:1:2:aaaa::1"), "2001:db8:1:2::/64");
+  assert.equal(reportMod.ipNet("2001:db8:1:2:bbbb:cccc:dddd:eeee"), "2001:db8:1:2::/64");
+  assert.equal(reportMod.ipNet("2001:db8::1"), "2001:db8:0:0::/64");
+  assert.equal(reportMod.ipNet("192.0.2.7"), "192.0.2.7");
+  assert.equal(await reportMod.ipKey("2001:db8:1:2::1", "s"), await reportMod.ipKey("2001:db8:1:2:ffff::9", "s"));
+  assert.notEqual(await reportMod.ipKey("2001:db8:1:2::1", "s"), await reportMod.ipKey("2001:db8:1:3::1", "s"));
 });

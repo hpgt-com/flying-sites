@@ -1,16 +1,19 @@
 // Bilder til «Meld fra om endring» (report.js). Nettleseren skalerer bildet ned og tegner det på nytt som JPEG før det
 // sendes (src/assets/js/report.js), så GPS og andre metadata aldri forlater telefonen og originalen aldri lagres.
-// Workeren fjerner metadata en gang til (stripJpeg), i tilfelle skriptet ble omgått, og legger bildet privat i R2
-// (env.ARCHIVE) under PREFIX. Mappen er utelatt fra sikkerhetskopien (.github/workflows/backup.yml), og bildene slettes
-// etter KEEP_DAYS dager (pruneImages, en gang i døgnet).
+// Workeren fjerner metadata en gang til (stripJpeg), i tilfelle skriptet ble omgått, og legger bildet i en egen privat
+// R2-bøtte (env.REPORT_IMAGES, hpgt-report-images) under PREFIX. Bøtta har ingen API-tokens og er ikke med i
+// sikkerhetskopien, og bildene slettes etter KEEP_DAYS dager (pruneImages en gang i døgnet, og en livssyklusregel på
+// bøtta som reserve).
 //
 // - PUT /v1/report-image?r=…&n=…&exp=…&sig=…: ett bilde, med en signatur rapporten fikk (uploadsFor), som bare gjelder
 //   den rapporten og det nummeret i UPLOAD_MINUTES minutter. Ingen ny Turnstile-sjekk: rapporten har allerede bestått.
 // - GET /v1/report-images/<rapport>/<n>.jpg: bare for redaktørene, bak Cloudflare Access. Workeren sjekker i tillegg
-//   JWT-en Access setter (accessIdentity), så bildene aldri er åpne selv om Access-regelen mangler eller er feil.
+//   JWT-en Access setter (accessIdentity), og at e-postadressen står i REPORT_IMAGE_VIEWERS, så bildene aldri er åpne
+//   selv om Access-regelen mangler eller slipper inn for mange.
 //
-// Slått på når REPORT_UPLOAD_SECRET (hemmelighet), ACCESS_TEAM_DOMAIN og ACCESS_AUD (variabler) er satt og R2 finnes
-// (imagesEnabled). Ellers avvises bilder, og sidene viser ikke feltet (reportImages i src/_data/site.js).
+// Slått på når REPORT_UPLOAD_SECRET og REPORT_IMAGE_VIEWERS (hemmeligheter), ACCESS_TEAM_DOMAIN og ACCESS_AUD
+// (variabler) er satt og bøtta finnes (imagesEnabled). Ellers avvises bilder, og sidene viser ikke feltet
+// (reportImages i src/_data/site.js).
 
 export const PREFIX = "report-images/";
 export const MAX_IMAGES = 3;
@@ -29,7 +32,9 @@ export const IMAGE_KIND_TITLES = { overview: "Oversikt eller fra lufta", takeoff
 export const IMAGE_FILE_KINDS = { overview: "overview", takeoff: "takeoff", landing: "landing" };
 export const MAX_PHOTOGRAPHER = 80;
 
-export const imagesEnabled = (env) => !!(env.REPORT_UPLOAD_SECRET && env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD && env.ARCHIVE);
+export const imagesEnabled = (env) => !!(env.REPORT_UPLOAD_SECRET && env.REPORT_IMAGE_VIEWERS && env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD && env.REPORT_IMAGES);
+// Redaktørene som kan se bildene: kommaseparerte e-postadresser i hemmeligheten REPORT_IMAGE_VIEWERS (ikke i repoet).
+export const imageViewers = (env) => String(env.REPORT_IMAGE_VIEWERS ?? "").split(/[,\s]+/).map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@"));
 
 const REPORT_ID = /^[0-9a-f]{32}$/;
 const enc = new TextEncoder();
@@ -69,31 +74,58 @@ export async function checkUpload(env, url, now = Date.now()) {
   return diff === 0 ? { id, n } : null;
 }
 
-// JPEG uten metadata: segmentene APP1–APP15 (Exif med GPS, XMP, ICC, Photoshop) og kommentarer (COM) fjernes, resten
-// (APP0/JFIF, tabellene, rammen og bildedataene) kopieres som de er. Leser bare segmenthodene, ikke bildedataene, så
-// det koster lite. Kaster en feil når filen ikke er en gyldig JPEG.
+// JPEG uten metadata: segmentene APP1–APP15 (Exif med GPS, XMP, ICC, Photoshop) og kommentarer (COM) fjernes, også
+// mellom skanningene i en progressiv JPEG, og alt etter slutten (EOI), der noen telefoner legger video eller andre
+// data. Resten (APP0/JFIF, tabellene, rammen og bildedataene) kopieres som det er. Kaster en feil når filen ikke er en
+// gyldig JPEG eller ikke slutter med EOI.
 export function stripJpeg(bytes) {
   if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error("not-jpeg");
   const parts = [bytes.subarray(0, 2)];
   let i = 2;
-  while (i < bytes.length) {
-    if (bytes[i] !== 0xff) throw new Error("bad-jpeg");
+  for (;;) {
+    if (i + 1 >= bytes.length || bytes[i] !== 0xff) throw new Error("bad-jpeg");
     const marker = bytes[i + 1];
     if (marker === 0xff) { i++; continue; } // utfylling
-    if (marker === 0xd9) { parts.push(bytes.subarray(i, i + 2)); break; }
+    if (marker === 0xd9) { parts.push(bytes.subarray(i, i + 2)); break; } // EOI: resten kastes
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) { parts.push(bytes.subarray(i, i + 2)); i += 2; continue; }
     if (i + 4 > bytes.length) throw new Error("bad-jpeg");
     const len = (bytes[i + 2] << 8) | bytes[i + 3];
     if (len < 2 || i + 2 + len > bytes.length) throw new Error("bad-jpeg");
-    if (marker === 0xda) { parts.push(bytes.subarray(i)); break; } // SOS: resten er bildedata
     const drop = (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
     if (!drop) parts.push(bytes.subarray(i, i + 2 + len));
     i += 2 + len;
+    if (marker === 0xda) {
+      // Bildedataene etter SOS går til neste markør som ikke er 0xFF00 (et 0xFF i dataene) eller RST0–7.
+      const start = i;
+      while (i + 1 < bytes.length && !(bytes[i] === 0xff && bytes[i + 1] !== 0x00 && !(bytes[i + 1] >= 0xd0 && bytes[i + 1] <= 0xd7))) i++;
+      if (i + 1 >= bytes.length) throw new Error("bad-jpeg");
+      parts.push(bytes.subarray(start, i));
+    }
   }
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
   return out;
+}
+
+// Innholdet i en forespørsel som bytes, eller null når det er større enn max. Leser strømmen og stopper over grensen,
+// også når Content-Length mangler.
+export async function readBytes(request, max) {
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { await reader.cancel().catch(() => {}); return null; }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { all.set(c, at); at += c.byteLength; }
+  return all;
 }
 
 // Bredden og høyden i rammehodet (SOF0–SOF15 utenom DHT, JPG og DAC), eller null.
@@ -121,41 +153,42 @@ export async function handleImageUpload(request, env, now = Date.now()) {
   if (!upload) return { status: 403, body: { error: "upload" } };
   if (!/^image\/jpeg\b/i.test(request.headers.get("content-type") || "")) return { status: 415, body: { error: "type" } };
   if (Number(request.headers.get("content-length")) > MAX_IMAGE_BYTES) return { status: 413, body: { error: "size" } };
-  const buf = new Uint8Array(await request.arrayBuffer().catch(() => new ArrayBuffer(0)));
-  if (!buf.length || buf.length > MAX_IMAGE_BYTES) return { status: 413, body: { error: "size" } };
+  const buf = await readBytes(request, MAX_IMAGE_BYTES).catch(() => null);
+  if (!buf?.length) return { status: 413, body: { error: "size" } };
   let clean;
   try { clean = stripJpeg(buf); } catch { return { status: 415, body: { error: "type" } }; }
   const size = jpegSize(clean);
   if (!size || size.width > MAX_EDGE || size.height > MAX_EDGE) return { status: 413, body: { error: "size" } };
   const key = `${PREFIX}${upload.id}/${upload.n}.jpg`;
-  // Hvert bilde lastes opp én gang.
-  if (await env.ARCHIVE.head(key)) return { status: 409, body: { error: "exists" } };
-  await env.ARCHIVE.put(key, clean, { httpMetadata: { contentType: "image/jpeg" }, customMetadata: { uploaded: new Date(now).toISOString() } });
+  // Hvert bilde lastes opp én gang: put med If-None-Match: * gir null når nøkkelen finnes.
+  const stored = await env.REPORT_IMAGES.put(key, clean, { onlyIf: new Headers({ "if-none-match": "*" }), httpMetadata: { contentType: "image/jpeg" } });
+  if (!stored) return { status: 409, body: { error: "exists" } };
   return { status: 200, body: { ok: true } };
 }
 
 // GET /v1/report-images/<rapport>/<n>.jpg for en redaktør bak Access: Response.
 export async function handleImageGet(request, env, pathname) {
-  const headers = { "x-content-type-options": "nosniff", "cache-control": "private, no-store", "content-security-policy": "default-src 'none'", "referrer-policy": "no-referrer" };
+  const headers = { "x-content-type-options": "nosniff", "cache-control": "private, no-store", "content-security-policy": "default-src 'none'", "referrer-policy": "no-referrer",
+    "strict-transport-security": "max-age=31536000; includeSubDomains" };
   if (!imagesEnabled(env)) return new Response("Not configured", { status: 503, headers });
   const m = /^\/v1\/report-images\/([0-9a-f]{32})\/([1-9])\.jpg$/.exec(pathname);
   if (!m) return new Response("Not found", { status: 404, headers });
   const who = await accessIdentity(env, request);
-  if (who.error) return new Response("Forbidden", { status: who.error, headers });
-  const obj = await env.ARCHIVE.get(`${PREFIX}${m[1]}/${m[2]}.jpg`);
+  if (who.error || !imageViewers(env).includes(who.email)) return new Response("Forbidden", { status: 403, headers });
+  const obj = await env.REPORT_IMAGES.get(`${PREFIX}${m[1]}/${m[2]}.jpg`);
   if (!obj) return new Response("Not found", { status: 404, headers });
   return new Response(obj.body, { headers: { ...headers, "content-type": "image/jpeg" } });
 }
 
 // Sletter bildene som er eldre enn KEEP_DAYS dager. En gang i døgnet (index.js).
 export async function pruneImages(env, now = Date.now()) {
-  if (!env.ARCHIVE) return 0;
+  if (!env.REPORT_IMAGES) return 0;
   const before = now - KEEP_DAYS * 86400000;
   let cursor, removed = 0;
   do {
-    const list = await env.ARCHIVE.list({ prefix: PREFIX, cursor, limit: 1000 });
+    const list = await env.REPORT_IMAGES.list({ prefix: PREFIX, cursor, limit: 1000 });
     const old = list.objects.filter((o) => o.uploaded && o.uploaded.getTime() < before).map((o) => o.key);
-    if (old.length) { await env.ARCHIVE.delete(old); removed += old.length; }
+    if (old.length) { await env.REPORT_IMAGES.delete(old); removed += old.length; }
     cursor = list.truncated ? list.cursor : undefined;
   } while (cursor);
   return removed;

@@ -3,10 +3,8 @@ name: Sikkerhetskopi
 # Kopien hos en annen leverandør, hver natt etter datatjenestens egen sikkerhetskopi (02:14 UTC,
 # workers/data/src/backup.js): hele arkivbøtta i R2 (målinger per dag, de nattlige sikkerhetskopiene av historikken)
 # kopieres til en bøtte hos en annen leverandør (Backblaze B2), så en tapt Cloudflare-konto eller bøtte ikke gjør at
-# dataene går tapt. Bildene til «Meld fra» (report-images/) er utelatt: de skal slettes etter 90 dager
-# (workers/data/src/report-images.js), og en kopi som aldri slettes, ville beholdt dem. Kopien sjekkes etterpå: hver
-# fil i R2 må finnes i kopien med samme sjekksum (rclone check), og siste sikkerhetskopi av hver tabell må finnes,
-# kunne leses og være fra i dag eller i går (scripts/check-backup.mjs).
+# dataene går tapt. Kopien sjekkes etterpå: hver fil i R2 må finnes i kopien med samme sjekksum (rclone check), og
+# siste sikkerhetskopi av hver tabell må finnes, kunne leses og være fra i dag eller i går (scripts/check-backup.mjs).
 # Koden og sakene kopieres også: sakene som JSON hver natt, hele Git-historikken som en bundle på søndager (og når
 # den kjøres for hånd). Ingenting slettes noen gang fra kopien (rclone copy, ikke sync), og bøtta tar vare på gamle
 # versjoner, så en dårlig natt ikke kan ødelegge en god kopi. Når noe feiler, åpnes en sak (en kommentar på den åpne
@@ -87,11 +85,11 @@ jobs:
         # den gjorde hver kjøring én HEAD per fil i kopien (en Class B-transaksjon), og arkivet vokser med omtrent 20
         # filer om dagen: 18.11.2026 nådde to kjøringer B2s gratisgrense på 2 500 per dag. Nå koster en kjøring noen få
         # lister.
-        run: rclone copy "r2:$R2_BUCKET" "b2:$B2_BUCKET/archive" --exclude "report-images/**" --checksum --transfers 8 --checkers 16 --fast-list --stats-one-line --stats 0 -v 2>&1 | tail -20
+        run: rclone copy "r2:$R2_BUCKET" "b2:$B2_BUCKET/archive" --checksum --transfers 8 --checkers 16 --fast-list --stats-one-line --stats 0 -v 2>&1 | tail -20
 
       - name: Sjekk at hele arkivet er kopiert
         # Hver fil i R2 må finnes i kopien med samme sjekksum. Sammenligner bare listene (Class C hos B2).
-        run: rclone check "r2:$R2_BUCKET" "b2:$B2_BUCKET/archive" --exclude "report-images/**" --one-way --checksum --fast-list 2>&1 | tail -5
+        run: rclone check "r2:$R2_BUCKET" "b2:$B2_BUCKET/archive" --one-way --checksum --fast-list 2>&1 | tail -5
 
       - name: Sjekk kopien av sikkerhetskopien
         # Siste sikkerhetskopi av hver tabell leses tilbake fra kopien (ikke fra R2), så det som sjekkes, er det en

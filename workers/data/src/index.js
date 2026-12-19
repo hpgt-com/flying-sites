@@ -39,7 +39,7 @@ import * as grid from "./sources/grid.js";
 import { HOLFUY_STATIONS, MET_STATION_SITES, MET_EXCLUDE, siteLinks } from "./stations.js";
 import { due, INTERVALS } from "./schedule.js";
 import { mergeStations } from "./merge.js";
-import { handleReport, ORIGINS } from "./report.js";
+import { handleReport, ipKey, ORIGINS } from "./report.js";
 import { handleImageGet, handleImageUpload, pruneImages } from "./report-images.js";
 import { handleCspReport } from "./csp-report.js";
 import { handleLive } from "./live.js";
@@ -153,12 +153,19 @@ async function handle(request, env, ctx) {
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: CSP_REPORT_HEADERS });
     return new Response(null, { status: await handleCspReport(request, env), headers: CSP_REPORT_HEADERS });
   }
-  // «Meld fra om endring» (report.js).
+  // «Meld fra om endring» (report.js) og bildene. REPORT_LIMIT stopper mange forespørsler fra samme nett før
+  // Turnstile og opplastingen (wrangler.toml).
+  const reportLimited = async () => {
+    if (!env.REPORT_LIMIT) return false;
+    const { success } = await env.REPORT_LIMIT.limit({ key: await ipKey(request.headers.get("cf-connecting-ip") || "", "report-limit") });
+    return !success;
+  };
   if (pathname === "/v1/report") {
     const { allowed, cors } = reportCors(request, env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: cors });
     if (!allowed) return Response.json({ error: "origin" }, { status: 403, headers: cors });
+    if (await reportLimited()) return Response.json({ error: "limit" }, { status: 429, headers: cors });
     const { status, body } = await handleReport(request, env, store(env), Object.fromEntries(SITES.map((s) => [s.id, s.name ?? s.id])));
     return Response.json(body, { status, headers: cors });
   }
@@ -167,6 +174,7 @@ async function handle(request, env, ctx) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (request.method !== "PUT") return new Response("Method not allowed", { status: 405, headers: cors });
     if (!allowed) return Response.json({ error: "origin" }, { status: 403, headers: cors });
+    if (await reportLimited()) return Response.json({ error: "limit" }, { status: 429, headers: cors });
     const { status, body } = await handleImageUpload(request, env);
     return Response.json(body, { status, headers: cors });
   }

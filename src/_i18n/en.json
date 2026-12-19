@@ -973,7 +973,7 @@
     "imageKind_access": "Parking and access",
     "imageKind_hazard": "Hazard or obstacle",
     "imageKind_other": "Other",
-    "photographer": "Photographer (the name shown with the photo)",
+    "photographer": "Photographer (the name appears in the public issue and with the photo)",
     "rights": "I took the photo, or have permission to share it, and the club may publish it on the site with the photographer’s name, under the CC BY-NC 4.0 licence like the other photos.",
     "people": "People in the photo",
     "people_choose": "Choose …",
