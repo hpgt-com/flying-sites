@@ -319,12 +319,13 @@ lenger peker dit.
   Object lifecycle rules: «Delete objects» etter 90 dager for alle objekter. Ingen offentlig tilgang og ingen tokens.
   **Slå det på** (én gang, etter at «Meld fra» virker):
   1. Cloudflare → Zero Trust → Access → Applications → Add an application → Self-hosted: navn «Flysteder: bilder
-     fra Meld fra», domene `data.hpgt.com`, sti `v1/report-images/`, innlogging med engangskode på e-post. Policy
-     «Allow» for redaktørenes adresser. Noter **AUD-taggen**. Teamdomenet er `hpgt.cloudflareaccess.com`.
-  2. På datatjenesten (Workers & Pages → data → Settings → Variables and Secrets): variablene `ACCESS_TEAM_DOMAIN`
-     og `ACCESS_AUD` som tekst, hemmeligheten `REPORT_UPLOAD_SECRET`, en lang tilfeldig verdi (`openssl rand -hex 32`)
-     som bare signerer opplastingsadressene, og hemmeligheten `REPORT_IMAGE_VIEWERS` med redaktørenes e-postadresser,
-     kommaseparert (ikke i repoet).
+     fra Meld fra», domene `data.hpgt.com`, sti `v1/report-images`, innlogging med engangskode på e-post og policyen
+     «Alle med engangskode», som redigeringsappen. Workeren avgjør selv hvem som ser bildene (`REPORT_IMAGE_VIEWERS`).
+     Teamdomenet `hpgt.cloudflareaccess.com` og AUD-taggen står i `[vars]` i `workers/data/wrangler.toml` (ikke
+     hemmelige). Tekstvariabler som bare settes i dashbordet, fjernes ved neste publisering.
+  2. Hemmelighetene på datatjenesten (Workers & Pages → data → Settings → Variables and Secrets):
+     `REPORT_UPLOAD_SECRET`, en lang tilfeldig verdi (`openssl rand -hex 32`) som bare signerer opplastingsadressene,
+     og `REPORT_IMAGE_VIEWERS` med redaktørenes e-postadresser, kommaseparert (ikke i repoet).
   3. Sjekk at `https://data.hpgt.com/v1/report-images/00000000000000000000000000000000/1.jpg` ber om innlogging, gir
      404 etter innlogging som redaktør, og 403 for en adresse som ikke står i `REPORT_IMAGE_VIEWERS`.
   4. Sett `reportImages: true` i `src/_data/site.js` i en pull request. Da vises bildefeltet i skjemaene.

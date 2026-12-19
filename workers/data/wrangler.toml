@@ -11,6 +11,14 @@ compatibility_date = "2026-09-30"
 workers_dev = false
 preview_urls = false
 
+# Cloudflare Access foran bildene fra «Meld fra» (src/report-images.js): teamet og AUD-taggen til appen «Flysteder:
+# bilder fra Meld fra» (data.hpgt.com/v1/report-images). Ikke hemmelige, og står her fordi en publisering fjerner
+# tekstvariabler som bare er satt i dashbordet. Hemmelighetene REPORT_UPLOAD_SECRET og REPORT_IMAGE_VIEWERS settes i
+# Cloudflare.
+[vars]
+ACCESS_TEAM_DOMAIN = "hpgt.cloudflareaccess.com"
+ACCESS_AUD = "0c1818be80b6ac9dd4a532f225d5940915a36e7a4645dea9c651b5757fade5ec"
+
 # Lageret: ett Durable Object med SQLite (src/store.js).
 [[durable_objects.bindings]]
 name = "STORE"
