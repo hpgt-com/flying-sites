@@ -13,6 +13,9 @@
   // noen minutter etter, så deres blir gamle først etter OLD_MINUTES_MET.
   var OLD_MINUTES = 30;
   var OLD_MINUTES_MET = 90;
+  // En gammel måling vises dempet med alderen, ikke som en strek, til den er SHOW_MINUTES gammel. Den teller aldri
+  // som vinden nå (vurderingen, endringen og trenden bruker bare ferske målinger, hasWind).
+  var SHOW_MINUTES = 180;
   // Trendlinjen på kortene (stedssiden, forsiden) går over så mange minutter; på værsiden kan du velge.
   var TREND_MINUTES = 30;
   var SVG_NS = "http://www.w3.org/2000/svg";
@@ -71,12 +74,18 @@
     return (dir ? dir + ", " : "") + text("stations.speed", { speed: value(w.speed) }) + (isNum(w.gust) ? text("stations.gust", { gust: value(w.gust) }) : "");
   }
 
-  // «for 3 min siden», «Nå nettopp», eller «Gammel måling, kl. 13.05» når den er gammel.
+  // «Nå nettopp», «for 3 min siden» eller «for 1 t 10 min siden».
+  function agoText(age) {
+    if (age < 1) return text("stations.justNow");
+    if (age < 60) return text("stations.minutesAgo", { n: age });
+    return age % 60 ? text("stations.hoursMinutesAgo", { h: Math.floor(age / 60), n: age % 60 }) : text("stations.hoursAgo", { h: age / 60 });
+  }
+  // Alderen, eller «Gammel måling, kl. 13.05 (for 1 t 40 min siden)» når den er gammel.
   function ageText(item, now) {
     var age = ageMinutes(item, now);
     if (age === null) return text("stations.noData");
-    if (age > oldMinutes(item)) return text("stations.old", { time: W().formatClock(Date.parse(item.time)) });
-    return age < 1 ? text("stations.justNow") : text("stations.minutesAgo", { n: age });
+    if (age > oldMinutes(item)) return text("stations.old", { time: W().formatClock(Date.parse(item.time)), ago: agoText(age) });
+    return agoText(age);
   }
 
   // Temperatur, fuktighet, trykk og regn (når det regner), de stasjonen har, som målt: «6,2 °C · 81 % · 1012,4 hPa».
@@ -210,6 +219,11 @@
   var ICONS = { ok: "✓", maybe: "?", high: "!", no: "×" };
 
   function hasWind(item, now) { return !isOld(item, now) && !!item.wind && isNum(item.wind.speed); }
+  // Om vinden skal vises i tall, ferske og dempet gamle, til den er SHOW_MINUTES gammel. Ellers en strek.
+  function showsWind(item, now) {
+    var age = ageMinutes(item, now);
+    return age !== null && age <= SHOW_MINUTES && !!item.wind && isNum(item.wind.speed);
+  }
   // id-en til kortet for en stasjon på værsiden, «stasjon-490».
   function anchor(item) { return "stasjon-" + String(item.id).replace(/[^\w-]/g, ""); }
 
@@ -242,7 +256,7 @@
     var a = make("a", "weather-row" + (hasWind(item, now) ? "" : " weather-row--old"));
     a.href = href;
     var site = siteInfo(item.site), w = item.wind || {};
-    a.appendChild(compass(hasWind(item, now) ? w.dir : null, site));
+    a.appendChild(compass(showsWind(item, now) ? w.dir : null, site));
     var rating = assess(item, now);
     if (rating) a.setAttribute("data-rating", rating.rating);
     var info = make("span", "weather-row__info");
@@ -252,14 +266,15 @@
     var sub = make("span", "weather-row__sub", (compact ? [site && site.name ? text("stations.site", { name: site.name }) : "", ageText(item, now)]
       : [site && site.name ? text("stations.site", { name: site.name }) : "", item.source || "", altitudeText(item), ageText(item, now)]).filter(Boolean).join(" · "));
     if (!compact) info.appendChild(sub);
-    if (hasWind(item, now) && isNum(w.dir)) {
+    if (showsWind(item, now) && isNum(w.dir)) {
       var where = launchText(w.dir, site);
       info.appendChild(make("span", "weather-row__dir", dirText(w.dir) + (where ? " · " + where : "")));
     }
     if (compact) info.appendChild(sub);
     a.appendChild(info);
-    if (hasWind(item, now)) {
-      var ch = change(item, minutes), c = character(ch);
+    if (showsWind(item, now)) {
+      var fresh = hasWind(item, now);
+      var ch = fresh ? change(item, minutes) : null, c = character(ch);
       var nums = make("span", "weather-row__nums");
       nums.appendChild(make("strong", "weather-row__wind", value(w.speed) + (isNum(w.gust) ? " (" + value(w.gust) + ")" : "")));
       if (ch && isNum(ch.speed)) {
@@ -312,9 +327,12 @@
       var alt = altitudeText(item);
       if (alt) name.appendChild(make("small", null, alt));
       var w = item.wind || {};
-      tr.appendChild(make("td", "met-stations__num", hasWind(item, now) ? value(w.speed) + (isNum(w.gust) ? " (" + value(w.gust) + ")" : "") : "–"));
-      tr.appendChild(make("td", null, hasWind(item, now) ? dirText(w.dir) : ""));
-      tr.appendChild(make("td", null, item.time ? W().formatClock(Date.parse(item.time)) : ""));
+      var shows = showsWind(item, now);
+      tr.appendChild(make("td", "met-stations__num", shows ? value(w.speed) + (isNum(w.gust) ? " (" + value(w.gust) + ")" : "") : "–"));
+      tr.appendChild(make("td", null, shows ? dirText(w.dir) : ""));
+      // Klokkeslettet og alderen under, så det er lett å se at en timesmåling er over en time gammel.
+      var when = tr.appendChild(make("td", null, item.time ? W().formatClock(Date.parse(item.time)) : ""));
+      if (item.time) when.appendChild(make("small", null, agoText(ageMinutes(item, now))));
     });
     return box;
   }
@@ -626,8 +644,8 @@
     name.appendChild(stationLink(item, "station__name"));
     head.append(name, make("span", "station__age", [altitudeText(item), ageText(item, nowMs)].filter(Boolean).join(" · ")));
     el.appendChild(head);
+    if (showsWind(item, nowMs)) el.appendChild(windNow(item));
     if (!old && item.wind && isNum(item.wind.speed)) {
-      el.appendChild(windNow(item));
       // Trenden den siste halvtimen: «Siste 30 min: ▲ +0,8 · Jevn vind, øker».
       var ch = change(item, TREND_MINUTES), c = character(ch);
       if (ch && c && isNum(ch.speed)) {
@@ -661,7 +679,8 @@
   // Innholdet i markøren som et fragment, bare fra tall. mode: "wind" eller "temp".
   function markerContent(item, now, mode) {
     var old = isOld(item, now), w = item.wind || {};
-    var hasW = !old && isNum(w.speed), hasT = !old && isNum(item.temperature);
+    var shows = showsWind(item, now);
+    var hasW = shows && isNum(w.speed), hasT = (shows || !old) && isNum(item.temperature);
     var out = document.createDocumentFragment(), label = make("span", "station-marker__label");
     if (!isHolfuy(item)) label.appendChild(make("span", "station-marker__tag", "MET"));
     if (mode === "temp") {
@@ -922,6 +941,7 @@
   globalThis.FlyingSitesStations = {
     OLD_MINUTES: OLD_MINUTES,
     OLD_MINUTES_MET: OLD_MINUTES_MET,
+    SHOW_MINUTES: SHOW_MINUTES,
     thinned: thinned,
     markerContent: markerContent,
     groups: groups,
@@ -934,6 +954,7 @@
     isStationsData: isStationsData,
     ageMinutes: ageMinutes,
     isOld: isOld,
+    showsWind: showsWind,
     windText: windText,
     ageText: ageText,
     otherText: otherText,
