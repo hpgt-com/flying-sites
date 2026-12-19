@@ -72,7 +72,7 @@ hvert flysted.
 Krever [Node.js](https://nodejs.org) 26 eller nyere (`.nvmrc`, `engines` i `package.json`).
 
 ```bash
-npm ci
+npm ci --ignore-scripts
 npm start
 ```
 
