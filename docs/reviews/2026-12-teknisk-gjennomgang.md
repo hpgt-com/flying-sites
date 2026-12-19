@@ -2,7 +2,7 @@
 
 Dato: 2026-12-19. Gjennomgått: `main` med redigeringsappen fra PR #360 (grenen `claude/redigeringsapp`). Linjetall og
 henvisninger gjelder den dagen. Beslutningene som følger av gjennomgangen, står i
-[0010](../decisions/0010-infrastructure-as-code-azure.md). Funnene fra sikkerhetsgjennomgangen (OWASP Top 10) er rettet eller beskrevet i
+[0010](../decisions/0010-azure-immutable-backup.md). Funnene fra sikkerhetsgjennomgangen (OWASP Top 10) er rettet eller beskrevet i
 PR #359 og #361, og står ikke her.
 
 Målet til eieren: flere i klubben skal kunne legge til, endre og fjerne starter. Siden kan vokse til alle starter i
@@ -76,6 +76,12 @@ Prioritet: **H** = gjør nå, **M** = før neste store steg (0008 trinn 2 eller 
 Innsats: **S** = timer til en dag, **M** = noen dager, **L** = en uke eller mer.
 
 ### 3.1 Innstillinger utenfor Git (IaC-hull) — H, M–L
+
+> **Oppdatert samme dag:** klubben har allerede OpenTofu i `infra/` i hpgt-com/operations (sonen hpgt.com, med state
+> kryptert i R2), og `github.json`, `expiry.json` og `certificates.json` der dekker regelsett, miljøer og utløp.
+> flying-sites bruker nå det oppsettet (hpgt-com/operations#59, PR #364). Forslaget under om en egen `infra/` i dette
+> repoet og state i Azure gjelder derfor ikke. Det som gjenstår, er ressursene som krever rettigheter for hele kontoen
+> (R2-bøttene, D1, Access, Turnstile), som operations bevisst holder utenfor koden.
 
 - **Problem.** Mye er satt opp for hånd. `docs/operations.md:632` sier det rett ut: rulesets, miljøer, Pages,
   Turnstile, GitHub-appene og DNS gjenopprettes «for hånd fra sjekklisten». Eksempler:
