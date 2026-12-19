@@ -109,9 +109,14 @@ repoet som før. Bilder fra medlemmer kommer via «Meld fra».
    `flysteder-admin.hpgt.com` (hele), innlogging med engangskode på e-post, og en Allow-policy for alle med en
    e-postadresse. Appen avgjør selv hvem som slipper inn (listen under «Personer»). Legg AUD-taggen i `ACCESS_AUD` i
    `wrangler.toml` i en pull request. Tom `ACCESS_AUD` betyr at ingen slipper inn.
-6. **Publisering fra GitHub:** lag et token fra Workeren (Settings → Builds → «API token for external CI/CD»), legg
-   det som `CLOUDFLARE_EDITOR_TOKEN` i miljøet `cloudflare`, og sett repovariabelen `EDITOR_ENABLED` til `true`. Da
-   publiserer `editor.yml` appen ved hver endring på `main`, og sjekker etterpå at den ikke svarer uten innlogging.
+6. **Publisering fra GitHub:** lag et token fra Workeren (Settings → Builds → «API token for external CI/CD»), med
+   utløpsdato, og legg det som `CLOUDFLARE_EDITOR_TOKEN` i miljøet `cloudflare`. Lag så en pull request i
+   hpgt-com/operations med `CLOUDFLARE_EDITOR_TOKEN` under miljøet `cloudflare` og `"EDITOR_ENABLED": "true"` under
+   `variables` for flying-sites i `github.json`, tokenet med utløpsdato i `expiry.json`, og at appen «HPGT Flying Sites
+   Editor» må ha tilgang til flying-sites under `manual`. Etter merge setter en eier det med
+   `node scripts/apply-settings.mjs --apply` der. Da publiserer `editor.yml` appen ved hver endring på `main`, og
+   sjekker etterpå at den ikke svarer uten innlogging. Navnet `flysteder-admin.hpgt.com` står allerede i
+   `certificates.json` i operations (hpgt-com/operations#59).
 7. **Sjekk:** `https://flysteder-admin.hpgt.com/api/me` ber om innlogging, og viser rollen din etterpå.
 
 Access sin gratisplan teller hver person som logger inn, opptil 50 til sammen for klubbens tjenester. Legg bare til
