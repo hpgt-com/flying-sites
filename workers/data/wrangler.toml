@@ -26,6 +26,12 @@ new_sqlite_classes = ["Store"]
 binding = "ARCHIVE"
 bucket_name = "hpgt-data-archive"
 
+# Bildene til «Meld fra» (src/report-images.js): en egen privat bøtte uten API-tokens, så nøklene til værarkivet ikke
+# når dem. Livssyklusregel: slett etter 90 dager (docs/operations.md «Meld fra om endring»). Må finnes før publisering.
+[[r2_buckets]]
+binding = "REPORT_IMAGES"
+bucket_name = "hpgt-report-images"
+
 # Grensen for antall rapporter om brudd på CSP (src/csp-report.js): 30 forespørsler i minuttet fra én adresse, telt
 # av Cloudflare på hvert sted under en hash av adressen. Navnerommene for grenser deles av hele Cloudflare-kontoen
 # «HPGT», så hver Worker og hver grense har sin egen namespace_id: 1001 er skjemaene på hpgt.com (hpgt-web,
@@ -34,6 +40,13 @@ bucket_name = "hpgt-data-archive"
 name = "CSP_LIMIT"
 namespace_id = "1002"
 simple = { limit = 30, period = 60 }
+
+# «Meld fra» og bildene (src/report.js, src/report-images.js): 10 forespørsler i minuttet fra én adresse (et /64 for
+# IPv6), sjekket før Turnstile og opplastingen. De daglige grensene (50, og 3 fra én adresse) gjelder i tillegg.
+[[ratelimits]]
+name = "REPORT_LIMIT"
+namespace_id = "1003"
+simple = { limit = 10, period = 60 }
 
 [triggers]
 # Hvert minutt: hver kilde har sitt eget intervall i src/index.js (INTERVALS), så én tidsplan dekker alle.

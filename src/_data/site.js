@@ -36,6 +36,9 @@ export default {
   // docs/operations.md.
   reportUrl: "https://data.hpgt.com/v1/report",
   turnstileSiteKey: "0x4AAAAAAFbKpuCOckRpqREy",
+  // Bilder i «Meld fra» (workers/data/src/report-images.js). Slås på når datatjenesten har REPORT_UPLOAD_SECRET,
+  // ACCESS_TEAM_DOMAIN og ACCESS_AUD, og Access står foran bildene (docs/operations.md). Til da vises ikke feltet.
+  reportImages: false,
   // Skjema for å foreslå endringer. Til vi har vårt eget skjema, går det til GitHub-issues.
   suggestChangeUrl: "https://github.com/hpgt-com/flying-sites/issues/new",
 };

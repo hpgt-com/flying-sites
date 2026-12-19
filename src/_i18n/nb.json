@@ -754,7 +754,13 @@
       "limit": "Det er sendt mange meldinger i dag. Prøv igjen i morgen.",
       "checkFailed": "Robotsjekken feilet. Last siden på nytt og prøv igjen.",
       "waitCheck": "Vent til robotsjekken er ferdig.",
-      "tooShort": "Skriv minst 10 tegn."
+      "tooShort": "Skriv minst 10 tegn.",
+      "imagesTooMany": "Høyst 3 bilder.",
+      "imageUnreadable": "Kunne ikke lese bildet «{name}». Prøv et JPEG- eller PNG-bilde.",
+      "imageIncomplete": "Fyll inn fotograf, personer og avkrysningen for hvert bilde.",
+      "preparing": "Gjør klar bildene …",
+      "uploading": "Laster opp bilde {n} av {total} …",
+      "imagesFailed": "Meldingen er sendt, men {n} bilde(r) kom ikke fram."
     },
     "live": {
       "layer": "Piloter i lufta",
@@ -921,7 +927,7 @@
     "privacySearch": "Det du skriver i søkefeltet, blir aldri sendt noe sted. Søk uten treff telles bare som et antall.",
     "privacyStorage": "Valgene for fargemodus, fargeblindvennlige farger og utprøvingen av hpgt.com-designet lagres bare i nettleseren din. Når du har besøkt en side, kan nettleseren lagre den, og kartflisene du har sett, så den virker uten nett.",
     "privacyThirdParty": "Kart, satellittbilder, termikk, radar og Yr-meteogrammet hentes fra tjenestene som lager dem, og de ser da IP-adressen din, slik alle nettsider gjør. Skriftene ligger på siden selv.",
-    "privacyReport": "«Meld fra om endring» på stedssidene sender det du skriver til klubben som en offentlig sak på GitHub, med navnet bare hvis du skriver det. Cloudflare Turnstile sjekker at det ikke er en robot, og lastes bare når du åpner skjemaet. Datatjenesten teller meldingene per dag, og per avsender som en kode laget av IP-adressen (en hash, ikke adressen selv). Koden slettes dagen etter.",
+    "privacyReport": "«Meld fra om endring» på stedssidene sender det du skriver til klubben som en offentlig sak på GitHub, med navnet bare hvis du skriver det. Cloudflare Turnstile sjekker at det ikke er en robot, og lastes bare når du åpner skjemaet. Datatjenesten teller meldingene per dag, og per avsender som en kode laget av IP-adressen (en hash, ikke adressen selv). Koden slettes dagen etter. Bilder du legger ved, skaleres ned og får GPS og andre metadata fjernet på din egen telefon før de sendes. De lagres privat hos klubben (i Cloudflare) i 90 dager, vises bare for klubbens redaktører, og er ikke med i saken. Fotografens navn står i saken.",
     "privacyData": "Varselet og målingene hentes fra klubbens egen datatjeneste på Cloudflare, som ser IP-adressen din som andre nettsider. Den lagrer bare værdata (målingene i 7 dager, eldre i et arkiv), ingen opplysninger om deg.",
     "privacyNoAccount": "Siden har ingen innlogging eller konto. Bortsett fra det du selv sender med «Meld fra», og sporene fra OGN over, lagrer den ingen opplysninger om deg.",
     "dataTitle": "Åpne data",
@@ -957,6 +963,23 @@
     "kind_idea": "Forslag",
     "menuLink": "Meld fra",
     "menuSub": "nytt sted, feil eller forslag",
-    "messageGeneral": "Hva vil du melde fra om?"
+    "messageGeneral": "Hva vil du melde fra om?",
+    "images": "Bilder (valgfritt, høyst 3)",
+    "imagesHint": "Store og eldre bilder går fint. Telefonen skalerer dem ned og fjerner GPS og andre metadata før de sendes, så originalen aldri lastes opp. Bildene vises ikke i saken, men lagres privat for klubbens redaktører i 90 dager.",
+    "imageKind": "Hva viser bildet?",
+    "imageKind_overview": "Oversikt eller fra lufta",
+    "imageKind_takeoff": "Start",
+    "imageKind_landing": "Landing",
+    "imageKind_access": "Parkering og adkomst",
+    "imageKind_hazard": "Fare eller hindring",
+    "imageKind_other": "Annet",
+    "photographer": "Fotograf (navnet står i den offentlige saken og ved bildet)",
+    "rights": "Jeg tok bildet, eller har lov til å dele det, og klubben kan publisere det på siden med fotografens navn, under lisensen CC BY-NC 4.0 som de andre bildene.",
+    "people": "Personer på bildet",
+    "people_choose": "Velg …",
+    "people_none": "Ingen personer som kan kjennes igjen",
+    "people_consent": "Personene har sagt ja",
+    "removeImage": "Fjern bildet",
+    "privacyImages": "Bildene lagres privat hos klubben (Cloudflare) i 90 dager og vises bare for redaktørene."
   }
 }
