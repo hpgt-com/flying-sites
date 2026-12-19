@@ -14,7 +14,9 @@
 
 // box: et fast område { s, w, n, e }. Ellers startstedene med margin [lat, lon] rundt seg.
 export const GRIDS = {
-  grid: { dLat: 0.1, dLon: 0.25, margin: [0.35, 0.9] },
+  // Margen nord–sør er 0,3° (omtrent 33 km), så nettet over alle stedene, fra Lofoten til Andenes, holder seg under
+  // 600 punkter (test/data-store.test.js).
+  grid: { dLat: 0.1, dLon: 0.25, margin: [0.3, 0.9] },
   "grid-wide": { dLat: 0.2, dLon: 0.5, box: { s: 66.6, w: 11.5, n: 70.0, e: 21.5 } },
 };
 export const SOURCE = "Open-Meteo";

@@ -232,13 +232,17 @@ const scenarios = {
     // Til en flystedsside med lenken i raden, og tilbake med «‹ Alle flysteder».
     const row = page.locator("#results-list li:not([hidden])").first();
     await row.locator("button.results__item").click();
+    // Å velge raden kan flytte kartet til stedet (ligger det utenfor kartet, zoomer det inn dit). Det er kartet slik
+    // det er når man går, som skal komme tilbake.
+    await page.waitForTimeout(800);
+    const left = await savedZoom();
     await row.locator("a.results__open").evaluate((a) => a.click());
     await page.locator(".hero__back").waitFor({ timeout: 10000 });
     await page.locator(".hero__back").click();
     await page.locator(".station-marker").first().waitFor({ state: "attached", timeout: 15000 });
     await page.waitForTimeout(800);
     const after = await savedZoom();
-    if (after !== before) problems.push(`kartet kom tilbake på zoom ${after}, ikke ${before}`);
+    if (after !== left) problems.push(`kartet kom tilbake på zoom ${after}, ikke ${left}`);
     if (!/direction=S/.test(page.url())) problems.push(`filteret er borte etter tilbake (${page.url()})`);
     await context.close();
     return [...problems, ...errors];
