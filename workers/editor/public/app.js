@@ -1,0 +1,529 @@
+// Redigeringsappen for flystedene (beslutning 0009). Ren JavaScript uten rammeverk, og all HTML bygges med DOM-metoder,
+// aldri fra strenger (Trusted Types i _headers). Alt lagres som et forslag: Workeren (src/proposals.js) sjekker reglene
+// og lager en pull request. Feltene følger docs/site-files.md; tekstene på engelsk følger lib/translations.js.
+(function () {
+  "use strict";
+
+  var main = document.getElementById("main");
+  var me = null, index = null, codes = null;
+  var map = null;
+
+  // --- Små hjelpere ---
+
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    for (var k in attrs || {}) {
+      var v = attrs[k];
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k.slice(0, 2) === "on") el.addEventListener(k.slice(2), v);
+      else if (k === "value") el.value = v;
+      else if (k === "checked") el.checked = !!v;
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (var i = 2; i < arguments.length; i++) add(el, arguments[i]);
+    return el;
+  }
+  function add(el, child) {
+    if (child === null || child === undefined || child === false) return;
+    if (Array.isArray(child)) child.forEach(function (c) { add(el, c); });
+    else el.append(child.nodeType ? child : String(child));
+  }
+  function api(method, path, body) {
+    return fetch(path, {
+      method: method,
+      credentials: "same-origin",
+      headers: body ? { "content-type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { d.status = r.status; d.okay = r.ok; return d; });
+    });
+  }
+  function show() {
+    if (map) { map.remove(); map = null; }
+    main.replaceChildren();
+    add(main, Array.prototype.slice.call(arguments));
+    main.focus();
+  }
+  function status(el, kind, text, list) {
+    el.replaceChildren(text, list && list.length ? h("ul", { class: "errors" }, list.map(function (e) { return h("li", null, e); })) : null);
+    el.className = "status status--" + kind;
+    el.hidden = false;
+  }
+  var isApprover = function () { return me && (me.role === "owner" || me.role === "approver"); };
+  var ROLE = { owner: "eier", approver: "godkjenner", editor: "redaktør" };
+  var DIR_NAMES = { N: "N", NE: "NØ", E: "Ø", SE: "SØ", S: "S", SW: "SV", W: "V", NW: "NV" };
+  var round = function (n) { return Math.round(n * 1e5) / 1e5; };
+  var num = function (v) { return v === "" || v === null || v === undefined || isNaN(Number(v)) ? null : Number(v); };
+  var today = function () { return new Date().toISOString().slice(0, 10); };
+
+  // Et felt koblet til obj[key]. type: text, textarea, md, number, select, checkbox.
+  function field(label, obj, key, opt) {
+    opt = opt || {};
+    var type = opt.type || "text";
+    var input;
+    var set = function (v) {
+      if (v === "" || v === null) { if (opt.keepEmpty) obj[key] = v === null ? null : ""; else delete obj[key]; }
+      else obj[key] = v;
+      if (opt.onchange) opt.onchange(v);
+    };
+    if (type === "select") {
+      input = h("select", { onchange: function () { set(input.value === "" ? null : input.value); } },
+        (opt.options || []).map(function (o) { return h("option", { value: o[0] }, o[1]); }));
+      input.value = obj[key] == null ? "" : String(obj[key]);
+    } else if (type === "checkbox") {
+      input = h("input", { type: "checkbox", checked: !!obj[key], onchange: function () { set(input.checked ? true : opt.falseValue === undefined ? null : opt.falseValue); } });
+      return h("label", { class: "field field--row" }, input, h("span", null, label));
+    } else if (type === "textarea" || type === "md") {
+      input = h("textarea", { class: type === "md" ? "md" : null, value: obj[key] == null ? "" : obj[key], oninput: function () { set(input.value); } });
+    } else {
+      input = h("input", { type: type, step: opt.step, min: opt.min, max: opt.max, list: opt.list, value: obj[key] == null ? "" : obj[key],
+        oninput: function () { set(type === "number" ? num(input.value) : input.value); } });
+    }
+    if (opt.ref) opt.ref(input);
+    return h("label", { class: "field" }, h("span", null, label), input, opt.hint ? h("small", { class: "hint" }, opt.hint) : null);
+  }
+
+  // --- Oppstart og meny ---
+
+  function nav() {
+    var links = [h("a", { href: "#/" }, "Steder"), h("a", { href: "#/nytt" }, "Nytt sted")];
+    if (me.role === "owner") links.push(h("a", { href: "#/personer" }, "Personer"), h("a", { href: "#/logg" }, "Logg"));
+    links.push(h("a", { href: "/cdn-cgi/access/logout" }, "Logg ut"));
+    document.getElementById("nav").replaceChildren.apply(document.getElementById("nav"), links);
+    document.getElementById("who").textContent = me.email + " · " + ROLE[me.role] + (me.regions.length ? " (" + me.regions.join(", ") + ")" : "");
+  }
+
+  function route() {
+    var hash = location.hash.replace(/^#/, "") || "/";
+    var m;
+    if (hash === "/") return home();
+    if (hash === "/nytt") return editSite(null);
+    if ((m = /^\/sted\/([a-z0-9-]+)$/.exec(hash))) return editSite(m[1]);
+    if (hash === "/personer" && me.role === "owner") return people();
+    if (hash === "/logg" && me.role === "owner") return log();
+    show(h("p", null, "Fant ikke siden. ", h("a", { href: "#/" }, "Til listen")));
+  }
+
+  Promise.all([api("GET", "/api/me"), fetch("sites.json").then(function (r) { return r.json(); })]).then(function (r) {
+    if (!r[0].okay) { show(h("h1", null, "Ingen tilgang"), h("p", null, r[0].error || "Prøv igjen senere.")); return; }
+    me = r[0]; index = r[1]; codes = index.codes;
+    nav();
+    if (!me.github) main.before(h("p", { class: "main status status--info" }, "Koblingen til GitHub er ikke satt opp ennå, så forslag kan ikke sendes."));
+    window.addEventListener("hashchange", route);
+    route();
+  }).catch(function () { show(h("h1", null, "Appen kunne ikke starte"), h("p", null, "Last siden på nytt.")); });
+
+  // --- Listen ---
+
+  function home() {
+    var q = h("input", { type: "search", placeholder: "Søk på navn, region eller kommune", "aria-label": "Søk" });
+    var list = h("ul", { class: "sites" });
+    var draw = function () {
+      var s = q.value.trim().toLowerCase();
+      list.replaceChildren.apply(list, index.sites.filter(function (x) {
+        return !s || (x.name + " " + x.region + " " + x.municipality + " " + x.id).toLowerCase().indexOf(s) >= 0;
+      }).map(function (x) {
+        return h("li", null, h("span", null, h("a", { href: "#/sted/" + x.id }, x.name), " ", h("small", { class: "hint" }, [x.municipality, x.region].filter(Boolean).join(", "))),
+          h("span", { class: "badge badge--" + x.status }, x.status === "reviewed" ? "gjennomgått" : "kladd"));
+      }));
+    };
+    q.addEventListener("input", draw);
+    draw();
+    var open = h("div", null, h("p", { class: "hint" }, "Henter åpne forslag …"));
+    show(h("h1", null, "Flysteder"),
+      h("section", { class: "card" }, h("h2", null, "Åpne forslag"), open),
+      h("section", { class: "card" }, h("h2", null, "Alle steder (" + index.sites.length + ")"),
+        h("p", { class: "hint" }, "Listen er fra siste publisering av appen. Et sted hentes alltid fra main når du åpner det."), q, list));
+    api("GET", "/api/proposals").then(function (d) {
+      if (!d.okay) { open.replaceChildren(h("p", { class: "hint" }, d.error || "Kunne ikke hente forslagene.")); return; }
+      open.replaceChildren(d.proposals.length ? h("ul", null, d.proposals.map(function (p) {
+        return h("li", null, h("a", { href: p.url, target: "_blank", rel: "noopener" }, "#" + p.number + " " + p.title));
+      })) : h("p", { class: "hint" }, "Ingen åpne forslag."));
+    });
+  }
+
+  // --- Ett sted ---
+
+  var LISTS = {
+    landings: { title: "Landinger", one: "Landing", en: ["name"], point: "landing" },
+    parking: { title: "Parkering", one: "Parkering", en: ["name"], point: "parking" },
+    launches: { title: "Starter (retninger og beskrivelse)", one: "Start", en: ["text"] },
+    hazards: { title: "Farer", one: "Fare", en: ["title", "text"] },
+    links: { title: "Lenker", one: "Lenke", en: ["title", "text"] },
+  };
+
+  function slug(name) {
+    return name.toLowerCase().replace(/æ/g, "ae").replace(/ø/g, "o").replace(/å/g, "a").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  }
+
+  function editSite(id) {
+    if (!id) return form(null, { nb: { data: { name: "", id: "", status: "draft", region: me.regions[0] || "", municipality: "", categories: ["PG"],
+      wind_directions: { primary: [], possible: [] }, launch: { lat: 68.8, lon: 16.5, source: "manual" }, landings: [], parking: [], hazards: [], launches: [] },
+      body: "Kort om stedet.\n\n## Start\n\n## Landing\n" }, en: { data: {}, body: "" }, base: { nb: null, en: null } });
+    show(h("p", null, "Henter stedet fra main …"));
+    api("GET", "/api/site?id=" + encodeURIComponent(id)).then(function (d) {
+      if (!d.okay) { show(h("h1", null, "Kunne ikke åpne stedet"), h("p", null, d.error || "")); return; }
+      form(id, d);
+    });
+  }
+
+  // Tomme lister og sett med nøkler som skjemaet la til, men som ikke stod i filen, fjernes igjen, så filen ikke endres
+  // bare fordi den ble åpnet.
+  function isEmpty(v) {
+    if (Array.isArray(v)) return !v.length;
+    if (v && typeof v === "object") return Object.keys(v).every(function (k) { return isEmpty(v[k]); });
+    return v === "" || v === null || v === undefined;
+  }
+  function prune(obj, keep) {
+    Object.keys(obj).forEach(function (k) { if (keep.indexOf(k) < 0 && isEmpty(obj[k])) delete obj[k]; });
+  }
+
+  function form(id, site) {
+    var data = site.nb.data, en = site.en.data;
+    var isNew = !id;
+    var original = isNew ? ["name", "id", "status", "region", "municipality", "launch"] : Object.keys(data);
+    var originalSub = {};
+    ["access", "elevation", "wind_limits", "wind_directions"].forEach(function (k) { originalSub[k] = data[k] ? Object.keys(data[k]) : []; });
+    data.access = data.access || {};
+    en.access = en.access || {};
+    Object.keys(LISTS).forEach(function (k) {
+      data[k] = data[k] || [];
+      en[k] = en[k] || [];
+      while (en[k].length < data[k].length) en[k].push({});
+    });
+    data.wind_directions = data.wind_directions || { primary: [], possible: [] };
+    data.wind_limits = data.wind_limits || {};
+    data.elevation = data.elevation || {};
+    var regionList = h("datalist", { id: "regions" }, index.regions.map(function (r) { return h("option", { value: r }); }));
+
+    // Kartet: start, landinger og parkering som punkter man kan dra.
+    var mapEl = h("div", { class: "map", role: "application", "aria-label": "Kart med start, landinger og parkering. Dra punktene for å flytte dem." });
+    var redrawLists = {};
+    function drawMap() {
+      if (!window.L) return;
+      if (!map) {
+        // Uten Leaflets eget prefiks i attribusjonen: det har en SVG som Trusted Types-policyen (tt.js) ikke slipper gjennom.
+        map = L.map(mapEl, { scrollWheelZoom: false, attributionControl: false }).setView([data.launch.lat || 68.8, data.launch.lon || 16.5], isNew ? 9 : 14);
+        L.control.attribution({ prefix: false }).addTo(map);
+        L.tileLayer("https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png", {
+          maxZoom: 18, attribution: "<a href=\"https://www.kartverket.no/\">Kartverket</a>" }).addTo(map);
+        map.markers = L.layerGroup().addTo(map);
+      }
+      map.markers.clearLayers();
+      var pin = function (kind, obj, title, after) {
+        if (obj.lat == null || obj.lon == null) return;
+        var m = L.marker([obj.lat, obj.lon], { draggable: true, title: title, alt: title, keyboard: true,
+          icon: L.divIcon({ className: "", html: "", iconSize: [18, 18] }) }).addTo(map.markers);
+        m.on("add", function () { m.getElement().classList.add("pin", "pin--" + kind); });
+        if (m.getElement()) m.getElement().classList.add("pin", "pin--" + kind);
+        m.on("dragend", function () {
+          var p = m.getLatLng();
+          obj.lat = round(p.lat); obj.lon = round(p.lng);
+          if ("source" in obj || kind !== "parking") obj.source = "manual";
+          after();
+        });
+      };
+      pin("launch", data.launch, "Start", function () { launchFields(); });
+      data.landings.forEach(function (l, i) { pin("landing", l, l.name || "Landing " + (i + 1), function () { redrawLists.landings(); }); });
+      data.parking.forEach(function (p, i) { pin("parking", p, p.name || "Parkering " + (i + 1), function () { redrawLists.parking(); }); });
+    }
+
+    var launchBox = h("div", { class: "grid" });
+    function launchFields() {
+      launchBox.replaceChildren(
+        field("Start, breddegrad", data.launch, "lat", { type: "number", step: "0.00001", keepEmpty: true, onchange: function () { data.launch.source = "manual"; drawMap(); } }),
+        field("Start, lengdegrad", data.launch, "lon", { type: "number", step: "0.00001", keepEmpty: true, onchange: function () { data.launch.source = "manual"; drawMap(); } }),
+        h("div", { class: "field" }, h("span", null, "Kartverket"), h("div", { class: "actions" },
+          h("button", { type: "button", onclick: lookupHeight }, "Hent høyde og kommune"))),
+      );
+    }
+    var elevBox = h("div", { class: "grid" });
+    function elevFields() {
+      elevBox.replaceChildren(
+        field("Høyde start (moh.)", data.elevation, "launch_masl", { type: "number", step: "1" }),
+        field("Høyde landing (moh.)", data.elevation, "landing_masl", { type: "number", step: "1" }),
+        field("Kilde for høydene", data.elevation, "source", { type: "select", options: [["", "–"]].concat(codes.SOURCES.map(function (s) { return [s, s]; })) }),
+      );
+    }
+    var municipalityInput;
+    function lookupHeight() {
+      var lat = data.launch.lat, lon = data.launch.lon;
+      var landing = data.landings.filter(function (l) { return l.primary; })[0] || data.landings[0];
+      var pts = [[lat, lon]].concat(landing ? [[landing.lat, landing.lon]] : []);
+      Promise.all(pts.map(function (p) {
+        return fetch("https://ws.geonorge.no/hoydedata/v1/punkt?koordsys=4258&nord=" + p[0] + "&ost=" + p[1]).then(function (r) { return r.json(); })
+          .then(function (d) { return Math.round(d.punkter[0].z); });
+      })).then(function (z) {
+        data.elevation.launch_masl = z[0];
+        if (z[1] !== undefined) data.elevation.landing_masl = z[1];
+        data.elevation.source = "kartverket";
+        elevFields();
+      }).catch(function () { window.alert("Fikk ikke høyden fra Kartverket."); });
+      fetch("https://ws.geonorge.no/kommuneinfo/v1/punkt?koordsys=4258&nord=" + lat + "&ost=" + lon).then(function (r) { return r.json(); })
+        .then(function (d) { if (d.kommunenavn) { data.municipality = d.kommunenavn; municipalityInput.value = d.kommunenavn; } }).catch(function () {});
+    }
+
+    // Vindrosen: klikk en retning for å veksle mellom ingen, hovedretning og mulig retning.
+    function rose() {
+      var NS = "http://www.w3.org/2000/svg";
+      var svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", "-110 -110 220 220");
+      svg.setAttribute("role", "group");
+      svg.setAttribute("aria-label", "Vindretninger");
+      var wd = data.wind_directions;
+      wd.primary = wd.primary || []; wd.possible = wd.possible || [];
+      var draw = function () {
+        svg.replaceChildren();
+        codes.DIRECTIONS.forEach(function (d, i) {
+          var a0 = (i * 45 - 22.5 - 90) * Math.PI / 180, a1 = (i * 45 + 22.5 - 90) * Math.PI / 180, r = 100, r0 = 28;
+          var p = document.createElementNS(NS, "path");
+          p.setAttribute("d", "M" + r0 * Math.cos(a0) + " " + r0 * Math.sin(a0) + " L" + r * Math.cos(a0) + " " + r * Math.sin(a0) +
+            " A" + r + " " + r + " 0 0 1 " + r * Math.cos(a1) + " " + r * Math.sin(a1) + " L" + r0 * Math.cos(a1) + " " + r0 * Math.sin(a1) +
+            " A" + r0 + " " + r0 + " 0 0 0 " + r0 * Math.cos(a0) + " " + r0 * Math.sin(a0) + "Z");
+          var type = wd.primary.indexOf(d) >= 0 ? "primary" : wd.possible.indexOf(d) >= 0 ? "possible" : "none";
+          p.setAttribute("fill", type === "primary" ? "var(--primary)" : type === "possible" ? "var(--possible)" : "#d5dde0");
+          p.setAttribute("tabindex", "0");
+          p.setAttribute("role", "button");
+          p.setAttribute("aria-label", "Vind fra " + DIR_NAMES[d] + ": " + (type === "primary" ? "hovedretning" : type === "possible" ? "mulig" : "passer ikke"));
+          var cycle = function () {
+            wd.primary = wd.primary.filter(function (x) { return x !== d; });
+            wd.possible = wd.possible.filter(function (x) { return x !== d; });
+            if (type === "none") wd.primary.push(d); else if (type === "primary") wd.possible.push(d);
+            var order = function (a, b) { return codes.DIRECTIONS.indexOf(a) - codes.DIRECTIONS.indexOf(b); };
+            wd.primary.sort(order); wd.possible.sort(order);
+            draw();
+            svg.querySelectorAll("path")[i].focus();
+          };
+          p.addEventListener("click", cycle);
+          p.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cycle(); } });
+          svg.append(p);
+          var t = document.createElementNS(NS, "text");
+          var am = (i * 45 - 90) * Math.PI / 180;
+          t.setAttribute("x", 66 * Math.cos(am)); t.setAttribute("y", 66 * Math.sin(am));
+          t.textContent = DIR_NAMES[d];
+          svg.append(t);
+        });
+      };
+      draw();
+      return h("div", { class: "rose" }, svg, h("div", null,
+        h("p", null, "Klikk eller trykk Enter på en retning: grå passer ikke, grønn er hovedretning, gul er mulig."),
+        h("p", { class: "hint" }, "Retningen er der vinden kommer fra. Den avgjør vurderingen på forsiden, så vær nøyaktig.")));
+    }
+
+    // En liste med punkter (landinger, parkering) eller tekster (starter, farer, lenker), med engelsk ved siden av.
+    function listSection(key) {
+      var cfg = LISTS[key];
+      var box = h("div");
+      var draw = function () {
+        box.replaceChildren.apply(box, data[key].map(function (item, i) {
+          var tr = en[key][i] = en[key][i] || {};
+          var move = function (to) {
+            if (to < 0 || to >= data[key].length) return;
+            data[key].splice(to, 0, data[key].splice(i, 1)[0]);
+            en[key].splice(to, 0, en[key].splice(i, 1)[0]);
+            draw(); drawMap();
+          };
+          var fields = [];
+          if (key === "landings" || key === "parking") {
+            fields.push(h("div", { class: "pair" }, field("Navn", item, "name"), field("Navn på engelsk", tr, "name")),
+              h("div", { class: "grid" },
+                field("Breddegrad", item, "lat", { type: "number", step: "0.00001", keepEmpty: true, onchange: drawMap }),
+                field("Lengdegrad", item, "lon", { type: "number", step: "0.00001", keepEmpty: true, onchange: drawMap }),
+                key === "landings" ? field("Hovedlanding", item, "primary", { type: "checkbox", falseValue: false }) : null));
+          } else if (key === "launches") {
+            fields.push(h("fieldset", { class: "field" }, h("legend", null, "Retninger fra denne starten"),
+              h("div", { class: "actions" }, codes.DIRECTIONS.map(function (d) {
+                item.directions = item.directions || [];
+                var cb = h("input", { type: "checkbox", checked: item.directions.indexOf(d) >= 0, onchange: function () {
+                  item.directions = codes.DIRECTIONS.filter(function (x) { return x === d ? cb.checked : item.directions.indexOf(x) >= 0; });
+                } });
+                return h("label", { class: "field--row" }, cb, " " + DIR_NAMES[d]);
+              }))),
+              h("div", { class: "pair" }, field("Beskrivelse", item, "text", { type: "textarea" }), field("Beskrivelse på engelsk", tr, "text", { type: "textarea" })));
+          } else if (key === "hazards") {
+            fields.push(h("div", { class: "pair" }, field("Tittel", item, "title"), field("Tittel på engelsk", tr, "title")),
+              h("div", { class: "pair" }, field("Tekst", item, "text", { type: "textarea" }), field("Tekst på engelsk", tr, "text", { type: "textarea" })));
+          } else if (key === "links") {
+            fields.push(field("Adresse (https://…)", item, "url"),
+              h("div", { class: "pair" }, field("Tittel", item, "title"), field("Tittel på engelsk", tr, "title")),
+              h("div", { class: "pair" }, field("Tekst", item, "text"), field("Tekst på engelsk", tr, "text")));
+          }
+          return h("div", { class: "item" }, h("div", { class: "item__head" }, cfg.one + " " + (i + 1),
+            h("span", { class: "item__tools" },
+              h("button", { type: "button", onclick: function () { move(i - 1); }, "aria-label": "Flytt opp" }, "↑"),
+              h("button", { type: "button", onclick: function () { move(i + 1); }, "aria-label": "Flytt ned" }, "↓"),
+              h("button", { type: "button", class: "danger", onclick: function () { data[key].splice(i, 1); en[key].splice(i, 1); draw(); drawMap(); } }, "Fjern"))),
+          fields);
+        }));
+      };
+      redrawLists[key] = draw;
+      draw();
+      return h("section", { class: "card" }, h("h2", null, cfg.title), box, h("div", { class: "actions" },
+        h("button", { type: "button", onclick: function () {
+          var c = map ? map.getCenter() : { lat: data.launch.lat, lng: data.launch.lon };
+          var item = key === "landings" ? { name: "", lat: round(c.lat), lon: round(c.lng), primary: !data.landings.length, source: "manual" }
+            : key === "parking" ? { name: "", lat: round(c.lat), lon: round(c.lng), source: "manual" }
+            : key === "launches" ? { directions: [], text: "" } : key === "links" ? { title: "", url: "https://" } : { title: "", text: "" };
+          data[key].push(item); en[key].push({});
+          draw(); drawMap();
+        } }, "Legg til " + cfg.one.toLowerCase())),
+        cfg.point ? h("p", { class: "hint" }, "Et nytt punkt legges midt i kartet. Dra det på plass.") : null);
+    }
+
+    // Sende forslaget.
+    var sendStatus = h("div", { class: "status", role: "status", hidden: true });
+    var proposal = { summary: "", source: "" };
+    // «Gjennomgått» endres bare når godkjenneren endrer status, navnet eller datoen, ikke bare fordi stedet er åpnet.
+    var review = { by: (data.reviewed && data.reviewed.by) || me.name || "", date: today(), touched: false };
+    var touch = function () { review.touched = true; };
+    function payload() {
+      var d = JSON.parse(JSON.stringify(data));
+      var t = JSON.parse(JSON.stringify(en));
+      if (d.elevation.launch_masl != null && d.elevation.landing_masl != null) d.elevation.difference_m = d.elevation.launch_masl - d.elevation.landing_masl;
+      ["landings", "parking", "hazards", "launches", "links"].forEach(function (k) {
+        d[k].forEach(function (item) { Object.keys(item).forEach(function (f) { if (item[f] === "") delete item[f]; }); });
+      });
+      Object.keys(originalSub).forEach(function (k) { if (d[k]) prune(d[k], originalSub[k]); });
+      prune(d, original);
+      if (isNew) d.id = idInput.value.trim();
+      if (isApprover() && review.touched) {
+        if (d.status === "reviewed") d.reviewed = { by: review.by, date: review.date };
+        else delete d.reviewed;
+      }
+      if (!Object.keys(t.access).length) delete t.access;
+      return { action: isNew ? "new" : "edit", id: d.id, base: site.base, nb: { data: d, body: site.nb.body }, en: { data: t, body: site.en.body },
+        summary: proposal.summary, source: proposal.source };
+    }
+    function send(body, button) {
+      button.disabled = true;
+      status(sendStatus, "info", "Sender …");
+      api("POST", "/api/proposal", body).then(function (d) {
+        button.disabled = false;
+        if (d.okay) {
+          sendStatus.replaceChildren("Forslaget er sendt: ", h("a", { href: d.url, target: "_blank", rel: "noopener" }, "pull request #" + d.number),
+            ". Det publiseres når noen har lest det og sjekkene er grønne.");
+          sendStatus.className = "status status--ok";
+        } else status(sendStatus, "error", d.error || "Forslaget kunne ikke sendes.", d.errors);
+      }).catch(function () { button.disabled = false; status(sendStatus, "error", "Fikk ikke kontakt. Prøv igjen."); });
+    }
+
+    var idInput = h("input", { type: "text", value: data.id, pattern: "[a-z0-9-]+", "aria-describedby": "id-hint" });
+    var sendButton = h("button", { type: "button", class: "primary", onclick: function () { send(payload(), sendButton); } }, "Send til gjennomgang");
+
+    var removeReason = { text: "" };
+    var removeButton = h("button", { type: "button", class: "danger", onclick: function () {
+      if (!window.confirm("Foreslå å fjerne " + data.name + " med alle bildene og filene?")) return;
+      send({ action: "remove", id: id, base: site.base, summary: removeReason.text }, removeButton);
+    } }, "Foreslå å fjerne stedet");
+
+    launchFields(); elevFields();
+    show(
+      h("p", null, h("a", { href: "#/" }, "← Alle steder")),
+      h("h1", null, isNew ? "Nytt flysted" : data.name),
+      isNew ? h("p", { class: "hint" }, "Et nytt sted lagres som kladd og vises med «kladd» på siden til en godkjenner har gått gjennom det.") : null,
+      regionList,
+      h("section", { class: "card" }, h("h2", null, "Om stedet"), h("div", { class: "grid" },
+        field("Navn", data, "name", { onchange: function (v) { if (isNew) idInput.value = slug(v || ""); } }),
+        isNew ? h("label", { class: "field" }, h("span", null, "Id (mappenavn og adresse)"), idInput, h("small", { class: "hint", id: "id-hint" }, "Små bokstaver, tall og bindestrek. Kan ikke endres senere.")) : null,
+        field("Region", data, "region", { list: "regions", hint: me.regions.length ? "Du kan endre steder i: " + me.regions.join(", ") : null }),
+        field("Kommune", data, "municipality", { ref: function (el) { municipalityInput = el; } }),
+        field("Nivå", data, "level", { type: "select", options: [["", "–"]].concat(codes.LEVELS.map(function (l) { return [l, l]; })) }),
+        field("Sesong", data, "season"),
+        field("Sesong på engelsk", en, "season")),
+        h("fieldset", { class: "field" }, h("legend", null, "Kategorier"), h("div", { class: "actions" }, codes.CATEGORIES.map(function (c) {
+          data.categories = data.categories || [];
+          var cb = h("input", { type: "checkbox", checked: data.categories.indexOf(c) >= 0, onchange: function () {
+            data.categories = codes.CATEGORIES.filter(function (x) { return x === c ? cb.checked : data.categories.indexOf(x) >= 0; });
+          } });
+          return h("label", { class: "field--row" }, cb, " " + c);
+        }))),
+        field("Treningsplass (egnet for elever)", data, "training_site", { type: "checkbox", falseValue: false })),
+      h("section", { class: "card" }, h("h2", null, "Vind"), rose(), h("div", { class: "grid" },
+        field("Kilde for retningene", data.wind_directions, "source", { type: "select", options: [["", "–"]].concat(codes.SOURCES.map(function (s) { return [s, s]; })) }),
+        field("Egen vindgrense (m/s)", data.wind_limits, "max_wind", { type: "number", step: "0.5", min: "0", max: "20", hint: "Tom: den felles grensen (7 m/s)." }),
+        field("Vind for å holde seg oppe (m/s)", data.wind_limits, "soar_min_wind", { type: "number", step: "0.5", min: "0", max: "20", hint: "Bare en merknad, aldri en grense." }))),
+      h("section", { class: "card" }, h("h2", null, "Kart og posisjoner"), mapEl,
+        h("p", { class: "legend" }, h("span", null, h("span", { class: "dot dot--launch" }), "Start"), h("span", null, h("span", { class: "dot dot--landing" }), "Landing"),
+          h("span", null, h("span", { class: "dot dot--parking" }), "Parkering")),
+        h("p", { class: "hint" }, "Dra punktene på plass, eller skriv inn koordinatene. En posisjon du flytter, får kilden «manual»."),
+        launchBox, elevBox,
+        field("Ingen fast landing (man lander der det passer)", data, "no_fixed_landing", { type: "checkbox" })),
+      listSection("landings"), listSection("parking"), listSection("launches"), listSection("hazards"),
+      h("section", { class: "card" }, h("h2", null, "Adkomst"),
+        h("div", { class: "pair" }, field("Parkering", data.access, "parking_text", { type: "textarea" }), field("Parkering på engelsk", en.access, "parking_text", { type: "textarea" })),
+        h("div", { class: "pair" }, field("Veien opp", data.access, "route_text", { type: "textarea" }), field("Veien opp på engelsk", en.access, "route_text", { type: "textarea" })),
+        field("Gåtid (minutter)", data.access, "walk_time_min", { type: "number", step: "1", min: "0" }),
+        (data.access.routes || []).length ? h("p", { class: "readonly" }, "Gangrutene (GPX) endres i repoet sammen med filene, ikke her.") : null),
+      listSection("links"),
+      h("section", { class: "card" }, h("h2", null, "Teksten på siden"),
+        h("p", { class: "hint" }, "Markdown. Innledningen først, så avsnittene med ## Start, ## Landing og så videre, som de andre stedene."),
+        h("div", { class: "pair" }, field("Norsk", site.nb, "body", { type: "md", keepEmpty: true }), field("Engelsk", site.en, "body", { type: "md", keepEmpty: true }))),
+      (data.airspace || []).length ? h("p", { class: "readonly card" }, "Luftrommet oppdateres av arbeidsflyten for luftrom og kan ikke endres her.") : null,
+      isApprover() && !isNew ? h("section", { class: "card" }, h("h2", null, "Gjennomgang"),
+        h("p", { class: "hint" }, "Sett «gjennomgått» når du har sjekket retninger, farer, landinger og posisjoner mot det klubben vet."),
+        h("div", { class: "grid" },
+          field("Status", data, "status", { type: "select", options: [["draft", "Kladd"], ["reviewed", "Gjennomgått"]], onchange: touch }),
+          field("Gjennomgått av", review, "by", { keepEmpty: true, onchange: touch }),
+          field("Dato", review, "date", { type: "date", keepEmpty: true, onchange: touch }))) : null,
+      h("section", { class: "card" }, h("h2", null, "Send forslaget"),
+        field("Hva endrer du, og hvorfor?", proposal, "summary", { type: "textarea", keepEmpty: true, hint: "Vises i pull requesten. Ikke skriv telefonnummer eller annet som ikke skal være offentlig." }),
+        field("Kilde (valgfritt)", proposal, "source", { keepEmpty: true, hint: "For eksempel «befaring 12.6.2027» eller en lenke." }),
+        h("div", { class: "actions" }, sendButton), sendStatus),
+      isApprover() && !isNew ? h("section", { class: "card" }, h("h2", null, "Fjern stedet"),
+        field("Hvorfor skal stedet fjernes?", removeReason, "text", { type: "textarea", keepEmpty: true }),
+        h("div", { class: "actions" }, removeButton)) : null,
+    );
+    drawMap();
+  }
+
+  // --- Personer og logg (eiere) ---
+
+  function people() {
+    var box = h("div", null, "Henter …");
+    var person = { email: "", name: "", role: "editor", regions: "" };
+    var st = h("div", { class: "status", role: "status", hidden: true });
+    var load = function () {
+      api("GET", "/api/people").then(function (d) {
+        if (!d.okay) { box.replaceChildren(d.error || "Kunne ikke hente listen."); return; }
+        box.replaceChildren(h("table", null, h("thead", null, h("tr", null, h("th", null, "Navn"), h("th", null, "E-post"), h("th", null, "Rolle"), h("th", null, "Regioner"), h("th", null, ""))),
+          h("tbody", null,
+            d.owners.map(function (e) { return h("tr", null, h("td", null, "–"), h("td", null, e), h("td", null, "eier"), h("td", null, "alle"), h("td", null, "")); }),
+            d.people.map(function (p) {
+              return h("tr", null, h("td", null, p.name), h("td", null, p.email), h("td", null, ROLE[p.role]), h("td", null, p.regions.join(", ") || "alle"),
+                h("td", null, h("button", { type: "button", class: "danger", onclick: function () {
+                  if (!window.confirm("Fjerne tilgangen til " + p.email + "?")) return;
+                  api("DELETE", "/api/people?email=" + encodeURIComponent(p.email)).then(function (r) { if (r.okay) load(); else status(st, "error", r.error); });
+                } }, "Fjern")));
+            }))));
+      });
+    };
+    load();
+    show(h("h1", null, "Personer"),
+      h("p", { class: "hint" }, "Eierne står i hemmeligheten EDITOR_OWNERS og kan bare endres i Cloudflare. Personen logger inn med en engangskode på e-post og kommer bare inn når adressen står her."),
+      h("section", { class: "card" }, box),
+      h("section", { class: "card" }, h("h2", null, "Legg til eller endre"), h("div", { class: "grid" },
+        field("E-post", person, "email", { type: "email", keepEmpty: true }),
+        field("Navn (vises i pull requestene)", person, "name", { keepEmpty: true }),
+        field("Rolle", person, "role", { type: "select", options: [["editor", "Redaktør: foreslå endringer og nye steder"], ["approver", "Godkjenner: også gjennomgå og fjerne steder"]] }),
+        field("Regioner (kommaseparert, tom for alle)", person, "regions", { keepEmpty: true, list: "regions" })),
+        h("datalist", { id: "regions" }, index.regions.map(function (r) { return h("option", { value: r }); })),
+        h("div", { class: "actions" }, h("button", { type: "button", class: "primary", onclick: function () {
+          api("POST", "/api/people", person).then(function (r) { if (r.okay) { status(st, "ok", "Lagret."); load(); } else status(st, "error", r.error); });
+        } }, "Lagre")), st));
+  }
+
+  function log() {
+    var box = h("div", null, "Henter …");
+    show(h("h1", null, "Logg"), h("section", { class: "card" }, box));
+    api("GET", "/api/log").then(function (d) {
+      if (!d.okay) { box.replaceChildren(d.error || ""); return; }
+      box.replaceChildren(h("table", null, h("thead", null, h("tr", null, h("th", null, "Når"), h("th", null, "Hvem"), h("th", null, "Hva"), h("th", null, "Detaljer"))),
+        h("tbody", null, d.log.map(function (r) {
+          var link = /^https:\/\/github\.com\//.test(r.details || "") ? h("a", { href: r.details, target: "_blank", rel: "noopener" }, r.details) : r.details;
+          return h("tr", null, h("td", null, r.at.slice(0, 16).replace("T", " ")), h("td", null, r.actor), h("td", null, r.action + (r.subject ? " · " + r.subject : "")), h("td", null, link));
+        }))));
+    });
+  }
+})();

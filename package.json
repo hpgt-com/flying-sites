@@ -20,7 +20,8 @@
     "check:output": "node scripts/check-output.mjs",
     "check:a11y": "node scripts/check-a11y.mjs",
     "check:behaviour": "node scripts/check-behaviour.mjs",
-    "check:budget": "node scripts/check-budget.mjs"
+    "check:budget": "node scripts/check-budget.mjs",
+    "check:editor": "node scripts/build-editor.mjs && node scripts/check-editor.mjs"
   },
   "engines": {
     "node": ">=26"

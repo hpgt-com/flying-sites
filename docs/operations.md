@@ -46,6 +46,8 @@ Endringer laget av Claude eller andre roboter vises i «Sist endret» som PR-en 
 
 ## Nytt flysted
 
+Uten GitHub: bruk [redigeringsappen](#redigeringsappen). I repoet:
+
 1. Lag mappen `src/sites/<id>/` og kopier `index.md` fra et lignende sted.
 2. Fyll inn `name`, `id`, `launch`, `wind_directions`, `landings` og `parking`. Høydene hentes fra Kartverket
    (`https://ws.geonorge.no/hoydedata/v1/punkt?koordsys=4258&punkter=[[lon,lat]]`).
@@ -67,6 +69,59 @@ reviewed:
 ```
 
 Bygget stopper hvis `status` og `reviewed` ikke stemmer overens.
+
+## Redigeringsappen
+
+`https://flysteder-admin.hpgt.com` (`workers/editor`, [beslutning 0009](decisions/0009-site-editor.md)) lar klubbmedlemmer
+uten GitHub endre stedene, legge til nye og foreslå å fjerne dem. Alt blir pull requests mot `main`, med de samme
+sjekkene og den samme gjennomgangen som andre endringer. Ingenting publiseres fra appen.
+
+**Roller:**
+- **Eier** (hemmeligheten `EDITOR_OWNERS`, kommaseparerte adresser): alt, og legger til og fjerner personer under
+  «Personer». Kan bare endres i Cloudflare, så ingen kan låse alle ute.
+- **Godkjenner:** foreslår endringer og nye steder, setter «gjennomgått» og kan foreslå å fjerne et sted.
+- **Redaktør:** foreslår endringer og nye steder. Nye steder er alltid kladd, og status og «gjennomgått» kan ikke endres.
+- En redaktør eller godkjenner kan begrenses til noen regioner (for eksempel «Andøya»).
+
+**Daglig bruk:** Logg inn med engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
+vindrosen, og skriv hva og hvorfor under «Send forslaget». Appen viser lenken til pull requesten. En med skrivetilgang
+til repoet leser den (gjerne en godkjenner som kjenner stedet), og fletter når sjekkene er grønne. PR-en merkes når
+den endrer vind, farer, landinger, posisjoner eller nivå. Har noen endret stedet på `main` etter at det ble åpnet,
+avvises forslaget, og det må lastes inn på nytt.
+
+**Det appen ikke endrer:** luftrommet (arbeidsflyten for luftrom), gangrutene (GPX), bildene og tegningen. De endres i
+repoet som før. Bilder fra medlemmer kommer via «Meld fra».
+
+**Sette den opp** (én gang, av en med tilgang til Cloudflare og GitHub-organisasjonen):
+1. **D1:** Cloudflare → Storage & Databases → D1 → Create, navn `flysteder-editor`, plassering EU. Legg ID-en i
+   `database_id` i `workers/editor/wrangler.toml` i en pull request. Kjør migreringene én gang i D1-konsollen
+   (innholdet i `workers/editor/migrations/*.sql`, i rekkefølge), eller med en innlogget Wrangler:
+   `../data/node_modules/.bin/wrangler d1 migrations apply flysteder-editor --remote` i `workers/editor`.
+2. **GitHub-appen** «HPGT Flying Sites Editor» under hpgt-com → Developer settings → GitHub Apps: ingen webhook,
+   rettighetene Contents (read and write) og Pull requests (read and write), og installert bare på `flying-sites`.
+   App-ID og installasjons-ID legges i `GH_APP_ID` og `GH_APP_INSTALLATION_ID` i `wrangler.toml` (ikke hemmelige).
+3. **Første publisering** for hånd, fra en innlogget Wrangler: `node scripts/build-editor.mjs`, så
+   `../data/node_modules/.bin/wrangler deploy` i `workers/editor`. Legg til domenet `flysteder-admin.hpgt.com` under
+   Workers & Pages → flysteder-editor → Settings → Domains & Routes.
+4. **Hemmelighetene** på Workeren (Settings → Variables and Secrets): `EDITOR_OWNERS` og `GITHUB_APP_PRIVATE_KEY`
+   (hele .pem-fila fra GitHub-appen).
+5. **Cloudflare Access:** Zero Trust → Access → Applications → Self-hosted, navn «Flysteder: redigering», domenet
+   `flysteder-admin.hpgt.com` (hele), innlogging med engangskode på e-post, og en Allow-policy for alle med en
+   e-postadresse. Appen avgjør selv hvem som slipper inn (listen under «Personer»). Legg AUD-taggen i `ACCESS_AUD` i
+   `wrangler.toml` i en pull request. Tom `ACCESS_AUD` betyr at ingen slipper inn.
+6. **Publisering fra GitHub:** lag et token fra Workeren (Settings → Builds → «API token for external CI/CD»), med
+   utløpsdato, og legg det som `CLOUDFLARE_EDITOR_TOKEN` i miljøet `cloudflare`. Lag så en pull request i
+   hpgt-com/operations med `CLOUDFLARE_EDITOR_TOKEN` under miljøet `cloudflare` og `"EDITOR_ENABLED": "true"` under
+   `variables` for flying-sites i `github.json`, tokenet med utløpsdato i `expiry.json`, og at appen «HPGT Flying Sites
+   Editor» må ha tilgang til flying-sites under `manual`. Etter merge setter en eier det med
+   `node scripts/apply-settings.mjs --apply` der. Da publiserer `editor.yml` appen ved hver endring på `main`, og
+   sjekker etterpå at den ikke svarer uten innlogging. Navnet `flysteder-admin.hpgt.com` står allerede i
+   `certificates.json` i operations (hpgt-com/operations#59).
+7. **Sjekk:** `https://flysteder-admin.hpgt.com/api/me` ber om innlogging, og viser rollen din etterpå.
+
+Access sin gratisplan teller hver person som logger inn, opptil 50 til sammen for klubbens tjenester. Legg bare til
+dem som skal redigere. Listen og loggen ligger i D1 og er ikke med i sikkerhetskopien: etter en gjenoppretting legger
+eierne inn personene på nytt.
 
 ## Statussiden
 
@@ -570,6 +625,8 @@ Navngiving før import: `Storlitinden_Takeoff_SE_1_DSC04968.jpg`, `Storlitinden_
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | flying-sites → Settings → Environments → `cloudflare` (bare `main`) | Publisering av datatjenesten. Tokenet er et kontotoken som bare kan publisere Workeren `data`, laget under Workers & Pages → data → Settings → Builds → «API token for external CI/CD» (står under Manage Account → Account API Tokens). Bytte det: lag et nytt der, oppdater hemmeligheten, kjør «Datatjenesten» én gang, og slett det gamle tokenet. |
 | `CLOUDFLARE_SITE_TOKEN` | flying-sites → Settings → Environments → `cloudflare` (bare `main`) | Publisering av siden til Cloudflare (jobben «cloudflare» i «Bygg og publiser»). Et kontotoken som bare kan publisere Workeren `flysteder`, laget fra Workeren. Utløper 19.11.2027. Se [Siden på Cloudflare](#siden-på-cloudflare). |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | flying-sites → Settings → Environments → `recovery` (bare `main`, krever godkjenning fra teamet `maintainers`) | Bare «Gjenoppretting». Tomt til vanlig: tokenet (Workers Scripts: Edit, Workers R2 Storage: Edit, Account Settings: Read, bare kontoen HPGT, kort levetid) lages når en gjenoppretting trenger det, og slettes etterpå. Se [Katastrofegjenoppretting](#katastrofegjenoppretting). |
+| Redigeringsappen: `EDITOR_OWNERS`, `GITHUB_APP_PRIVATE_KEY` (hemmeligheter), `ACCESS_AUD`, `GH_APP_ID`, `GH_APP_INSTALLATION_ID` (variabler i `wrangler.toml`), D1 `flysteder-editor` | Cloudflare → Workers & Pages → flysteder-editor → Settings → Variables and Secrets; Access-appen «Flysteder: redigering»; GitHub-appen «HPGT Flying Sites Editor» under hpgt-com → Developer settings → GitHub Apps | Se [Redigeringsappen](#redigeringsappen) |
+| `CLOUDFLARE_EDITOR_TOKEN` | flying-sites → Settings → Environments → `cloudflare` (bare `main`) | Publisering av redigeringsappen (`editor.yml`). Et kontotoken som bare kan publisere Workeren `flysteder-editor`, laget fra Workeren. |
 | GoatCounter `hpgt-flysteder` | goatcounter.com | Besøksstatistikk |
 | Backblaze B2 (gratisplan; kontoen står på klubbens adresse) med bøtta `hpgt-flysteder-backup` (privat, EU-region, livssyklus «keep prior versions for 90 days»: en fil som skrives på nytt, beholder den gamle versjonen i 90 dager, og filer som skrives én gang, beholdes for godt) og nøkkelen `github-backup` (bare den bøtta, lese og skrive, utløper ikke) | backblaze.com | Kopien utenfor Cloudflare av arkivet, sikkerhetskopiene, sakene og koden (`backup.yml`) |
 | `B2_KEY_ID`, `B2_APPLICATION_KEY`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` (hemmeligheter); `B2_ENDPOINT`, `R2_ENDPOINT` (variabler; `B2_BUCKET` og `R2_BUCKET` bare når navnene avviker fra standardverdiene i `backup.yml`) | flying-sites → Settings → Environments → `backup` (bare `main`) | `backup.yml`. R2-tokenet (et kontotoken, bare Object Read, bare `hpgt-data-archive`) lages under R2 → Manage R2 API Tokens → Create Account API token |

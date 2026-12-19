@@ -1,0 +1,115 @@
+name: Redigeringsappen
+
+# Publiserer redigeringsappen (workers/editor, beslutning 0009) til Cloudflare Workers når appen, reglene for
+# stedsfilene eller stedene endres på main. Kjører bare når repovariabelen EDITOR_ENABLED er «true», det vil si etter at
+# D1-databasen, Access-appen og GitHub-appen er satt opp (docs/operations.md «Redigeringsappen»).
+# Etter publisering sjekkes det at appen ikke svarer uten innlogging; ellers rulles den tilbake.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "workers/editor/**"
+      - "lib/site-rules.js"
+      - "lib/site-yaml.js"
+      - "lib/site-constants.js"
+      - "lib/site-files.js"
+      - "scripts/build-editor.mjs"
+      - "src/assets/js/trusted-types.js"
+      - "src/sites/*/index.md"
+      - ".github/workflows/editor.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: editor
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.EDITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Tokenet CLOUDFLARE_EDITOR_TOKEN i miljøet «cloudflare» kan bare publisere Workeren flysteder-editor (SECURITY.md).
+    # Migreringene i workers/editor/migrations kjøres for hånd (docs/operations.md), så tokenet ikke trenger D1.
+    environment: cloudflare
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # Stedslisten, Leaflet og Trusted Types-policyene til public/, og testene én gang til før publisering.
+      - run: npm ci --ignore-scripts
+      - run: node scripts/build-editor.mjs
+      - run: npm test
+
+      # Wrangler, i versjonen i workers/data/package-lock.json.
+      - run: npm ci --ignore-scripts
+        working-directory: workers/data
+
+      - name: Versjonen som kjører nå
+        id: before
+        working-directory: workers/editor
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_EDITOR_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          ../data/node_modules/.bin/wrangler deployments status --json > before.json || true
+          version=$(node -e 'try { const d = JSON.parse(require("fs").readFileSync("before.json", "utf8")); const v = (d.versions ?? []).slice().sort((a, b) => b.percentage - a.percentage)[0]; process.stdout.write(/^[0-9a-f-]{36}$/.test(v?.version_id ?? "") ? v.version_id : ""); } catch {}')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Publiser
+        working-directory: workers/editor
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_EDITOR_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ../data/node_modules/.bin/wrangler deploy
+
+      # Appen skal aldri svare uten innlogging: Access sender videre til innloggingen (302), eller Workeren svarer 403.
+      - name: Sjekk at appen er stengt uten innlogging
+        id: smoke
+        run: |
+          for path in / /api/me; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "https://flysteder-admin.hpgt.com$path")
+            echo "$path: $code"
+            case "$code" in 302|401|403) ;; *) echo "::error::$path svarte $code uten innlogging"; exit 1 ;; esac
+          done
+
+      - name: Rull tilbake
+        if: failure() && steps.smoke.outcome == 'failure'
+        working-directory: workers/editor
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_EDITOR_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERSION: ${{ steps.before.outputs.version }}
+        run: |
+          if [ -n "$VERSION" ]; then ../data/node_modules/.bin/wrangler rollback "$VERSION" --message "Appen svarte uten innlogging" --yes; fi
+
+  # En sak når kjøringen feiler, som for datatjenesten. Kjører ingen kode fra prosjektet.
+  alert:
+    needs: [deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Meld feilen som issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          title="Jobben «$WORKFLOW» feilet"
+          n=$(gh issue list --state open --label bug --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "Feilet igjen: $RUN_URL"
+          else
+            gh issue create --title "$title" --label bug --body "Kjøringen feilet: $RUN_URL"
+          fi

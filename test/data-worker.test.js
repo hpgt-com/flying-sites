@@ -1088,7 +1088,10 @@ test("bilder: opplasting bare med gyldig signatur, én gang, innenfor størrelse
   const [u] = await imagesMod.uploadsFor(env, id, 1, NOW);
   const put = (url, body, type = "image/jpeg") => imagesMod.handleImageUpload(new Request(new URL(url, "https://data.test").href, { method: "PUT", body, headers: { "content-type": type } }), env, NOW);
   assert.equal((await imagesMod.handleImageUpload(new Request("https://data.test" + u.url, { method: "PUT", body: jpeg() }), {}, NOW)).status, 503, "av uten oppsett");
-  assert.equal((await put(u.url.replace(/sig=\w/, "sig=0"), jpeg())).status, 403, "feil signatur");
+  // Bytt første tegn i signaturen med et annet tegn, så den alltid blir feil (ikke «0» når den allerede starter med 0).
+  const badSig = u.url.replace(/sig=(\w)/, (_, c) => `sig=${c === "0" ? "1" : "0"}`);
+  assert.notEqual(badSig, u.url);
+  assert.equal((await put(badSig, jpeg())).status, 403, "feil signatur");
   assert.equal((await put(u.url.replace("n=1", "n=2"), jpeg())).status, 403, "signaturen gjelder bare det nummeret");
   assert.equal((await imagesMod.handleImageUpload(new Request("https://data.test" + u.url, { method: "PUT", body: jpeg(), headers: { "content-type": "image/jpeg" } }), env, NOW + 16 * 60000)).status, 403, "utløpt");
   assert.equal((await put(u.url, jpeg(), "image/png")).status, 415);

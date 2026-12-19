@@ -15,6 +15,10 @@ Bygget stopper hvis noe er feil: ukjente nøkler, ugyldige retninger eller nivå
 som ikke finnes (`lib/validation.js`). Feilmeldingen sier hvilken fil og hvilket felt. Et komplett eksempel er
 `src/sites/elgen/index.md`.
 
+Reglene for front matter står i `lib/site-rules.js`, som både bygget og [redigeringsappen](operations.md#redigeringsappen)
+bruker. Endres formatet, endres appen i samme pull request: `test/editor.test.js` sjekker at appen skriver alle
+stedsfilene tilbake likt.
+
 ## Front matter
 
 Nøklene er på engelsk; verdier og tekst er på norsk. Tomme felt skrives `null` og vises som «Ikke registrert ennå»,

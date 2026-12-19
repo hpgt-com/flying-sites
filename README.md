@@ -52,6 +52,7 @@ beslutningsnotat. Hemmeligheter skrives aldri ned, bare hvor de ligger.
 | `src/_includes/` | Sidemaler for forsiden og stedssidene. |
 | `src/assets/` | CSS, JavaScript og bilder. |
 | `lib/`, `scripts/` | Validering, GPX, bilder, luftrom, kraftlinjer, vær og vedlikeholdsskript. Se [Datamoduler](docs/architecture.md#datamoduler). |
+| `workers/editor/` | Redigeringsappen på `flysteder-admin.hpgt.com`: klubbmedlemmer endrer, legger til og foreslår å fjerne steder i et skjema med kart og vindrose, bak Cloudflare Access. Alt blir pull requests. Se [drift](docs/operations.md#redigeringsappen). |
 | `workers/data/` | Datatjenesten på Cloudflare Workers: MET-varselet, værstasjonene (Holfuy og METs Frost), høydevind, hvor godt varselet treffer, piloter i lufta og flyaktivitet (Open Glider Network), og «Meld fra» som saker på GitHub, med arkivet i R2. Se [drift](docs/operations.md#værstasjoner-holfuy). |
 | `workers/site/` | Wrangler-oppsettet for Workeren `flysteder`, som serverer siden på Cloudflare. |
 | `src/_i18n/` | Ordbøker for norsk og engelsk (all fast tekst i maler og skript). |
@@ -95,6 +96,7 @@ Andre kommandoer:
 | `npm run check:output` | Etter bygget: feiler hvis en side har «[object Object]», «undefined», «NaN» eller en plassholder som ikke er fylt inn. Kjører også i publiseringsbygget. |
 | `npm run check:a11y` | Etter bygget: axe-sjekk av tilgjengeligheten på noen sider i Chromium (`npx playwright install chromium` først). |
 | `npm run check:budget` | Etter bygget: ytelsesbudsjettet (byte per type, forespørsler, DOM-noder, layoutskift) for noen sider på en skjerm på størrelse med en telefon, mot grensene i `scripts/check-budget.mjs`. |
+| `npm run check:editor` | Redigeringsappen i Chromium uten nett: et forslag fra skjemaet endrer bare det som ble endret, med CSP og Trusted Types som i drift, og axe. |
 | `npm run check:behaviour` | Etter bygget: hva sidene gjør i Chromium (kartmarkører ved zoom, «Piloter i lufta», datatjenesten nede, «Meld fra», offline). |
 
 ## Publisering

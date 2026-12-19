@@ -1,0 +1,262 @@
+// Tester for redigeringsappen (workers/editor, beslutning 0009): tilgangen (Access og rollene), forslagene som blir
+// pull requests, og at reglene og filformatet er de samme som i bygget. GitHub, D1 og Access er stand-ins i minnet.
+// Kjør med `npm test`.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { handle } from "../workers/editor/src/index.js";
+import { enforce, tidyTranslation, changedKeys } from "../workers/editor/src/proposals.js";
+import { parseSiteFile, formatSiteFile } from "../lib/site-yaml.js";
+
+const TEAM = "hpgt.cloudflareaccess.com";
+const AUD = "test-aud";
+const OWNER = "eier@example.org";
+
+// --- Access: et nøkkelpar og JWT-er signert med det ---
+const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const jwk = { ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "k1" };
+const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
+async function jwt(email, { aud = AUD, exp = Math.floor(Date.now() / 1000) + 600 } = {}) {
+  const head = b64({ alg: "RS256", kid: "k1" }), body = b64({ email, aud: [aud], iss: `https://${TEAM}`, exp });
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(`${head}.${body}`));
+  return `${head}.${body}.${Buffer.from(sig).toString("base64url")}`;
+}
+
+// --- D1 på node:sqlite ---
+function d1() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(fs.readFileSync("workers/editor/migrations/0001_initial.sql", "utf8"));
+  const prepare = (sql) => {
+    let args = [];
+    const stmt = {
+      bind: (...a) => { args = a; return stmt; },
+      first: async () => db.prepare(sql).get(...args) ?? null,
+      all: async () => ({ results: db.prepare(sql).all(...args) }),
+      run: async () => db.prepare(sql).run(...args),
+    };
+    return stmt;
+  };
+  return { prepare, db };
+}
+
+// --- GitHub: et repo i minnet med main, grener og pull requests ---
+function fakeGitHub(files) {
+  const repo = { files: new Map(Object.entries(files)), blobs: new Map(), trees: new Map(), commits: new Map(), refs: new Map([["heads/main", "c0"]]), pulls: [] };
+  repo.commits.set("c0", { tree: "t0" });
+  repo.trees.set("t0", new Map(repo.files));
+  let n = 0;
+  const sha = (text) => `sha-${Buffer.from(text).toString("base64url").slice(0, 12)}-${text.length}`;
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const fetch = async (input, init = {}) => {
+    const url = new URL(typeof input === "string" ? input : input.url);
+    const method = init.method ?? "GET";
+    const body = init.body ? JSON.parse(init.body) : null;
+    if (url.host === TEAM) return json({ keys: [jwk] });
+    if (url.pathname.endsWith("/access_tokens")) return json({ token: "t" });
+    const p = url.pathname.replace("/repos/hpgt-com/flying-sites", "");
+    const main = repo.trees.get(repo.commits.get(repo.refs.get("heads/main")).tree);
+    if (method === "GET" && p.startsWith("/contents/")) {
+      const path = decodeURIComponent(p.slice("/contents/".length));
+      if (main.has(path)) return json({ type: "file", path, sha: sha(main.get(path)), content: Buffer.from(main.get(path)).toString("base64") });
+      const inDir = [...main.keys()].filter((f) => f.startsWith(path + "/") && !f.slice(path.length + 1).includes("/"));
+      return inDir.length ? json(inDir.map((f) => ({ type: "file", path: f, sha: sha(main.get(f)) }))) : json({}, 404);
+    }
+    if (method === "GET" && p === "/git/ref/heads/main") return json({ object: { sha: repo.refs.get("heads/main") } });
+    if (method === "GET" && p.startsWith("/git/commits/")) return json({ tree: { sha: repo.commits.get(p.split("/").pop()).tree } });
+    if (method === "POST" && p === "/git/blobs") { const s = `b${++n}`; repo.blobs.set(s, Buffer.from(body.content, "base64").toString()); return json({ sha: s }); }
+    if (method === "POST" && p === "/git/trees") {
+      const t = new Map(repo.trees.get(body.base_tree));
+      for (const e of body.tree) { if (e.sha === null) t.delete(e.path); else t.set(e.path, repo.blobs.get(e.sha)); }
+      const s = `t${++n}`; repo.trees.set(s, t); return json({ sha: s });
+    }
+    if (method === "POST" && p === "/git/commits") { const s = `c${++n}`; repo.commits.set(s, { tree: body.tree, message: body.message }); return json({ sha: s }); }
+    if (method === "POST" && p === "/git/refs") { repo.refs.set(body.ref.replace("refs/", ""), body.sha); return json({}); }
+    if (method === "POST" && p === "/pulls") {
+      const pr = { number: 100 + repo.pulls.length, ...body, html_url: `https://github.com/hpgt-com/flying-sites/pull/${100 + repo.pulls.length}`, head: { ref: body.head } };
+      repo.pulls.push(pr); return json(pr);
+    }
+    if (method === "GET" && p === "/pulls") return json(repo.pulls);
+    return json({ message: `ukjent ${method} ${p}` }, 500);
+  };
+  // Filene på grenen til en pull request.
+  const branchFiles = (pr) => repo.trees.get(repo.commits.get(repo.refs.get(`heads/${pr.head.ref}`)).tree);
+  return { repo, fetch, branchFiles, sha };
+}
+
+const SOLLI = fs.readFileSync("src/sites/sollifjellet/index.md", "utf8");
+const SOLLI_EN = fs.readFileSync("src/sites/sollifjellet/index.en.md", "utf8");
+
+function setup({ owners = OWNER, files } = {}) {
+  const gh = fakeGitHub(files ?? { "src/sites/sollifjellet/index.md": SOLLI, "src/sites/sollifjellet/index.en.md": SOLLI_EN, "src/sites/sollifjellet/sollifjellet-route.gpx": "<gpx/>" });
+  globalThis.fetch = gh.fetch;
+  const DB = d1();
+  const env = { DB, EDITOR_OWNERS: owners, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, SITES_REPO: "hpgt-com/flying-sites", GH_APP_ID: "1", GH_APP_INSTALLATION_ID: "2", GITHUB_APP_PRIVATE_KEY: "x" };
+  return { env, gh, DB };
+}
+// Signeringen av app-JWT-en til GitHub er testet i competition; her byttes nøkkelen ut med en som virker.
+const appKey = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const PEM = `-----BEGIN PRIVATE KEY-----\n${Buffer.from(await crypto.subtle.exportKey("pkcs8", appKey.privateKey)).toString("base64")}\n-----END PRIVATE KEY-----`;
+
+async function call(env, method, path, { email, body, origin = "https://flysteder-admin.hpgt.com", token } = {}) {
+  const headers = { "content-type": "application/json" };
+  if (email) headers["cf-access-jwt-assertion"] = token ?? (await jwt(email));
+  if (origin) headers.origin = origin;
+  const res = await handle(new Request(`https://flysteder-admin.hpgt.com${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), { ...env, GITHUB_APP_PRIVATE_KEY: PEM });
+  return { status: res.status, body: await res.json() };
+}
+const addPerson = (env, email, role, regions = "") => env.DB.db.prepare("INSERT INTO people (email, name, role, regions, added_by) VALUES (?, ?, ?, ?, ?)").run(email, "Kari Pilot", role, regions, OWNER);
+
+test("site-yaml skriver alle stedsfilene tilbake likt (utenom tall som 3.0)", () => {
+  let same = 0, total = 0;
+  for (const id of fs.readdirSync("src/sites").filter((d) => fs.statSync(`src/sites/${d}`).isDirectory())) {
+    for (const f of fs.readdirSync(`src/sites/${id}`).filter((f) => /^index(\.[a-z]+)?\.md$/.test(f))) {
+      const text = fs.readFileSync(`src/sites/${id}/${f}`, "utf8");
+      const { data, body, style } = parseSiteFile(text);
+      const out = formatSiteFile(data, body, style);
+      total++;
+      if (out === text) same++;
+      else assert.deepEqual(parseSiteFile(out).data, data, `${id}/${f} gir de samme verdiene`);
+    }
+  }
+  assert.ok(total > 100);
+  assert.ok(same >= total - 2, `${same} av ${total} skrives tilbake likt`);
+});
+
+test("site-yaml setter tekster som ellers ville blitt lest som noe annet, i anførselstegn", () => {
+  const data = { name: "true", id: "x", region: "123", note: "null", d: "2026-10-06", list: ["N", "yes", "0x10"] };
+  const text = formatSiteFile(data, "Tekst");
+  assert.deepEqual(parseSiteFile(text).data, data);
+  assert.match(text, /^d: '2026-10-06'$/m);
+  // Retningene står uten anførselstegn, som i filene.
+  assert.match(formatSiteFile({ name: "A", list: ["N", "NE"] }), /^- N\n- NE$/m);
+});
+
+test("appen er stengt uten eiere, og uten gyldig innlogging fra Access", async () => {
+  const { env } = setup({ owners: "" });
+  assert.equal((await call(env, "GET", "/api/me", { email: OWNER })).status, 503);
+  const ok = setup();
+  assert.equal((await call(ok.env, "GET", "/api/me")).status, 403, "uten JWT");
+  assert.equal((await call(ok.env, "GET", "/api/me", { email: OWNER, token: await jwt(OWNER, { aud: "annen-app" }) })).status, 403, "feil AUD");
+  assert.equal((await call(ok.env, "GET", "/api/me", { email: OWNER, token: await jwt(OWNER, { exp: 1 }) })).status, 403, "utløpt");
+  assert.equal((await call(ok.env, "GET", "/api/me", { email: "fremmed@example.org" })).status, 403, "ikke lagt til");
+  const me = await call(ok.env, "GET", "/api/me", { email: OWNER });
+  assert.equal(me.status, 200);
+  assert.equal(me.body.role, "owner");
+});
+
+test("bare eierne kan endre hvem som har tilgang, og det logges", async () => {
+  const { env } = setup();
+  addPerson(env, "red@example.org", "editor");
+  assert.equal((await call(env, "POST", "/api/people", { email: "red@example.org", body: { email: "ny@example.org", name: "Ny", role: "approver" } })).status, 403);
+  assert.equal((await call(env, "POST", "/api/people", { email: OWNER, body: { email: "ny@example.org", name: "Ny Pilot", role: "approver", regions: "Andøya" } })).status, 200);
+  const list = await call(env, "GET", "/api/people", { email: OWNER });
+  assert.deepEqual(list.body.people.find((p) => p.email === "ny@example.org").regions, ["Andøya"]);
+  assert.equal((await call(env, "POST", "/api/people", { email: OWNER, body: { email: OWNER, name: "x", role: "editor" } })).status, 400, "eiere står i hemmeligheten");
+  assert.equal((await call(env, "POST", "/api/people", { email: OWNER, origin: "https://evil.example", body: { email: "a@b.no", name: "A", role: "editor" } })).status, 403, "annet opphav");
+  assert.equal((await call(env, "DELETE", "/api/people?email=ny@example.org", { email: OWNER })).status, 200);
+  const log = await call(env, "GET", "/api/log", { email: OWNER });
+  assert.deepEqual(log.body.log.map((r) => r.action), ["Fjernet person", "La til person"]);
+});
+
+test("en redaktør foreslår en endring: pull request med bare det som er endret, uten e-postadressen", async () => {
+  const { env, gh } = setup();
+  addPerson(env, "red@example.org", "editor");
+  const site = await call(env, "GET", "/api/site?id=sollifjellet", { email: "red@example.org" });
+  assert.equal(site.status, 200);
+  const { nb, en, base } = site.body;
+  nb.data.hazards = [...(nb.data.hazards ?? []), { title: "Ny kraftlinje", text: "Over landingen fra 2027." }];
+  nb.data.status = "draft"; // en redaktør kan ikke endre status
+  nb.data.airspace = []; // luftrommet kommer fra arbeidsflyten
+  en.data.hazards = [...(en.data.hazards ?? []), { title: "New power line", text: "" }];
+  const r = await call(env, "POST", "/api/proposal", { email: "red@example.org", body: { action: "edit", id: "sollifjellet", base, nb, en, summary: "Ny kraftlinje over landingen, sett på befaring @someone" } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const pr = gh.repo.pulls[0];
+  assert.match(pr.head.ref, /^rediger\/sollifjellet-\d{14}-[0-9a-f]{6}$/);
+  assert.doesNotMatch(pr.body + pr.title, /red@example\.org/);
+  assert.doesNotMatch(pr.title, /@/);
+  assert.match(pr.body, /~~~text\nNy kraftlinje over landingen, sett på befaring @someone\n~~~/);
+  assert.match(pr.body, /Ja: `hazards`/);
+  const files = gh.branchFiles(pr);
+  const after = parseSiteFile(files.get("src/sites/sollifjellet/index.md")).data;
+  const before = parseSiteFile(SOLLI).data;
+  assert.deepEqual(changedKeys(before, after), ["hazards"]);
+  assert.equal(after.status, before.status);
+  assert.deepEqual(after.airspace, before.airspace);
+  assert.match(files.get("src/sites/sollifjellet/index.en.md"), /title: New power line\n(?! {4}text)/);
+  assert.equal(files.get("src/sites/sollifjellet/sollifjellet-route.gpx"), "<gpx/>");
+  // Bare linjene for den nye faren er lagt til i index.md.
+  const added = files.get("src/sites/sollifjellet/index.md").split("\n").filter((l) => !SOLLI.split("\n").includes(l));
+  assert.deepEqual(added, ["- title: Ny kraftlinje", "  text: Over landingen fra 2027."]);
+});
+
+test("forslag som bryter reglene, kommer for sent eller er uten endringer, avvises", async () => {
+  const { env, gh } = setup();
+  addPerson(env, "red@example.org", "editor");
+  const { body: site } = await call(env, "GET", "/api/site?id=sollifjellet", { email: "red@example.org" });
+  const send = (nb, base = site.base, extra = {}) => call(env, "POST", "/api/proposal", { email: "red@example.org", body: { action: "edit", id: "sollifjellet", base, nb, en: site.en, summary: "Retter retningene etter befaring", ...extra } });
+
+  const bad = structuredClone(site.nb);
+  bad.data.wind_directions.primary = ["N", "NNE"];
+  bad.data.colour = "blue";
+  const r = await send(bad);
+  assert.equal(r.status, 422);
+  assert.ok(r.body.errors.some((e) => /NNE/.test(e)) && r.body.errors.some((e) => /colour/.test(e)), r.body.errors.join("; "));
+
+  assert.equal((await send(site.nb)).status, 400, "ingen endringer");
+  assert.equal((await send(site.nb, { nb: "gammel", en: site.base.en })).status, 409, "endret på main i mellomtiden");
+  assert.equal((await send(site.nb, site.base, { summary: "kort" })).status, 400);
+  assert.equal(gh.repo.pulls.length, 0);
+});
+
+test("regionene og rollene håndheves i Workeren", async () => {
+  const { env, gh } = setup();
+  addPerson(env, "andoy@example.org", "editor", "Andøya");
+  addPerson(env, "god@example.org", "approver");
+  const { body: site } = await call(env, "GET", "/api/site?id=sollifjellet", { email: "god@example.org" });
+  const nb = structuredClone(site.nb);
+  nb.data.season = "Hele året, også om natta med flomlys";
+  assert.equal((await call(env, "POST", "/api/proposal", { email: "andoy@example.org", body: { action: "edit", id: "sollifjellet", base: site.base, nb, en: site.en, summary: "Sesongen er hele året" } })).status, 403);
+  assert.equal((await call(env, "POST", "/api/proposal", { email: "andoy@example.org", body: { action: "remove", id: "sollifjellet", base: site.base, summary: "Ikke i bruk lenger" } })).status, 403);
+
+  // En godkjenner kan sette status og fjerne steder.
+  nb.data.status = "draft";
+  delete nb.data.reviewed;
+  const r = await call(env, "POST", "/api/proposal", { email: "god@example.org", body: { action: "edit", id: "sollifjellet", base: site.base, nb, en: site.en, summary: "Tilbake til kladd til flomlyset er avklart" } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(parseSiteFile(gh.branchFiles(gh.repo.pulls[0]).get("src/sites/sollifjellet/index.md")).data.status, "draft");
+  const rm = await call(env, "POST", "/api/proposal", { email: "god@example.org", body: { action: "remove", id: "sollifjellet", base: site.base, summary: "Stedet er stengt av grunneieren" } });
+  assert.equal(rm.status, 200);
+  const files = gh.branchFiles(gh.repo.pulls[1]);
+  assert.equal([...files.keys()].filter((f) => f.startsWith("src/sites/sollifjellet/")).length, 0);
+  assert.match(gh.repo.pulls[1].title, /^Fjern flysted Sollifjellet/);
+});
+
+test("et nytt sted blir en kladd i sin egen mappe, og id-en kan ikke tas to ganger", async () => {
+  const { env, gh } = setup();
+  addPerson(env, "red@example.org", "editor");
+  const nb = { data: { name: "Stokken", id: "stokken", status: "reviewed", reviewed: { by: "Meg", date: "2027-01-01" }, region: "Andøya", municipality: "Andøy",
+    wind_directions: { primary: ["W"], possible: [] }, launch: { lat: 69.1, lon: 15.9, source: "manual" } }, body: "Kort om Stokken.\n\n## Start\n" };
+  const r = await call(env, "POST", "/api/proposal", { email: "red@example.org", body: { action: "new", id: "stokken", nb, en: { data: { season: "" }, body: "" }, summary: "Nytt sted fra Flightlog, sjekket på kart" } });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const files = gh.branchFiles(gh.repo.pulls[0]);
+  const text = files.get("src/sites/stokken/index.md");
+  assert.equal(parseSiteFile(text).data.status, "draft");
+  assert.equal(parseSiteFile(text).data.reviewed, undefined);
+  assert.ok(!files.has("src/sites/stokken/index.en.md"), "ingen tom oversettelse");
+  assert.match(text, /^---\nname: Stokken\nid: stokken\nstatus: draft\n/);
+  const again = await call(env, "POST", "/api/proposal", { email: "red@example.org", body: { action: "new", id: "sollifjellet", nb: { ...nb, data: { ...nb.data, id: "sollifjellet" } }, summary: "Et sted til med samme id" } });
+  assert.equal(again.status, 409);
+  assert.equal((await call(env, "POST", "/api/proposal", { email: "red@example.org", body: { action: "new", id: "../x", nb, summary: "Ugyldig id for mappen" } })).status, 400);
+});
+
+test("hjelperne: felt appen ikke endrer, og oversettelser uten tomme felt", () => {
+  const current = { airspace: [{ name: "TMA" }], access: { parking_text: "P", routes: [{ file: "a-route.gpx" }] }, status: "reviewed", reviewed: { by: "A", date: "2026-01-01" } };
+  const out = enforce({ name: "A", access: { parking_text: "Ny", routes: [] }, status: "draft" }, current, { role: "editor" }, "a");
+  assert.deepEqual(out.airspace, current.airspace);
+  assert.deepEqual(out.access, { parking_text: "Ny", routes: [{ file: "a-route.gpx" }] });
+  assert.equal(out.status, "reviewed");
+  assert.deepEqual(out.reviewed, current.reviewed);
+  assert.deepEqual(tidyTranslation({ hazards: [{ title: "" }, { title: "B", text: "" }, {}], access: { route_text: "" }, season: "" }), { hazards: [{}, { title: "B" }] });
+});

@@ -121,6 +121,10 @@ jobs:
       # side, mot grenser satt litt over dagens, så en side som blir mye tyngre, feiler her.
       - run: npm run check:budget
 
+      # Redigeringsappen (scripts/check-editor.mjs): et forslag fra skjemaet endrer bare det som ble endret, med CSP og
+      # Trusted Types som i drift, og axe. Uten nett.
+      - run: npm run check:editor
+
   # Datatjenesten (workers/data) pakket av wrangler uten publisering: en feil import, en feil i wrangler.toml eller
   # en migrering som ikke kan leses, blir funnet her, ikke av publiseringen på main (som ville rullet tilbake). Ingen
   # hemmeligheter.
@@ -148,6 +152,12 @@ jobs:
         run: node ../../scripts/audit-signatures.mjs
       - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
         working-directory: workers/data
+        env:
+          WRANGLER_SEND_METRICS: "false"
+      # Redigeringsappen (workers/editor) på samme måte, med Wrangler fra workers/data.
+      - run: node scripts/build-editor.mjs
+      - run: ../data/node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/editor"
+        working-directory: workers/editor
         env:
           WRANGLER_SEND_METRICS: "false"
 

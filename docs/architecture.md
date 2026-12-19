@@ -43,6 +43,7 @@ flowchart LR
   end
 
   pages["Cloudflare (Worker flysteder)<br/>flysteder.hpgt.com"]
+  editor["Redigeringsappen<br/>flysteder-admin.hpgt.com<br/>bak Cloudflare Access"]
 
   subgraph browser["Nettleseren"]
     ui["Forside og stedssider<br/>Leaflet-kart, filtre,<br/>vindvurdering"]
@@ -64,6 +65,7 @@ flowchart LR
   deploy --> pages --> ui
   ui --> tiles & yr & gc
   ui <--> worker
+  editor -- "pull request" --> sites
 ```
 
 Innholdet ligger i repoet og bygges av GitHub Actions, som publiserer til Cloudflare. Luftrom og kraftlinjer hentes
@@ -71,7 +73,9 @@ månedlig til mellomlageret som en PR. Nettleseren henter ferske data fra datatj
 direkte fra tjenestene.
 
 - **Innholdet er filer.** Hvert flysted er én mappe. Endringer går via en pull request, og PR-sjekken stopper
-  ugyldige stedsfiler før de blir publisert.
+  ugyldige stedsfiler før de blir publisert. Klubbmedlemmer uten GitHub bruker redigeringsappen (`workers/editor`),
+  som lager pull requesten for dem med de samme reglene (`lib/site-rules.js`). Se
+  [operations.md](operations.md#redigeringsappen).
 - **Automatiske importer skriver aldri til stedsfilene**, bare til `src/_data/cache/`. Luftrom kommer som en egen PR
   som gjennomgås.
 - **Ferske data fra datatjenesten.** Sidene leser varselet, stasjonene, høydevinden, flyaktiviteten og piloter i
@@ -422,7 +426,7 @@ Cloudflare og aldri i GitHub. Verdiene skrives aldri ned her; se
 flowchart TB
   subgraph envs["GitHub-miljøer (bare main)"]
     automation["automation<br/>openAIP-nøkkel, GitHub-appen<br/>«HPGT Automation»"]
-    cloudflare["cloudflare<br/>tokens: publiserer bare Workeren «data»,<br/>publiserer bare Workeren «flysteder»"]
+    cloudflare["cloudflare<br/>tokens: publiserer bare Workeren «data»,<br/>bare «flysteder», bare «flysteder-editor»"]
     backupenv["backup<br/>R2 med lesetilgang + B2-nøkkel for bøtta"]
     backupread["backup-read<br/>B2-nøkkel med lesetilgang"]
     recovery["recovery<br/>påkrevd godkjenner<br/>token bare under en gjenoppretting"]
