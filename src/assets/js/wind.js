@@ -25,7 +25,9 @@
   function rating(code, order) {
     return { order: order, get label() { return text("ratings." + code); } };
   }
-  var RATINGS = { ok: rating("ok", 0), maybe: rating("maybe", 1), high: rating("high", 2), no: rating("no", 3) };
+  // «Mørkt» (dark) er natt etter NLF (isNight), uansett vind. Den er sist, så et sted i mørket aldri ser bedre ut enn et
+  // som passer ikke av andre grunner.
+  var RATINGS = { ok: rating("ok", 0), maybe: rating("maybe", 1), high: rating("high", 2), no: rating("no", 3), dark: rating("dark", 4) };
 
   // --- Tid ---
   // Stedene ligger i Norge, så «i morgen kl. 12» og klokkeslett vises alltid i norsk tid,
@@ -262,7 +264,9 @@
   // strengere enn varselet, gjelder alltid. En som er bedre, gjelder bare når vinden er jevn (ikke økende og ikke
   // byig, avgjort av den som kaller), siden et stille øyeblikk i økende eller byig vind sier lite om neste minutter.
   // { result (som rateWind), basis: "measured" | "forecast", unsteady (true når en bedre måling ikke ble brukt) }.
-  function rateNow(site, fcWind, measured, rules, steady) {
+  // ms: tidspunktet som vurderes (nå), så det blir «Mørkt» når sola står mer enn 6° under horisonten der.
+  function rateNow(site, fcWind, measured, rules, steady, ms) {
+    if (ms != null && darkAt(site, ms, 0)) return { result: result("dark", [["night"]]), basis: "forecast", unsteady: false };
     var fc = rateWind(site, fcWind, rules);
     if (!measured || measured.speed == null) return { result: fc, basis: "forecast", unsteady: false };
     var m = rateWind(site, { dir: measured.dir, speed: measured.speed, gust: measured.gust, rain: fcWind ? fcWind.rain : null }, rules);
@@ -386,6 +390,17 @@
     return sunPosition(ms + step, lat, lon).elevation <= NIGHT_ELEVATION;
   }
 
+  // true når stedet (site.lat, site.lon) har natt hele tiden fra ms og step millisekunder fram. Uten posisjon: false.
+  function darkAt(site, ms, step) {
+    return site.lat != null && site.lon != null && isNight(ms, step, site.lat, site.lon);
+  }
+  // Vurderingen for en time i varselet (ms, step som i isNight): «Mørkt» når hele timen er natt, ellers rateWind.
+  // Tussmørket er ikke natt, så timer med litt lys vurderes etter vinden som før.
+  function rateAt(site, wind, rules, ms, step) {
+    if (darkAt(site, ms, step)) return result("dark", [["night"]]);
+    return rateWind(site, wind, rules);
+  }
+
   // Dagsoversikt for et sted: for hver dag i varselet, periodene der vurderingen er «Kan passe»
   // eller «Usikkert», som [{ start, end, rating }] (millisekunder, end er slutten på siste time, eller på siste
   // 6-timerssteg lenger fram). Timer som er natt hele timen (isNight), utelates. Hver periode
@@ -441,6 +456,7 @@
     directionCode: directionCode,
     rateWind: rateWind,
     rateNow: rateNow,
+    rateAt: rateAt,
     windAt: windAt,
     formatRain: formatRain,
     sunTimes: sunTimes,

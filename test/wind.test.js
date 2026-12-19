@@ -381,6 +381,30 @@ test("natt er når sola står mer enn 6° under horisonten (NLF), ikke etter sol
   assert.equal(night("2026-12-15T15:00:00Z"), true, "16.00 i mørketida");
 });
 
+test("en time som er natt hele timen, blir «Mørkt» uansett vind", () => {
+  const harstad = { ...site, lat: 68.8, lon: 16.3 };
+  const good = { dir: 240, speed: 4, gust: 6, rain: 0 };
+  const at = (iso) => W.rateAt(harstad, good, rules, Date.parse(iso), 3600000);
+  assert.equal(at("2026-10-09T11:00:00Z").rating, "ok", "midt på dagen");
+  assert.equal(at("2026-10-09T16:00:00Z").rating, "ok", "tussmørke er ikke natt");
+  const dark = at("2026-10-09T19:00:00Z");
+  assert.equal(dark.rating, "dark");
+  assert.deepEqual(dark.codes, ["night"]);
+  assert.equal(at("2026-05-10T23:00:00Z").rating, "ok", "lys sommernatt");
+  // Uten posisjon vurderes bare vinden.
+  assert.equal(W.rateAt(site, good, rules, Date.parse("2026-10-09T19:00:00Z"), 3600000).rating, "ok");
+  // «Mørkt» er sist, så det aldri ser bedre ut enn «Passer ikke».
+  assert.ok(W.RATINGS.dark.order > W.RATINGS.no.order);
+});
+
+test("vurderingen nå blir «Mørkt» om natta, også med en målt vind som passer", () => {
+  const harstad = { ...site, lat: 68.8, lon: 16.3 };
+  const fc = { dir: 240, speed: 4, gust: 6, rain: 0 };
+  const night = W.rateNow(harstad, fc, { dir: 240, speed: 4, gust: 5 }, rules, true, Date.parse("2026-12-15T20:00:00Z"));
+  assert.deepEqual([night.result.rating, night.basis], ["dark", "forecast"]);
+  assert.equal(W.rateNow(harstad, fc, null, rules, true, Date.parse("2026-12-15T11:00:00Z")).result.rating, "ok");
+});
+
 test("dagsplanen tar med lyse sommernetter og tussmørke, men ikke natt", () => {
   const forecast = (start, hours) => {
     const times = hourly(start, hours);

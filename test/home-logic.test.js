@@ -47,6 +47,7 @@ test("filtre: retning, kategori, nivå og bryteren for forslag", () => {
   assert.equal(H.matchSite(s, none, { suggest: true, assessment: no }), "no");
   assert.equal(H.matchSite(s, none, { suggest: true, assessment: no, ignoreSuggest: true }), "match");
   assert.equal(H.matchSite(s, none, { suggest: true, assessment: ok }), "match");
+  assert.equal(H.matchSite(s, none, { suggest: true, assessment: { rating: "dark" } }), "no", "mørkt dempes som «Passer ikke»");
   assert.equal(H.matchSite(s, none, { suggest: true, windAssessed: true }), "nowind", "ikke noe varsel for stedet");
   assert.equal(H.matchSite(s, none, { suggest: false, windAssessed: true }), "match");
 });
@@ -55,7 +56,7 @@ test("sammendrag: antallene, grunnene, den vanligste retningen og medianvinden",
   const a = (rating, dir, speed, gust, code) => ({ rating, wind: { dir, speed, gust }, codes: [code] });
   const assessments = { a: a("ok", 225, 4, 7, "ok"), b: a("high", 230, 9, 14, "gust"), c: a("no", 90, 3, null, "direction"), d: a("maybe", 220, 6, 9, "maybe") };
   const sum = H.summarize(assessments, ["a", "b", "c", "d", "e"], 10);
-  assert.deepEqual(sum.counts, { ok: 1, maybe: 1, high: 1, no: 1 });
+  assert.deepEqual(sum.counts, { ok: 1, maybe: 1, high: 1, no: 1, dark: 0 });
   assert.equal(sum.total, 4);
   assert.equal(sum.missing, 1, "e har ingen vurdering");
   assert.equal(sum.filtered, true, "fem av ti steder");
@@ -69,6 +70,7 @@ test("sammendrag: antallene, grunnene, den vanligste retningen og medianvinden",
   assert.equal(reason({ ok: 0, maybe: 0, high: 3, no: 1 }, { highByGust: 2 }), `Kastene er for kraftige (grensen er ${rules.maxGust} m/s).`);
   assert.equal(reason({ ok: 0, maybe: 0, high: 3, no: 1 }), `Det er for mye vind (grensen er ${rules.maxWind} m/s, lavere på noen steder).`);
   assert.equal(reason({ ok: 0, maybe: 0, high: 1, no: 3 }), "Vindretningen passer ikke for startene våre.");
+  assert.equal(reason({ ok: 0, maybe: 0, high: 1, no: 1, dark: 5 }), "Det er mørkt (sola står mer enn 6° under horisonten).");
 });
 
 test("vindtekst: retning, vind, kast, nedbør og målt", () => {
