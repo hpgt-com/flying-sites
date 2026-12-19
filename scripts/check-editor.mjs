@@ -1,6 +1,7 @@
 // Sjekk av redigeringsappen (workers/editor/public) i Chromium (Playwright), uten nett: sidene serveres herfra med CSP-en
 // fra _headers (også Trusted Types), og /api/* og kartflisene besvares av skriptet. Et sted åpnes fra filene i repoet,
-// en godkjenner legger til en vindretning og en fare og sender, og forslaget skal bare endre det som ble endret.
+// en godkjenner legger til en vindretning og en fare og sender, og forslaget skal bare endre det som ble endret. Også
+// menyen, merkingen av endringer, varselet om startretninger som mangler i vindrosen og spørsmålet før man går fra endringer.
 // Til slutt axe-core. Kjøres etter `node scripts/build-editor.mjs`.
 //
 //   npm run check:editor
@@ -76,7 +77,30 @@ async function run({ bypassCSP }) {
 {
   const { page, errors, sent, context } = await run({ bypassCSP: false });
   check(await page.locator(".pin").count() === 1 + (before.landings?.length ?? 0) + (before.parking?.length ?? 0), "kartet viser start, landinger og parkering");
+  check(await page.locator(".jump a").count() >= 10 && !(await page.locator(".card--changed").count()) && await page.locator(".sendbar button").isDisabled(),
+    "menyen finnes, og ingenting er merket som endret før noe er endret");
   await page.locator(".rose svg path").nth(6).click(); // vest: ingen → hovedretning
+  await page.waitForTimeout(100);
+  check(await page.locator("#vind.card--changed").count() === 1 && /Endret: Vind/.test(await page.locator(".sendbar__text").innerText()),
+    "vindkortet merkes som endret, og linjen nederst sier det");
+  await page.locator(".jump a[data-to=lenker]").click();
+  check(await page.locator("details#lenker").evaluate((d) => d.open), "menyen åpner et lukket kort");
+  // En start som passer for en retning vindrosen ikke har: varselet, og knappen legger den til som mulig.
+  const NAMES = { N: "N", NE: "NØ", E: "Ø", SE: "SØ", S: "S", SW: "SV", W: "V", NW: "NV" };
+  const inRose = [...(before.wind_directions?.primary ?? []), ...(before.wind_directions?.possible ?? []), "W"];
+  const fresh = Object.keys(NAMES).find((d) => !inRose.includes(d) && !(before.launches?.[0]?.directions ?? []).includes(d));
+  const chip = page.locator("#starter .item").first().locator(".chip", { hasText: new RegExp(`^${NAMES[fresh]}$`) });
+  await chip.click();
+  await page.waitForTimeout(100);
+  const warning = page.locator("#starter .status--info:not([hidden])");
+  const warned = (await warning.count()) === 1 && (await warning.innerText()).includes(NAMES[fresh]);
+  if (warned) await warning.locator("button").click();
+  check(warned && (await page.locator("#starter .status--info[hidden]").count()) === 1, `en startretning som mangler i vindrosen (${NAMES[fresh]}), varsles og kan legges til`);
+  await chip.click(); // av igjen; retningen står nå som mulig i rosen
+  page.once("dialog", (d) => d.dismiss());
+  await page.click(".top__nav a[href='#/']");
+  await page.waitForTimeout(300);
+  check(/#\/sted\//.test(page.url()), "appen spør før man går fra endringer som ikke er sendt");
   await page.click("text=Legg til fare");
   const hazard = page.locator(".item").filter({ hasText: /^Fare \d/ }).last();
   await hazard.locator("input").first().fill("Ny kraftlinje");
@@ -88,6 +112,8 @@ async function run({ bypassCSP }) {
   const p = sent[0];
   check(p?.action === "edit" && p.base.nb === site.base.nb, "forslaget sendes som en endring med base fra main");
   check(JSON.stringify(changedKeys(before, p?.nb.data)) === JSON.stringify(["wind_directions", "hazards"]), `bare vindretningene og farene er endret (${changedKeys(before, p?.nb.data).join(", ")})`);
+  check(p?.nb.data.wind_directions.possible.includes(fresh), `${NAMES[fresh]} er lagt til som mulig i vindrosen`);
+  check(!(await page.locator(".card--changed").count()), "etter sending er ingenting merket som endret");
   check(p?.nb.data.wind_directions.primary.includes("W"), "vest er lagt til som hovedretning");
   check(JSON.stringify(p?.nb.data.reviewed) === JSON.stringify(before.reviewed), "«gjennomgått» er ikke endret når godkjenneren ikke rørte den");
   check(errors.length === 0, `ingen feil i konsollen${errors.length ? `: ${errors.join(" | ")}` : ""}`);
