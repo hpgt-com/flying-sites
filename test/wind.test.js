@@ -397,3 +397,13 @@ test("dagsplanen tar med lyse sommernetter og tussmørke, men ikke natt", () => 
   assert.ok(W.osloParts(w.start).hour <= 10 && W.osloParts(w.end).hour >= 14, "minst 10–14");
   assert.ok(W.osloParts(w.start).hour >= 8 && W.osloParts(w.end).hour <= 16, "ikke morgen og kveld");
 });
+
+test("et delvis varsel i forsiden byttes mot datatjenestens med flere steder, også når det er litt eldre", () => {
+  const row = [[200, 5, 9, 0]];
+  const page = { fetched: "2026-10-18T12:00:00Z", times: ["2026-10-18T12:00:00Z"], sites: { a: row }, partial: true };
+  const all = { fetched: "2026-10-18T11:30:00Z", times: ["2026-10-18T12:00:00Z"], sites: { a: row, b: row } };
+  assert.equal(W.isNewerForecast(all, page), true, "flere steder, en halvtime eldre");
+  assert.equal(W.isNewerForecast({ ...all, fetched: "2026-10-18T10:30:00Z" }, page), false, "mer enn en time eldre");
+  assert.equal(W.isNewerForecast({ ...all, sites: { a: row } }, page), false, "ikke flere steder");
+  assert.equal(W.isNewerForecast(all, { ...page, partial: undefined }), false, "et helt varsel byttes bare mot et nyere");
+});

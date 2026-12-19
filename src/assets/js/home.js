@@ -478,9 +478,11 @@
     // Det første trykket viser det i kartet og listen.
     if (id === selectedId && (origin === "map" || (origin === "list" && mobile))) {
       FS.track(origin + "/open/" + id);
-      // Lenken ligger i siden fra bygget (index.njk), så adressen kommer aldri fra skriptet.
-      var link = listEl.querySelector('[data-id="' + id + '"] .results__open');
-      if (link) link.click();
+      // Lenken i raden (fra bygget, eller laget av rowFor med adressen fra bygget i #sites-data). Vises ikke raden,
+      // legges den skjult i listen, så klikket virker som for en synlig rad.
+      var li = rowFor(site);
+      if (!li.isConnected) { li.hidden = true; listEl.appendChild(li); }
+      li.querySelector(".results__open").click();
       return;
     }
     selectedId = id;
@@ -526,7 +528,27 @@
     var next = listEl.querySelectorAll("li[data-id]:not([hidden]) button")[LIST_LIMIT];
     if (next) next.focus();
   });
-  var originalOrder = Array.prototype.slice.call(listEl.children);
+  // Radene i listen. Bygget skriver bare radene for hjemmeregionen (index.njk), så forsiden ikke vokser med antall
+  // steder. De andre lages her først når de skal vises, og bare radene som vises, ligger i DOM-en (beslutning 0008).
+  // Raden er den samme som fra bygget; rosen, retningene og vurderingen fylles inn av update().
+  var rows = {};
+  Array.prototype.forEach.call(listEl.querySelectorAll("li[data-id]"), function (li) { rows[li.getAttribute("data-id")] = li; });
+  var siteOrder = {};
+  sites.forEach(function (s, i) { siteOrder[s.id] = i; });
+  function rowFor(site) {
+    if (rows[site.id]) return rows[site.id];
+    var head = FS.h("span", { class: "results__head" }, FS.h("span", { class: "results__name" }, site.name),
+      site.elevation ? FS.h("span", { class: "results__elev" }, site.elevation + " " + listEl.getAttribute("data-masl")) : null);
+    rows[site.id] = FS.h("li", { "data-id": site.id },
+      FS.h("button", { type: "button", class: "results__item", "data-select": site.id },
+        FS.h("span", { class: "results__rose", "aria-hidden": "true" }),
+        FS.h("span", { class: "results__body" }, head, FS.h("span", { class: "results__place" }, site.municipality || ""),
+          FS.h("span", { class: "directions" }))),
+      FS.h("a", { class: "results__open", href: site.url, tabindex: "-1" }, listEl.getAttribute("data-tap-again")));
+    return rows[site.id];
+  }
+  // Hvilken gruppe hvert sted havnet i ved siste update() (match, unknown, nowind eller no).
+  var lastMatch = {};
 
   // Overskrifter i listen for steder uten prognose (forslag på) og uten nivå (nivåfilter på).
   var GROUP_ORDER = { match: 0, nowind: 1, unknown: 2 };
@@ -625,65 +647,69 @@
         var base = { match: 500, unknown: 250, nowind: 250, no: 0 }[match];
         marker.setZIndexOffset(site.id === selectedId ? 1000 : base + order * 10);
       }
-      var li = listEl.querySelector('[data-id="' + site.id + '"]');
-      if (li) {
-        li.hidden = match === "no";
-        var button = li.querySelector("button");
-        button.classList.toggle("results__item--selected", site.id === selectedId);
-        li.querySelector(".directions").replaceChildren(FS.frag(directionBadges(site)));
-        // Den samme rosen som i kartet: vindsektoren i vurderingsfargen, og ringen. Vurderingen slås opp i en
-        // fast liste, så bare kjente klassenavn havner i class-attributtet.
-        var ringRating = assessment ? RATING_KEYS[assessment.rating] : null;
-        var windCode = assessment ? DIRECTION_KEYS[W.directionCode(assessment.wind.dir)] : null;
-        li.querySelector(".results__rose").replaceChildren(FS.h("span", { class: "results__ring" + (ringRating ? " results__ring--" + ringRating : "") },
-          FS.roseSvg(site, 34, false, ringRating && windCode ? { code: windCode, rating: ringRating, edge: true } : null)));
-        var windEl = button.querySelector(".results__wind");
-        if (!windEl) {
-          windEl = document.createElement("span");
-          windEl.className = "results__wind";
-          button.querySelector(".results__body").insertBefore(windEl, button.querySelector(".results__open"));
-        }
-        windEl.hidden = !assessment && !(assessments && windOn);
-        // Vurderingen som en brikke med et symbol, så den ikke hviler på farge alene, og så vinden.
-        if (assessment) {
-          windEl.replaceChildren(FS.h("span", { class: "rating-chip rating-chip--" + assessment.rating },
-            FS.h("span", { "aria-hidden": "true" }, ICONS[assessment.rating]), RATINGS[assessment.rating].label), windText(assessment.wind));
-        } else windEl.replaceChildren(FS.t("home.noForecast"));
-        renderWindowStrip(li, site, windOn && !!assessments);
-      }
       if (site.id === selectedId) showCard(site, assessment, windOn);
     });
+    lastMatch = matchById;
 
     cluster.refreshClusters();
 
     // Steder uten prognose og uten nivå kommer sist. Med vind på sorteres hver gruppe etter vurdering,
     // ellers alfabetisk som fra bygget.
-    var items = originalOrder.slice();
-    var group = function (li) { return GROUP_ORDER[matchById[li.getAttribute("data-id")]] || 0; };
-    items.sort(function (a, b) {
-      var ra = assessments && assessments[a.getAttribute("data-id")], rb = assessments && assessments[b.getAttribute("data-id")];
+    var group = function (s) { return GROUP_ORDER[matchById[s.id]] || 0; };
+    var visible = sites.filter(function (s) { return matchById[s.id] !== "no"; });
+    visible.sort(function (a, b) {
+      var ra = assessments && assessments[a.id], rb = assessments && assessments[b.id];
       return group(a) - group(b) ||
         (ra ? RATINGS[ra.rating].order : 9) - (rb ? RATINGS[rb.rating].order : 9) ||
-        originalOrder.indexOf(a) - originalOrder.indexOf(b);
-    });
-    Object.keys(headingEls).forEach(function (g) {
-      var el = headingEls[g];
-      if (el.parentNode) listEl.removeChild(el);
-      el.hidden = !counts[g];
-      el.replaceChildren(counts[g] ? heading(g, counts[g]) : FS.frag());
-    });
-    var placed = {};
-    items.forEach(function (li) {
-      var g = matchById[li.getAttribute("data-id")];
-      if (headingEls[g] && !placed[g]) { listEl.appendChild(headingEls[g]); placed[g] = true; }
-      listEl.appendChild(li);
+        siteOrder[a.id] - siteOrder[b.id];
     });
     // Uten filtre eller søk vises de første LIST_LIMIT stedene (de best vurderte først), og «Vis alle 32» viser
     // resten, så listen ikke skyver alt annet langt ned. Resten er alltid i kartet.
     var filtered = filter.directions.length || filter.level || filter.category || filter.q || (suggest && assessments);
     var limited = !filtered && !listExpanded;
-    var visible = items.filter(function (li) { return !li.hidden; });
-    visible.forEach(function (li, i) { li.classList.toggle("results__li--more", limited && i >= LIST_LIMIT); });
+    var rendered = limited ? visible.slice(0, LIST_LIMIT) : visible;
+    rendered.forEach(function (site) {
+      var assessment = assessments && assessments[site.id];
+      var li = rowFor(site);
+      li.hidden = false;
+      var button = li.querySelector("button");
+      button.classList.toggle("results__item--selected", site.id === selectedId);
+      li.querySelector(".directions").replaceChildren(FS.frag(directionBadges(site)));
+      // Den samme rosen som i kartet: vindsektoren i vurderingsfargen, og ringen. Vurderingen slås opp i en
+      // fast liste, så bare kjente klassenavn havner i class-attributtet.
+      var ringRating = assessment ? RATING_KEYS[assessment.rating] : null;
+      var windCode = assessment ? DIRECTION_KEYS[W.directionCode(assessment.wind.dir)] : null;
+      li.querySelector(".results__rose").replaceChildren(FS.h("span", { class: "results__ring" + (ringRating ? " results__ring--" + ringRating : "") },
+        FS.roseSvg(site, 34, false, ringRating && windCode ? { code: windCode, rating: ringRating, edge: true } : null)));
+      var windEl = button.querySelector(".results__wind");
+      if (!windEl) {
+        windEl = document.createElement("span");
+        windEl.className = "results__wind";
+        button.querySelector(".results__body").insertBefore(windEl, button.querySelector(".results__open"));
+      }
+      windEl.hidden = !assessment && !(assessments && windOn);
+      // Vurderingen som en brikke med et symbol, så den ikke hviler på farge alene, og så vinden.
+      if (assessment) {
+        windEl.replaceChildren(FS.h("span", { class: "rating-chip rating-chip--" + assessment.rating },
+          FS.h("span", { "aria-hidden": "true" }, ICONS[assessment.rating]), RATINGS[assessment.rating].label), windText(assessment.wind));
+      } else windEl.replaceChildren(FS.t("home.noForecast"));
+      renderWindowStrip(li, site, windOn && !!assessments);
+    });
+    Object.keys(headingEls).forEach(function (g) {
+      var el = headingEls[g];
+      el.hidden = !counts[g];
+      el.replaceChildren(counts[g] ? heading(g, counts[g]) : FS.frag());
+    });
+    // Listen bygges på nytt med overskriftene og radene som vises. Rader som ikke vises, tas ut av DOM-en (de
+    // beholdes i rows, så de ikke lages på nytt).
+    var items = [];
+    var placed = {};
+    rendered.forEach(function (site) {
+      var g = matchById[site.id];
+      if (headingEls[g] && !placed[g]) { items.push(headingEls[g]); placed[g] = true; }
+      items.push(rows[site.id]);
+    });
+    listEl.replaceChildren.apply(listEl, items);
     if (moreEl) {
       moreEl.hidden = !limited || visible.length <= LIST_LIMIT;
       moreEl.textContent = FS.t("home.showAll", { n: visible.length });
@@ -850,7 +876,7 @@
       : hits.map(function (s) { return FS.h("button", { type: "button", class: "pill", "data-select": s.id }, s.name); })));
   }
   function visibleMatches() {
-    return sites.filter(function (s) { var li = listEl.querySelector('[data-id="' + s.id + '"]'); return li && !li.hidden; });
+    return sites.filter(function (s) { return lastMatch[s.id] && lastMatch[s.id] !== "no"; });
   }
   function fitToMatches() {
     var hits = visibleMatches();

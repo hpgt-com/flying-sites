@@ -35,3 +35,15 @@ test("checkOutput lister sidene med glipp", () => {
   fs.writeFileSync(path.join(dir, "a", "index.html"), "<h3>[object Object]</h3>");
   assert.deepEqual(checkOutput(dir).map((p) => [p.page, p.problem]), [["a/index.html", "[object Object]"]]);
 });
+
+test("forsiden: rader og varsel bare for hjemmeregionen (beslutning 0008)", async () => {
+  const { findHomeGrowth } = await import("../lib/output-check.js");
+  const page = (rows, forecastSites) => `<div id="home-map" data-home-region="Harstad og Kvæfjord"></div>
+<ul class="results__list" id="results-list">${rows.map((id) => `<li data-id="${id}">x</li>`).join("")}</ul>
+<script type="application/json" id="sites-data">${JSON.stringify([{ id: "a", region: "Harstad og Kvæfjord" }, { id: "b", region: "Andøya" }])}</script>
+<script type="application/json" id="forecast-data">${JSON.stringify({ forecast: { sites: Object.fromEntries(forecastSites.map((id) => [id, []])) } })}</script>`;
+  assert.deepEqual(findHomeGrowth(page(["a"], ["a"])), []);
+  assert.deepEqual(findHomeGrowth(page(["a", "b"], ["a"])).map((p) => p.problem), ["rad i listen utenfor hjemmeregionen"]);
+  assert.deepEqual(findHomeGrowth(page(["a"], ["a", "b"])).map((p) => p.problem), ["varsel i forsiden utenfor hjemmeregionen"]);
+  assert.deepEqual(findHomeGrowth("<p>en annen side</p>"), []);
+});

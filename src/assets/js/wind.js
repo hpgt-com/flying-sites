@@ -85,9 +85,14 @@
     var fetched = Date.parse(candidate.fetched);
     if (!Number.isFinite(fetched)) return false;
     if (!current) return true;
+    // Forsiden har bare varselet for hjemmeregionen (partial, beslutning 0008). Et varsel med flere steder tas da selv
+    // om det er litt eldre, så de andre stedene får en vurdering, men ikke om det er mer enn PARTIAL_SLACK eldre.
+    if (current.partial && ids.length > Object.keys(current.sites || {}).length &&
+      fetched >= Date.parse(current.fetched) - PARTIAL_SLACK) return true;
     if (fetched <= Date.parse(current.fetched)) return false;
     return !needSite || ids.indexOf(needSite) !== -1;
   }
+  var PARTIAL_SLACK = HOUR;
 
   // Henter varselet fra datatjenesten og kaller done(forecast) bare når isNewerForecast holder. Ved feil
   // (offline, tjenesten nede, ikke svar på 15 s) kaller den fail() om den er gitt, og siden beholder det den har.
