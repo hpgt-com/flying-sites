@@ -143,46 +143,51 @@ button:disabled { opacity: .5; cursor: default; }
 .chip:hover { background: var(--surface); }
 .chip[aria-pressed="true"]:hover { background: var(--fjord); border-color: var(--fjord); color: var(--on-color); }
 
-/* Skjemaet: en meny med delene til venstre, og én del om gangen til høyre. På mobil ligger menyen øverst og ruller sidelengs. */
+/* Skjemaet: delene etter hverandre i samme rekkefølge som stedssiden, med en rad med lenker til delene over, som raden
+   under bildet på stedssiden. Forhåndsvisningen står til høyre når den er slått på. */
 .crumb { display: inline-flex; min-height: 36px; align-items: center; font-size: 15px; font-weight: 600; text-decoration: none; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 16px; }
 .page-head h1 { margin-bottom: 4px; }
-.editor { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 24px; align-items: start; }
-.sidenav ol { list-style: none; margin: 0; padding: 0; }
-.sidenav { position: sticky; top: 12px; margin: 0; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
-.sidenav button { width: 100%; justify-content: flex-start; gap: 10px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 8px; font-weight: 500; font-size: 15px; text-align: left; }
-.sidenav button:hover { background: var(--bg); border: 0; }
-.sidenav button[aria-current="step"] { background: var(--surface); font-weight: 700; }
-.sidenav__n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 700 12px/1 var(--font-body); background: var(--bg); color: var(--muted); }
-.sidenav button[aria-current="step"] .sidenav__n { background: var(--inverse-bg); color: var(--inverse-text); }
-.sidenav__dot { margin-left: auto; width: 8px; height: 8px; border-radius: 50%; background: transparent; }
+.page-head__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+button.preview-toggle[aria-pressed="true"] { background: var(--inverse-bg); border-color: var(--inverse-bg); color: var(--inverse-text); }
+.main--wide { max-width: 96rem; }
+.section-nav { position: sticky; top: 0; z-index: 1100; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -16px 16px; padding: 8px 16px; background: color-mix(in srgb, var(--bg) 92%, transparent);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line-soft); }
+.section-nav::-webkit-scrollbar { display: none; }
+.section-nav a { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px;
+  font-size: 15px; font-weight: 600; color: var(--text); text-decoration: none; background: var(--card); border: 1px solid var(--line); }
+.section-nav a:hover { border-color: var(--rose-border); }
+.section-nav a[aria-current="true"] { background: var(--inverse-bg); color: var(--inverse-text); border-color: var(--inverse-bg); }
+.section-nav__dot { width: 8px; height: 8px; border-radius: 50%; display: none; background: var(--fjord); }
 /* En del med endringer: en prikk, ikke fylt, så det ikke ser ut som «du er her». */
-.sidenav button.is-changed .sidenav__dot { background: var(--fjord); }
-.sidenav button.is-changed { font-weight: 600; }
-@media (max-width: 52rem) {
-  .editor { grid-template-columns: 1fr; gap: 12px; }
-  .sidenav ol { display: flex; gap: 4px; }
-  .sidenav { top: 0; z-index: 1000; display: block; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; border-radius: 0; border-width: 0 0 1px; padding: 8px 12px; background: var(--bg); }
-  .sidenav::-webkit-scrollbar { display: none; }
-  .sidenav li { flex: none; }
-  .sidenav button { width: auto; white-space: nowrap; border: 1px solid var(--line); border-radius: 18px; min-height: 36px; }
-  .sidenav button[aria-current="step"] { background: var(--inverse-bg); color: var(--inverse-text); border-color: var(--inverse-bg); }
-  .sidenav__n { display: none; }
-  .sidenav__dot { margin-left: 0; }
-  .sidenav button:not(.is-changed) .sidenav__dot { display: none; }
-}
-.panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px 18px; box-shadow: 0 1px 2px rgba(28, 43, 51, .04), 0 8px 24px rgba(28, 43, 51, .04); }
-.panel[hidden] { display: none; }
+.section-nav a.is-changed .section-nav__dot { display: inline-block; }
+.section-nav a[aria-current="true"].is-changed .section-nav__dot { background: var(--inverse-text); }
+[data-section] { scroll-margin-top: 72px; }
+.editor { display: block; }
+.editor__panels { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.editor--preview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 30rem); gap: 24px; align-items: start; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px 18px; box-shadow: 0 1px 2px rgba(28, 43, 51, .04); }
 @media (max-width: 40rem) { .panel { padding: 16px; } }
-.panel__head { margin-bottom: 14px; }
-.panel__head h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0; margin: 0; font-size: 28px; }
+.panel__head { margin-bottom: 12px; }
+.panel__head h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0; margin: 0; }
 .panel__head h2:focus { outline: none; }
-.panel__head .hint { margin: 6px 0 0; }
-.subsection { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line-soft); }
+.panel__head .hint { margin: 4px 0 0; }
+.subsection { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
 .subhead { font-size: 18px; margin: 0 0 4px; }
-/* Forrige og neste del nederst i hver del. */
-.stepper { display: flex; justify-content: space-between; gap: 8px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
-.stepper button:only-child { margin-left: auto; }
+
+/* Forhåndsvisningen: stedssiden i en spalte til høyre som blir stående når man ruller. På smale skjermer legger den
+   seg over skjemaet og lukkes med ✕. */
+.preview { position: sticky; top: 64px; max-height: calc(100vh - 140px); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.preview[hidden] { display: none; }
+.preview__bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 8px 12px; background: var(--card); border-bottom: 1px solid var(--line); }
+.preview__bar .hint { margin: 0; font-size: 13px; flex: 1; }
+.preview__host { padding: 12px; }
+@media (max-width: 64rem) {
+  .editor--preview { display: block; }
+  .preview { position: fixed; inset: 8px; top: 8px; max-height: none; z-index: 2000; box-shadow: 0 12px 40px rgba(0, 0, 0, .35); }
+}
+@media (min-width: 64.01rem) { .preview__close { display: none; } }
 
 /* «Vis engelsk»: av/på-bryter. Når den er av, skjules de engelske feltene og parene blir én kolonne. */
 .switch { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; font-weight: 600; cursor: pointer; }

@@ -84,17 +84,19 @@ sjekkene og den samme gjennomgangen som andre endringer. Ingenting publiseres fr
 - En redaktør eller godkjenner kan begrenses til noen regioner (for eksempel «Andøya»).
 
 **Daglig bruk:** Logg inn med engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
-vindrosen, og skriv hvorfor under «Send» (hva som er endret, fylles inn). Skjemaet har sju deler (Om stedet, Vind og
-starter, Kart og landing, Farer, Adkomst og lenker, Tekst og Send) og viser én om gangen, med delene i en meny til
-venstre (en stripe øverst på mobil) og «forrige» og «neste» nederst i hver del. Gjennomgangen («gjennomgått») står
-under Om stedet for godkjennere. Startene, landingene, farene og de andre
-oppføringene er lukket med et kort sammendrag til man åpner dem, og de engelske feltene er skjult til man slår på
-«Vis engelsk» (valget huskes i nettleseren). En oppføring som mangler engelsk tekst, merkes «EN mangler». Det som er
-endret, merkes i delen og i menyen, og linjen nederst viser hva som er endret og har «Se over og send». Under «Send»
-står delene som er endret, og «Fjern stedet» ligger nederst der. Appen spør ikke før man går fra endringer som ikke er
-sendt, men endringene lagres i nettleseren mens man skriver og hentes fram neste gang stedet åpnes, med en knapp for å
-forkaste dem. Er stedet endret på `main` i mellomtiden, hentes de ikke fram. Vindrosen er det forsiden vurderer etter; retningene til hver start, som står under rosen i «Vind og starter»,
-vises på stedssiden, og appen varsler når en start passer for en retning rosen ikke har. Appen viser lenken til pull requesten. En med skrivetilgang
+vindrosen, og skriv hvorfor under «Send» (hva som er endret, fylles inn). Skjemaet følger stedssiden: Toppen (navnet,
+nøkkeltallene, vindrosen og, for godkjennere, «gjennomgått»), Tekst, Før du starter, Start og landing (kartet, startene
+per vindretning og landingene), Adkomst og Lenker, med en rad med lenker til delene øverst, som på stedssiden.
+«Forhåndsvisning» viser stedssiden slik den blir, med nettstedets stilark (`site.css`, kopiert fra `styles.css` ved
+publisering) i en skygge-DOM ved siden av skjemaet, eller over skjemaet på smale skjermer. Den viser det som står i
+stedsfilen, ikke kart, vær, luftrom eller bilder. Oppføringene er lukket med et kort sammendrag til man åpner dem, og de
+engelske feltene er skjult til man slår på «Vis engelsk» (valget huskes i nettleseren). En oppføring som mangler
+engelsk tekst, merkes «EN mangler». Det som er endret, merkes i delen og i raden øverst, og linjen nederst viser hva
+som er endret og har «Se over og send». Under «Send» står delene som er endret, og «Fjern stedet» ligger nederst der.
+Endringer som ikke er sendt, lagres i nettleseren mens man skriver og hentes fram neste gang stedet åpnes, med en knapp
+for å forkaste dem. Er stedet endret på `main` i mellomtiden, hentes de ikke fram. Vindrosen er det forsiden vurderer
+etter; retningene til hver start vises på stedssiden, og appen varsler når en start passer for en retning rosen ikke
+har. Appen viser lenken til pull requesten. En med skrivetilgang
 til repoet leser den (gjerne en godkjenner som kjenner stedet), og fletter når sjekkene er grønne. PR-en merkes når
 den endrer vind, farer, landinger, posisjoner eller nivå. Har noen endret stedet på `main` etter at det ble åpnet,
 avvises forslaget, og det må lastes inn på nytt.
