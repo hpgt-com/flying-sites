@@ -60,7 +60,7 @@
     o = o || {};
     if (!nameMatches(site, filter.q)) return "no";
     var suggesting = o.suggest && !o.ignoreSuggest;
-    if (suggesting && o.assessment && (o.assessment.rating === "no" || o.assessment.rating === "high")) return "no";
+    if (suggesting && o.assessment && (o.assessment.rating === "no" || o.assessment.rating === "high" || o.assessment.rating === "dark")) return "no";
     if (filter.directions.length && !filter.directions.some(function (d) { return site.primary.indexOf(d) !== -1 || site.possible.indexOf(d) !== -1; })) return "no";
     if (filter.category && site.categories.indexOf(filter.category) === -1) return "no";
     if (filter.level && site.level && LEVELS.indexOf(site.level) > LEVELS.indexOf(filter.level)) return "no";
@@ -77,7 +77,7 @@
     var list = ids.filter(function (id) { return assessments[id]; }).map(function (id) { return assessments[id]; });
     if (!list.length) return null;
     var dirs = {}, speeds = [], maxGust = null;
-    var counts = { ok: 0, maybe: 0, high: 0, no: 0 }, highByGust = 0, highByLocal = 0, noByRain = 0;
+    var counts = { ok: 0, maybe: 0, high: 0, no: 0, dark: 0 }, highByGust = 0, highByLocal = 0, noByRain = 0;
     list.forEach(function (a) {
       var code = W.directionCode(a.wind.dir);
       dirs[code] = (dirs[code] || 0) + 1;
@@ -99,6 +99,7 @@
   // Hvorfor ingen steder passer: regn, kast, vind eller retningen, det som stoppet flest av dem.
   function noneReason(sum, rules) {
     var c = sum.counts;
+    if (c.dark && c.dark >= c.high + c.no) return text("summary.reasonDark");
     if (sum.noByRain >= c.high && sum.noByRain >= c.no - sum.noByRain) return text("summary.reasonRain");
     if (c.high >= c.no) {
       return sum.highByGust > c.high / 2

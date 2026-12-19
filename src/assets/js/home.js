@@ -139,6 +139,7 @@
     }
     if (c.no - sum.noByRain) parts.push((c.no - sum.noByRain) + " " + FS.t("summary.wrongDirection"));
     if (sum.noByRain) parts.push(sum.noByRain + " " + FS.t("summary.rain"));
+    if (c.dark) parts.push(c.dark + " " + FS.t("summary.dark"));
     var wind = FS.t("summary.wind", {
       dir: FS.DIRECTION_LABELS[sum.dir],
       speed: Math.round(sum.minSpeed) === Math.round(sum.maxSpeed) ? Math.round(sum.speed) : Math.round(sum.minSpeed) + "–" + Math.round(sum.maxSpeed),
@@ -150,7 +151,7 @@
       (sum.missing ? " " + FS.t("summary.missingNotAssessed", { places: places(sum.missing) }) : "");
     // [rating, count, text]. «Passer ikke» deles i feil retning og regn, så grunnen vises.
     var order = [["ok", c.ok, FS.t("summary.ok")], ["maybe", c.maybe, maybeLabel(c.maybe)], ["high", c.high, FS.t("summary.high")],
-      ["no", c.no - sum.noByRain, FS.t("summary.wrongDirection")], ["no", sum.noByRain, FS.t("summary.rain")]];
+      ["no", c.no - sum.noByRain, FS.t("summary.wrongDirection")], ["no", sum.noByRain, FS.t("summary.rain")], ["dark", c.dark, FS.t("summary.dark")]];
     var bar = order.map(function (o) {
       return o[1] ? FS.h("span", { class: "wind-bar__part wind-dot--" + o[0], "data-grow": o[1] }) : null;
     });
@@ -174,16 +175,16 @@
   var statusTextEl = document.getElementById("map-count");
   var statusSubEl = document.getElementById("map-status-sub");
   var statusIconEl = statusEl && statusEl.querySelector(".map-status__icon");
-  var ICONS = { ok: "✓", maybe: "?", high: "!", no: "×" };
-  var RATING_KEYS = { ok: "ok", maybe: "maybe", high: "high", no: "no" };
+  var ICONS = { ok: "✓", maybe: "?", high: "!", no: "×", dark: "☾" };
+  var RATING_KEYS = { ok: "ok", maybe: "maybe", high: "high", no: "no", dark: "dark" };
   var DIRECTION_KEYS = { N: "N", NE: "NE", E: "E", SE: "SE", S: "S", SW: "SW", W: "W", NW: "NW" };
   function renderStatus(sum, shownText) {
     if (!statusEl) return;
     var rating = null, text = shownText;
     if (sum) {
       var c = sum.counts;
-      rating = c.ok ? "ok" : c.maybe ? "maybe" : c.high ? "high" : "no";
-      text = c.ok ? c.ok + " " + FS.t("summary.ok") : c.maybe ? c.maybe + " " + maybeLabel(c.maybe) : FS.t("home.statusNone");
+      rating = c.ok ? "ok" : c.maybe ? "maybe" : c.high ? "high" : c.no ? "no" : "dark";
+      text = c.ok ? c.ok + " " + FS.t("summary.ok") : c.maybe ? c.maybe + " " + maybeLabel(c.maybe) : rating === "dark" ? FS.t("home.statusDark") : FS.t("home.statusNone");
     }
     statusEl.className = "map-status__pill" + (rating ? " map-status__pill--" + rating : "");
     statusIconEl.textContent = rating ? ICONS[rating] : "";
@@ -244,7 +245,9 @@
       // «Nå» for et sted med værstasjon: den ferske målingen teller som på stedssiden (wind.js rateNow), og vinden
       // som vises, er da den målte, merket «målt».
       var m = windSlot === "0" ? stationMeasurement(site.id, now) : null;
-      var assessed = W.rateNow(site, wind, m && m.wind, rules, m && m.steady);
+      // Timen nå vurderes for tidspunktet nå, de andre for hele timen i varselet (mørkt bare når hele timen er natt).
+      var assessed = windSlot === "0" ? W.rateNow(site, wind, m && m.wind, rules, m && m.steady, now)
+        : { result: W.rateAt(site, wind, rules, Date.parse(forecast.times[index]), W.stepAt(forecast.times, index)), basis: "forecast" };
       var rating = assessed.result;
       if (assessed.basis === "measured") wind = { dir: m.wind.dir, speed: m.wind.speed, gust: m.wind.gust, rain: wind.rain, measured: true };
       result[site.id] = { wind: wind, rating: rating.rating, reasons: rating.reasons, codes: rating.codes };
@@ -1081,7 +1084,7 @@
   var nowButton = document.getElementById("timeline-now");
   var barEl = document.getElementById("timeline-bar");
   var daysEl = document.getElementById("timeline-days");
-  var BAR_COLORS = { ok: "var(--wind-ok)", maybe: "var(--wind-maybe)", high: "var(--wind-high)", no: "var(--wind-no)" };
+  var BAR_COLORS = { ok: "var(--wind-ok)", maybe: "var(--wind-maybe)", high: "var(--wind-high)", no: "var(--wind-no)", dark: "var(--wind-dark)" };
   function renderTimeline(ids) {
     if (!timelineEl) return;
     var now = Date.now(), ahead = forecast && !stale ? W.hoursAhead(forecast.times, now) : [];
@@ -1107,7 +1110,7 @@
       ids.forEach(function (id) {
         var wind = W.windAt(forecast, id, a.index);
         if (!wind) return;
-        var r = W.rateWind(byId[id], wind, rules).rating;
+        var r = W.rateAt(byId[id], wind, rules, Date.parse(forecast.times[a.index]), W.stepAt(forecast.times, a.index)).rating;
         if (!best || RATINGS[r].order < RATINGS[best].order) best = r;
       });
       var step = W.stepAt(forecast.times, a.index) / 3600000;

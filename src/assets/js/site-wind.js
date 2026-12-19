@@ -25,7 +25,7 @@
     forecast.sites[data.site.id] = data.series;
   }
   // Symbolet i sirkelen foran hver vurdering, så vurderingen ikke hviler på farge alene.
-  var ICONS = { ok: "✓", maybe: "?", high: "!", no: "×", none: "–" };
+  var ICONS = { ok: "✓", maybe: "?", high: "!", no: "×", dark: "☾", none: "–" };
   var block = el.closest(".block--now");
   // Samme dom som merke i bildet øverst (site.njk), så den ses før man ruller. Ikke uten vurdering.
   // Bygd med DOM-metoder, ikke innerHTML, så ingenting fra dataene tolkes som HTML. Den første delen er dommen:
@@ -73,7 +73,7 @@
       return;
     }
     var m = measurement(now);
-    var assessed = W.rateNow(data.site, wind, m && m.wind, data.rules, m && m.steady);
+    var assessed = W.rateNow(data.site, wind, m && m.wind, data.rules, m && m.steady, now);
     var rating = assessed.result;
     renderCards(now);
     renderChart(now);
@@ -136,7 +136,7 @@
     for (var i = start; i >= 0 && i < Math.min(forecast.times.length, start + 12); i++) {
       var wind = W.windAt(forecast, data.site.id, i);
       if (!wind) continue;
-      var rating = W.rateWind(data.site, wind, data.rules).rating;
+      var rating = W.rateAt(data.site, wind, data.rules, Date.parse(forecast.times[i]), W.stepAt(forecast.times, i)).rating;
       var li = make("li", "hour-card hour-card--" + rating + (i === start ? " hour-card--now" : ""));
       var bar = make("span", "hour-card__bar");
       var fill = bar.appendChild(make("i"));
@@ -181,7 +181,7 @@
       var wind = W.windAt(forecast, data.site.id, i);
       var col = make("span", "wind-chart__col" + (i === start ? " wind-chart__col--now" : ""));
       if (wind) {
-        var rating = W.rateWind(data.site, wind, data.rules).rating;
+        var rating = W.rateAt(data.site, wind, data.rules, ms, W.stepAt(forecast.times, i)).rating;
         var gust = make("span", "wind-chart__gust wind-chart--" + rating);
         gust.style.height = Math.min(100, ((wind.gust != null ? wind.gust : wind.speed) / MAX_MS) * 100) + "%";
         var bar = make("span", "wind-chart__bar wind-chart--" + rating);

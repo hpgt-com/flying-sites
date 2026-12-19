@@ -638,6 +638,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 .results__ring--maybe { border: 3px solid var(--wind-maybe); }
 .results__ring--high { border: 3px solid var(--wind-high); }
 .results__ring--no { border: 3px solid var(--wind-no); }
+.results__ring--dark { border: 3px solid var(--wind-dark); }
 .results__ring .rose { display: block; }
 .results__ring .rose .sector--wind-edge { stroke: none; }
 /* Rosen beholder de lyse fargene i mørkt tema, som på kartet. */
@@ -682,11 +683,12 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 .rating-chip--ok { background: color-mix(in srgb, var(--wind-ok) 16%, var(--card)); color: color-mix(in srgb, var(--wind-ok) 45%, var(--text)); }
 .rating-chip--maybe { background: color-mix(in srgb, var(--wind-maybe) 16%, var(--card)); color: color-mix(in srgb, var(--wind-maybe) 45%, var(--text)); }
 .rating-chip--high { background: color-mix(in srgb, var(--wind-high) 16%, var(--card)); color: color-mix(in srgb, var(--wind-high) 45%, var(--text)); }
-.rating-chip--no { background: var(--surface); color: var(--muted); }
+.rating-chip--no, .rating-chip--dark { background: var(--surface); color: var(--muted); }
 .rating-chip--ok > span { background: var(--wind-ok); }
 .rating-chip--maybe > span { background: var(--wind-maybe); color: #1C2B33; }
 .rating-chip--high > span { background: var(--wind-high); }
 .rating-chip--no > span { background: var(--wind-no); }
+.rating-chip--dark > span { background: var(--wind-dark); }
 
 
 .disclaimer { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--muted); }
@@ -715,6 +717,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 .map-status__pill--ok .map-status__icon { background: var(--wind-ok); }
 .map-status__pill--maybe .map-status__icon { background: var(--wind-maybe); color: #1C2B33; }
 .map-status__pill--high .map-status__icon { background: var(--wind-high); }
+.map-status__pill--dark .map-status__icon { background: var(--wind-dark); }
 .map-info {
   display: flex; flex-direction: column; gap: 8px; width: min(360px, 100%); max-height: calc(var(--map-h) - 60px); overflow-y: auto; padding: 10px 12px;
   border-radius: 12px; border: 1px solid var(--line); background: var(--card); box-shadow: 0 4px 18px rgba(28, 43, 51, 0.3); font-size: 14px; line-height: 1.45;
@@ -1075,6 +1078,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 .hero__status[data-rating="ok"] { --r: var(--wind-ok); }
 .hero__status[data-rating="maybe"] { --r: var(--wind-maybe); }
 .hero__status[data-rating="high"] { --r: var(--wind-high); }
+.hero__status[data-rating="dark"] { --r: var(--wind-dark); }
 .hero__status a {
   display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 9px; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--r);
   font-size: 15px; font-weight: 700; color: color-mix(in srgb, var(--r) 40%, #1C2B33); text-decoration: none;
@@ -1105,6 +1109,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 .block--now[data-rating="ok"], .hour-card--ok { --r: var(--wind-ok); }
 .block--now[data-rating="maybe"], .hour-card--maybe { --r: var(--wind-maybe); }
 .block--now[data-rating="high"], .hour-card--high { --r: var(--wind-high); }
+.block--now[data-rating="dark"], .hour-card--dark { --r: var(--wind-dark); }
 .block--now[data-rating="none"] { --r: var(--line); }
 .block--now, .hour-card { --rs: color-mix(in srgb, var(--r) 16%, var(--card)); --rt: color-mix(in srgb, var(--r) 45%, var(--text)); }
 .site-page__body .block.block--now { border-top: 6px solid var(--r); }
@@ -1148,6 +1153,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 .wind-chart--maybe { background: var(--wind-maybe); }
 .wind-chart--high { background: var(--wind-high); }
 .wind-chart--no { background: var(--wind-no); }
+.wind-chart--dark { background: var(--wind-dark); }
 .wind-chart__axis { display: flex; gap: 2px; font-size: 11px; color: var(--muted); }
 .wind-chart__tick { flex: 1; overflow: visible; white-space: nowrap; }
 .wind-chart__key { margin: 0; font-size: 12px; color: var(--muted); }
@@ -1400,6 +1406,8 @@ body:has(.lightbox[open]) { overflow: hidden; }
   --wind-maybe: #D99A1E;
   --wind-high: #C62828;
   --wind-no: #7F9396;
+  /* «Mørkt»: natt etter NLF, uansett vind (wind.js rateAt). Mørk blå, så den skiller seg fra grått «Passer ikke». */
+  --wind-dark: #3D4A70;
 }
 /* Fargeblindvennlige farger (menyvalg): Okabe–Ito, blått i stedet for grønt. */
 :root[data-cvd="on"] {
@@ -1413,12 +1421,13 @@ body:has(.lightbox[open]) { overflow: hidden; }
 .rose-marker__ring--maybe { border: 3.5px solid var(--wind-maybe); }
 .rose-marker__ring--high { border: 3.5px solid var(--wind-high); }
 .rose-marker__ring--no { border: 3.5px solid var(--wind-no); }
+.rose-marker__ring--dark { border: 3.5px solid var(--wind-dark); }
 /* Tynn mørk kant utenfor vindringen, så gult og grått også skiller seg fra kartet (minst 3:1). */
-.rose-marker__ring--ok, .rose-marker__ring--maybe, .rose-marker__ring--high, .rose-marker__ring--no {
+.rose-marker__ring--ok, .rose-marker__ring--maybe, .rose-marker__ring--high, .rose-marker__ring--no, .rose-marker__ring--dark {
   box-shadow: 0 0 0 1px rgba(28, 43, 51, 0.85), 0 1px 4px rgba(28, 43, 51, 0.45);
 }
 /* Ikke bare farge: steder som ikke passer eller har for mye vind, vises litt mindre. */
-.rose-marker__ring--high, .rose-marker__ring--no { transform: scale(0.85); }
+.rose-marker__ring--high, .rose-marker__ring--no, .rose-marker__ring--dark { transform: scale(0.85); }
 /* Sektoren vinden kommer fra i markørene: fra midten ut til ringen, uten hvit kant (roseSvg, edge). */
 .rose-marker .rose .sector--wind-edge { stroke: none; }
 /* Fargestolpe i statuskortet: fordelingen av vurderinger. */
@@ -1436,11 +1445,13 @@ body:has(.lightbox[open]) { overflow: hidden; }
 .rose .sector--wind-maybe { fill: var(--wind-maybe); }
 .rose .sector--wind-high { fill: var(--wind-high); }
 .rose .sector--wind-no { fill: var(--wind-no); }
+.rose .sector--wind-dark { fill: var(--wind-dark); }
 .wind-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; margin-right: 6px; vertical-align: -1px; }
 .wind-dot--ok { background: var(--wind-ok); }
 .wind-dot--maybe { background: var(--wind-maybe); }
 .wind-dot--high { background: var(--wind-high); }
 .wind-dot--no { background: var(--wind-no); }
+.wind-dot--dark { background: var(--wind-dark); }
 .wind-legend { flex-direction: row; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; margin-top: 8px; }
 .wind-legend .wind-dot { margin-right: 0; }
 .wind-legend__arrow { flex-basis: 100%; color: var(--muted); }
