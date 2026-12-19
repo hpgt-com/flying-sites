@@ -32,6 +32,7 @@ Har du fått tilgang til repoet, begynn med [CONTRIBUTING.md](CONTRIBUTING.md).
 | [docs/architecture.md](docs/architecture.md) | Hvordan siden henger sammen, med diagrammer: kilder, bygget, nettleseren, språk, publisering, funksjoner og hva som er planlagt. |
 | [docs/site-files.md](docs/site-files.md) | Formatet på stedsfilene: alle felt, tekst, nivå, bilder, tegning og oversettelse. |
 | [docs/decisions/](docs/decisions/README.md) | Beslutningsnotater (Architecture Decision Records): de viktige valgene, hvorfor de ble tatt og hva som ble valgt bort. |
+| [docs/reviews/](docs/reviews/2026-12-teknisk-gjennomgang.md) | Tekniske gjennomganger: styrker, forbedringspunkter og veikart, med vurderingen av Azure. |
 | [docs/operations.md](docs/operations.md) | Fremgangsmåter: nytt flysted, gjennomgang, statussiden, vindvarsel, luftrom, bilder, statistikk, nytt språk, kontoer og hemmeligheter, runbook, katastrofegjenoppretting og feilsøking. |
 | [SPEC.md](SPEC.md) | Spesifikasjonen: hva siden viser, og hvordan. |
 | [SECURITY.md](SECURITY.md) | Sikkerhet: rapportering av sårbarheter, CSP, kodeskanning og GitHub-innstillinger. |
@@ -72,7 +73,7 @@ hvert flysted.
 Krever [Node.js](https://nodejs.org) 26 eller nyere (`.nvmrc`, `engines` i `package.json`).
 
 ```bash
-npm ci
+npm ci --ignore-scripts
 npm start
 ```
 

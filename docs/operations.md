@@ -138,7 +138,7 @@ lenger peker dit.
 - `https://data.hpgt.com/v1/status.json` (`workers/data/src/health.js`) viser for hver kilde når den sist kjørte, sist
   lyktes og siste feil, og hvor lang tid kjøringene tar (`lastMs`, `avgMs` som glidende snitt, `maxMs` den tregeste i
   dag: en feil på 20 000 ms er et tidsavbrudd, en suksess på 8 000 en treg kilde). For hvert datasett viser den når det
-  sist ble skrevet og om det er innenfor grensen (varsel 60 min, stasjoner 15, høydevind 90, verifisering 90), hvilke
+  sist ble skrevet og om det er innenfor grensen (varsel 60 min, stasjoner 15, høydevind 90, verifisering 90, nært prognosenett 400, vidt prognosenett 760), hvilke
   startsteder varselet og høydevinden mangler, og siste arkiverte dag per stasjonskilde. `"ok": false` når et datasett
   er for gammelt.
 - «Helsesjekk for datatjenesten» (`health.yml`) sjekker den utenfra hver time. Når noe er galt, åpner den saken
