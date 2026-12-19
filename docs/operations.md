@@ -103,6 +103,26 @@ merket `noindex`. Den viser per sted:
   tidsplanen, og `/v1/forecast.json`). For Holfuy lokalt legges `HOLFUY_KEY=…` i `workers/data/.dev.vars` (ignoreres
   av Git).
 
+## Hva ligger i Git, og hva gjør ikke
+
+Git er fasiten for alt som kan ligge der. Det som gjelder flere av klubbens repoer, ligger i det private repoet
+[hpgt-com/operations](https://github.com/hpgt-com/operations) og endres med pull request der. Resten settes for hånd og
+står i dette dokumentet, så det ikke blir glemt.
+
+| I Git (endres med pull request) | Utenfor Git (settes for hånd, beskrevet her) |
+|---|---|
+| Innhold, kode, bygg og publisering (`.github/workflows/`) | Hemmelighetene i Cloudflare og verdiene i GitHub-miljøene |
+| Workerne `flysteder`, `data` og `flysteder-editor` (`wrangler.toml`), også bindingene til R2, D1 og rate limiting | De egne domenene på Workerne (flysteder, data, flysteder-admin) |
+| Sikkerhetshodene (`src/headers.njk`, `workers/editor/public/_headers`) | R2-bøttene, D1-databasen og Access-applikasjonene (krever rettigheter for hele kontoen) |
+| DNS, sertifikatutstedere, soneinnstillinger og brannmurregelen for data.hpgt.com: OpenTofu i `infra/hpgt.com/` i operations | Turnstile-widgeten |
+| Regelsettet for `main`, påkrevde sjekker, miljøene og hemmelighetenes navn: `github.json` i operations (`scripts/apply-settings.mjs` der) | GitHub-appene og hvor de er installert |
+| Utløpsdatoene for tokens og nøkler: `expiry.json` i operations («Utløper snart» varsler 45 dager før) | UptimeRobot, GoatCounter og Backblaze |
+| Navnene som kan få sertifikat: `certificates.json` i operations | |
+
+En ny påkrevd sjekk, et nytt miljø, en ny hemmelighet i GitHub eller et nytt token med utløpsdato krever derfor også
+en pull request i operations, ellers melder den ukentlige revisjonen der avvik. Det samme gjelder et nytt vertsnavn
+under hpgt.com.
+
 ## Siden på Cloudflare
 
 flysteder.hpgt.com serveres av Cloudflare (Workers static assets, Workeren `flysteder`, `workers/site/wrangler.toml`),
@@ -132,13 +152,16 @@ lenger peker dit.
   `data`, lagt til for hånd i Cloudflare (Workers & Pages → data → Settings → Domains & Routes → Add → Custom domain →
   `data.hpgt.com`); Cloudflare lager DNS-posten og sertifikatet. Den står ikke i `wrangler.toml`, fordi
   publiseringstokenet bare kan publisere Workeren og ikke kan lage DNS-poster, og publiseringer lar den være som den er.
-- **Grense per adresse (for hånd, i sonen hpgt.com):** Security → WAF → Rate limiting rules → én regel «data.hpgt.com
-  per IP»: `http.host eq "data.hpgt.com"`, 60 forespørsler per 10 sekunder per IP, handling Block i 10 sekunder.
-  Gratisplanen har én slik regel. Den hindrer at én adresse bruker opp Workerens 100 000 forespørsler i døgnet, som
-  ville stoppet siden for alle. En vanlig sidevisning bruker under 10, og kartet spør etter piloter hvert 10. sekund.
-- **Browser Cache TTL (for hånd):** Caching → Configuration → Browser Cache TTL: «Respect Existing Headers». Ellers
-  setter Cloudflare `max-age=14400` på svar fra Workerens buffer. Workeren setter hodet på nytt selv (`cache.js`,
-  `live.js`), så dette er en ekstra sikring.
+- **Brannmurregel (OpenTofu i hpgt-com/operations):** regelen «data.hpgt.com: ukjente metoder og stier» i
+  `infra/hpgt.com/terraform.tfvars` slipper bare gjennom adressene under `/v1/` og metodene GET, HEAD, OPTIONS, POST og
+  PUT. Forespørsler som stoppes der, når ikke Workeren og teller ikke mot de 100 000 i døgnet. En ny adresse utenfor
+  `/v1/` må legges inn der først. Endres med pull request i operations, ikke i dashbordet.
+- **Ingen grense per IP i sonen:** gratisplanen har én regel for rate limiting, og den brukes av konkurranse.hpgt.com.
+  Skjemaene har egne grenser i Workeren (`CSP_LIMIT`, `REPORT_LIMIT`), og datasettene caches. En adresse som henter
+  datasettene svært ofte, kan derfor bruke av døgnkvoten. Cloudflare varsler på e-post ved 90 %.
+- **Browser Cache TTL** er «Respect Existing Headers» (`browser_cache_ttl = 0` i operations). Med standardverdien
+  satte Cloudflare `max-age=14400` på svar fra Workerens buffer. Workeren setter også hodet selv (`cache.js`,
+  `live.js`).
 
 ## Helsesjekk for datatjenesten
 
