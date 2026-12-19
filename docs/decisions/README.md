@@ -16,4 +16,3 @@ gjør endringen. Et notat redigeres ikke i etterkant; det erstattes av et nytt, 
 | [0007](0007-external-data-merged-automatically.md) | PR-ene med luftrom, kraftlinjer og hindre merges automatisk | Vedtatt |
 | [0008](0008-scaling-to-all-launches.md) | Fra 68 flysteder til alle startene: forsiden og varselet for området man ser på | Foreslått |
 | [0009](0009-site-editor.md) | Flystedene redigeres i en egen app med kart og vindrose, som lager pull request | Foreslått |
-| [0010](0010-azure-immutable-backup.md) | Azure som ekstra, uforanderlig sikkerhetskopi | Foreslått (konsept) |
