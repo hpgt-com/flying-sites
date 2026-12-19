@@ -163,6 +163,17 @@ async function createIssue(env, issue, now) {
   return d && Number.isInteger(d.number) && ISSUE_URL.test(d.html_url) ? { number: d.number, url: d.html_url } : null;
 }
 
+// Hvordan siste forsøk på å lage en sak gikk, under REPORT_HEALTH i lageret. Statusen viser det som kilden «report»
+// (index.js status), så health.yml melder fra når saker ikke har kunnet lages på et døgn, som for de andre kildene.
+export const REPORT_HEALTH = "report-health";
+async function noteHealth(store, change) {
+  try {
+    await store.putState(REPORT_HEALTH, { ...((await store.getState(REPORT_HEALTH)) ?? {}), ...change });
+  } catch (err) {
+    console.warn(`report-health: ${err.message}`);
+  }
+}
+
 // Svaret på POST /v1/report: { status, body }. store: for dagens telling. siteNames som for checkReport.
 export async function handleReport(request, env, store, siteNames, now = Date.now()) {
   if (!env.TURNSTILE_SECRET || !hasApp(env)) return { status: 503, body: { error: "not-configured" } };
@@ -186,13 +197,16 @@ export async function handleReport(request, env, store, siteNames, now = Date.no
     report.imageBase = new URL(request.url).origin;
   }
   let issue;
+  const at = new Date(now).toISOString();
   try {
     issue = await createIssue(env, issueFor(report, now), now);
   } catch (err) {
     console.warn(`report: ${err.message}`);
     await store.releaseReport(day, who);
+    await noteHealth(store, { errorAt: at, error: err.message.slice(0, 200) });
     return { status: 502, body: { error: "github" } };
   }
+  await noteHealth(store, { ok: at });
   const uploads = report.images.length ? await uploadsFor(env, report.id, report.images.length, now) : undefined;
   return { status: 200, body: { ok: true, ...(issue ? { issue: issue.number, url: issue.url } : {}), ...(uploads ? { uploads } : {}) } };
 }

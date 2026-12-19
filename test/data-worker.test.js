@@ -403,6 +403,9 @@ function reportStore() {
       return "ok";
     },
     releaseReport: async (day, who) => { const c = counts[day]; c.n -= 1; if (who) c.ips[who] -= 1; },
+    state: {},
+    async getState(key) { return this.state[key] ?? null; },
+    async putState(key, value) { this.state[key] = value; },
   };
 }
 
@@ -454,6 +457,8 @@ test("rapport: trenger begge hemmelighetene, Turnstile for vårt vertsnavn og JS
     const before = store.counts["2026-10-18"].n;
     assert.equal((await reportMod.handleReport(req(body, "198.51.100.9"), env, store, names, NOW)).status, 502);
     assert.equal(store.counts["2026-10-18"].n, before);
+    const h = store.state[reportMod.REPORT_HEALTH];
+    assert.ok(h.ok && h.errorAt && /500/.test(h.error), "feilen lagres, så statusen og health.yml melder fra");
     github = 201;
     store.counts["2026-10-18"].n = reportMod.DAILY_LIMIT;
     assert.equal((await reportMod.handleReport(req(body, "192.0.2.1"), env, store, names, NOW)).status, 429, "døgngrensen for alle");
@@ -547,8 +552,12 @@ test("live: svar fra cachen når den er fersk, ellers spørres OGN, 503 når OGN
     const sites = [{ lat: 68.8, lon: 16.5 }];
     const first = await (await liveMod.handleLive(sites, NOW, cache)).json();
     assert.equal(first.items[0].name, "Pilot");
-    await liveMod.handleLive(sites, NOW, cache);
+    // Cloudflare kan bytte ut cache-control i bufferen med sonens Browser Cache TTL.
+    const stored = store.get("https://data.hpgt.com/v1/live.json");
+    store.set("https://data.hpgt.com/v1/live.json", new Response(await stored.clone().text(), { headers: { ...Object.fromEntries(stored.headers), "cache-control": "public, max-age=14400" } }));
+    const again = await liveMod.handleLive(sites, NOW, cache);
     assert.equal(calls, 1, "det andre svaret kom fra cachen");
+    assert.equal(again.headers.get("cache-control"), `public, max-age=${liveMod.CACHE_SECONDS}`, "nettleseren får bufferens egen tid");
     fail = true;
     assert.equal((await liveMod.handleLive(sites, NOW, null)).status, 503);
     const empty = new Map();

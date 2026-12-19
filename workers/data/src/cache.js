@@ -19,7 +19,7 @@ export function cacheKey(request) {
 const staleKey = (key) => new Request(`${key.url}?stale`);
 
 // En kopi av et svar med disse hodene satt.
-function withHeaders(res, headers) {
+export function withHeaders(res, headers) {
   const h = new Headers(res.headers);
   for (const [k, v] of Object.entries(headers)) h.set(k, v);
   return new Response(res.body, { status: res.status, headers: h });
@@ -31,7 +31,9 @@ function withHeaders(res, headers) {
 export async function cached(cache, request, ctx, make) {
   const key = cacheKey(request);
   const hit = cache && (await cache.match(key));
-  if (hit) return hit;
+  // Cloudflare kan bytte ut cache-control i et svar fra bufferen med sonens «Browser Cache TTL» (fire timer). Da ville
+  // nettleseren holdt på dataene i timevis, så hodet settes på nytt.
+  if (hit) return withHeaders(hit, { "cache-control": `public, max-age=${CACHE_SECONDS}` });
   let res;
   try {
     res = await make();

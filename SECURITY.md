@@ -60,7 +60,12 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   lagres bare som en hash med et salt for dagen, og slettes med tellingen dagen etter. Teksten legges inn i saken i
   en kodeblokk, så den ikke kan legge til lenker, bilder eller @-omtaler. Sakene lages av klubbens GitHub-app, som
   bare er installert på dette repoet og bare har Issues: read and write; den private nøkkelen er en hemmelighet i
-  Cloudflare, og hver rapport får et token som varer i en time (`workers/data/src/github-app.js`).
+  Cloudflare, og hver rapport får et token som varer i en time (`workers/data/src/github-app.js`). Om GitHub tar
+  imot sakene, vises i `/v1/status.json` som kilden `report`, så helsesjekken melder fra om skjemaet slutter å virke.
+- Alle svar fra datatjenesten har `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `nosniff`
+  og HSTS (`max-age=31536000; includeSubDomains`), og datasettene får høyst 60 sekunder i nettleserens buffer, også
+  når svaret kommer fra Cloudflares buffer (`cache.js`). Én adresse kan ikke bruke opp Workerens døgnkvote: en
+  WAF-regel i sonen begrenser `data.hpgt.com` per IP (se «Adressen til datatjenesten» i `docs/operations.md`).
 - Varselet fra datatjenesten brukes bare når det har den ventede formen (tider som strenger, rader med tall eller
   null; `isNewerForecast` i `wind.js`), og det tolkes aldri som HTML.
 - Service workeren (`lib/service-worker.js`) lagrer bare sidens egne sider og filer, og kartflisene fra Kartverket
