@@ -169,12 +169,18 @@ deltakerne i konkurransen ser, aldri endres herfra:
    HPGT», **Personal Microsoft accounts only**, Web-svaradressen `https://hpgt.cloudflareaccess.com/cdn-cgi/access/callback`,
    den valgfrie påstanden `email` i ID-tokenet, Microsoft Graph delegert `openid`, `email`, `profile` og `User.Read`,
    og samme hjemmeside, personvernlenke og logo som hos Google. Hemmeligheten («Cloudflare Access») varer 24 måneder.
+   Registreringen (alt unntatt hemmeligheten og logoen) er kode i `infra/entra/` i operations og endres der.
 6. Cloudflare Zero Trust → Integrations → Identity providers → **OpenID Connect** (ikke «Azure AD»), navnet
    «Microsoft», med PKCE og adressene for personlige kontoer:
    `https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize`, `…/consumers/oauth2/v2.0/token` og
    `https://login.microsoftonline.com/consumers/discovery/v2.0/keys`.
 7. I de to Access-appene: Google, Microsoft og engangskoden som innloggingsmetoder, uten automatisk videresending, så
    innloggingssiden viser alle tre.
+8. Cloudflare Zero Trust → Reusable components → Custom pages → Access login page: navnet «HPGT», logoen
+   `https://flysteder.hpgt.com/assets/img/icon-512.png`, overskriften «Logg inn hos HPGT», bunnteksten
+   «Harstad Hang- og Paragliderklubb», bakgrunn `#F3F5F4` og tekst `#1C2B33` (fargene på nettstedet). Gjelder alle
+   Access-appene i kontoen, også admin-sidene til konkurransen. Deltakerne i konkurransen logger inn i Workeren og ser
+   ikke siden. En helt egen side (HTML) krever et betalt Zero Trust-abonnement.
 
 Hvorfor bare personlige Microsoft-kontoer: competition bruker `common` og sjekker selv at e-postadressen er bekreftet
 (personlig konto eller `xms_edov`, beslutning 0010 der). Access gjør ikke den sjekken, så med `common` kunne hvem som
