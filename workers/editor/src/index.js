@@ -8,6 +8,7 @@
 //   GET    /api/site?id=…          et sted fra main, for redigering
 //   GET    /api/proposals          åpne forslag fra appen
 //   POST   /api/proposal           et forslag: endring, nytt sted eller fjerning
+//   POST   /api/bulk               et forslag for flere steder: nivå, kategorier, kursplass, region, status
 //   GET    /api/people             personene med tilgang (eiere)
 //   POST   /api/people             legg til eller endre en person (eiere)
 //   DELETE /api/people?email=…     fjern en person (eiere)
@@ -16,7 +17,7 @@
 import { accessEmail } from "./access.js";
 import { whoIs, listPeople, savePerson, removePerson, recentLog } from "./people.js";
 import { github, githubConfigured, openProposals } from "./github.js";
-import { propose, loadSite } from "./proposals.js";
+import { propose, proposeBulk, loadSite } from "./proposals.js";
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
@@ -89,6 +90,12 @@ export async function handle(request, env, now = Date.now()) {
     const body = await readJson(request);
     if (body.error) return json({ error: "Ugyldig forespørsel" }, body.error);
     const r = await propose(env, gh, who, body.value, now);
+    return json(r.body, r.status);
+  }
+  if (path === "/api/bulk" && request.method === "POST") {
+    const body = await readJson(request);
+    if (body.error) return json({ error: "Ugyldig forespørsel" }, body.error);
+    const r = await proposeBulk(env, gh, who, body.value, now);
     return json(r.body, r.status);
   }
   return json({ error: "Ukjent adresse" }, 404);

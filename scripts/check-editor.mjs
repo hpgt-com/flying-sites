@@ -21,6 +21,7 @@ if (!fs.existsSync(`${ROOT}/sites.json`)) {
   console.error("Kjør `node scripts/build-editor.mjs` først.");
   process.exit(1);
 }
+const siteIndex = JSON.parse(fs.readFileSync(`${ROOT}/sites.json`, "utf8"));
 const csp = fs.readFileSync(`${ROOT}/_headers`, "utf8").match(/Content-Security-Policy: (.*)/)[1];
 const axeSource = fs.readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml" };
@@ -58,6 +59,10 @@ async function run({ bypassCSP }) {
     if (u.origin === origin && u.pathname === "/api/me") return route.fulfill({ json: { email: "god@example.org", name: "Kari", role: "approver", regions: [], github: true } });
     if (u.origin === origin && u.pathname === "/api/proposals") return route.fulfill({ json: { proposals: [] } });
     if (u.origin === origin && u.pathname === "/api/site") return route.fulfill({ json: site });
+    if (u.origin === origin && u.pathname === "/api/bulk") {
+      sent.push(JSON.parse(route.request().postData()));
+      return route.fulfill({ json: { ok: true, url: "https://github.com/hpgt-com/flying-sites/pull/2", number: 2, count: 2 } });
+    }
     if (u.origin === origin && u.pathname === "/api/proposal") {
       sent.push(JSON.parse(route.request().postData()));
       return route.fulfill({ json: { ok: true, url: "https://github.com/hpgt-com/flying-sites/pull/1", number: 1 } });
@@ -163,6 +168,30 @@ async function run({ bypassCSP }) {
   await context.close();
 }
 
+// Flere steder: velg to, sett nivå og legg til en kategori, og bare de feltene sendes, med verdiene tabellen viste.
+{
+  const { page, errors, sent, context } = await run({ bypassCSP: false });
+  await page.click(".top__nav a[href='#/flere']");
+  await page.waitForSelector(".bulk__table tbody tr[data-id]");
+  const ids = await page.locator(".bulk__table tbody tr[data-id]").evaluateAll((rs) => rs.slice(0, 2).map((r) => r.dataset.id));
+  for (const id of ids) await page.locator(`tr[data-id="${id}"] .bulk__pick input`).check();
+  await page.selectOption("select[aria-label='Sett nivå']", "PP3");
+  await page.selectOption("select[aria-label='Legg til kategori']", "SPG");
+  await page.click("text=Bruk på valgte");
+  check((await page.locator(".bulk__review li").count()) === 2 && /Endret på 2 steder/.test(await page.locator(".sendbar__text").innerText()),
+    "«Sett for valgte» endrer de to valgte stedene og viser dem i listen og nederst");
+  await page.locator("#bulk-send .actions button").click();
+  await page.waitForSelector("#bulk-send .status--ok");
+  const b = sent.at(-1);
+  const rows = Object.fromEntries(siteIndex.sites.map((x) => [x.id, x]));
+  check(b && b.changes.length === 2 && b.changes.every((c) => c.set.level === "PP3" && c.set.categories.includes("SPG")
+    && c.expect.level === rows[c.id].level && JSON.stringify(c.expect.categories) === JSON.stringify(rows[c.id].categories)
+    && Object.keys(c.set).every((k) => ["level", "categories"].includes(k))) && /Endret nivå og kategorier på 2 steder/.test(b.summary),
+    "forslaget for flere steder sender bare nivå og kategorier, med verdiene som sto i tabellen");
+  check(errors.length === 0, `ingen feil i konsollen for flere steder${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+  await context.close();
+}
+
 // axe-core, sprøytet inn utenfra (derfor uten CSP).
 {
   const { page, context } = await run({ bypassCSP: true });
@@ -178,6 +207,15 @@ async function run({ bypassCSP }) {
   const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ["violations"] }));
   for (const v of violations) found.add(`${v.id} (${v.nodes.length}): ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
   check(found.size === 0, `ingen brudd fra axe, med forhåndsvisningen${found.size ? `: ${[...found].join(", ")}` : ""}`);
+  await page.click(".top__nav a[href='#/flere']");
+  await page.waitForSelector(".bulk__table tbody tr[data-id]");
+  await page.locator(".bulk__table tbody .bulk__pick input").first().check();
+  await page.selectOption("select[aria-label='Sett nivå']", "PP3");
+  await page.click("text=Bruk på valgte");
+  const bulkFound = new Set();
+  const bulkAxe = await page.evaluate(() => window.axe.run(document, { resultTypes: ["violations"] }));
+  for (const v of bulkAxe.violations) bulkFound.add(`${v.id} (${v.nodes.length}): ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
+  check(bulkFound.size === 0, `ingen brudd fra axe på «Endre flere steder»${bulkFound.size ? `: ${[...bulkFound].join(", ")}` : ""}`);
   await context.close();
 }
 

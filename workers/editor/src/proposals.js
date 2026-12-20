@@ -5,6 +5,9 @@
 //   et forslag aldri skriver over en endring som har kommet på main i mellomtiden (409).
 // - new: et nytt sted, alltid som kladd (status: draft).
 // - remove: fjerner mappen til stedet. Bare for godkjennere og eiere.
+// - bulk (proposeBulk): de samme få feltene på flere steder i én pull request, for eksempel nivå eller kategorier.
+//   Appen sender verdiene den viste (expect), og et sted der en av dem er endret på main i mellomtiden, stopper forslaget
+//   (409), så ingenting skrives over. Endringer i andre felt på main er ikke i veien.
 //
 // Workeren håndhever det skjemaet i nettleseren ikke kan: rollen (status og «gjennomgått»), regionene, feltene appen
 // ikke endrer (luftrommet fra arbeidsflyten airspace.yml og gangrutene), og de samme reglene som bygget
@@ -184,6 +187,112 @@ export async function propose(env, gh, who, input, now = Date.now()) {
   const verb = { edit: "endring", new: "nytt sted", remove: "fjerne sted" }[action];
   await audit(env, who.email, `Forslag: ${verb}`, id, pr.url);
   return { status: 200, body: { ok: true, url: pr.url, number: pr.number } };
+}
+
+// --- Flere steder ---
+
+// Høyst så mange steder i ett forslag. Hvert sted er ett kall til GitHub, og en Worker har et tak på kallene.
+export const MAX_BULK = 40;
+// Feltene som kan endres på flere steder samtidig. status (og dermed reviewed) bare for godkjennere.
+export const BULK_KEYS = ["level", "categories", "training_site", "region", "status"];
+
+const norm = (v) => JSON.stringify(v === undefined ? null : v);
+const show = (v) => (v === undefined || v === null || v === "" ? "–" : Array.isArray(v) ? (v.length ? v.join(", ") : "–")
+  : v === true ? "ja" : v === false ? "nei" : plain(v, 60));
+
+// Setter verdiene i set på en kopi av front matter. Tom verdi betyr «ingen» (level: null, categories: []).
+export function applyBulk(data, set, who, now) {
+  const out = clone(data);
+  for (const [key, value] of Object.entries(set)) {
+    if (key === "level") out.level = value === "" || value == null ? null : value;
+    else if (key === "categories") out.categories = Array.isArray(value) ? [...new Set(value)] : [];
+    else if (key === "training_site") out.training_site = value === true;
+    else if (key === "region") out.region = String(value ?? "").trim();
+    else if (key === "status") {
+      if (value === "draft") { out.status = "draft"; delete out.reviewed; }
+      else if (value === "reviewed" && out.status !== "reviewed") {
+        out.status = "reviewed";
+        out.reviewed = { by: plain(who.name, 80) || who.email, date: new Date(now).toISOString().slice(0, 10) };
+      }
+    }
+  }
+  return out;
+}
+
+// Behandler et forslag for flere steder: { changes: [{ id, set, expect }], summary, source }. Gir { status, body }.
+export async function proposeBulk(env, gh, who, input, now = Date.now()) {
+  const list = input?.changes;
+  if (!Array.isArray(list) || !list.length) return { status: 400, body: { error: "Velg minst ett sted" } };
+  if (list.length > MAX_BULK) return { status: 400, body: { error: `Høyst ${MAX_BULK} steder i ett forslag` } };
+  const summary = String(input?.summary ?? "").trim();
+  if (summary.length < 10 || summary.length > 2000) return { status: 400, body: { error: "Skriv hva du endrer og hvorfor (10–2000 tegn)" } };
+  const source = String(input?.source ?? "").trim().slice(0, 1000);
+  if (JSON.stringify(input).length > MAX_TEXT) return { status: 413, body: { error: "Forslaget er for stort" } };
+  const ids = new Set();
+  for (const c of list) {
+    const id = String(c?.id ?? "");
+    if (!SITE_ID.test(id) || ids.has(id)) return { status: 400, body: { error: `Ugyldig eller dobbel id «${plain(id, 40)}»` } };
+    ids.add(id);
+    const keys = isObject(c.set) ? Object.keys(c.set) : [];
+    if (!keys.length || keys.some((k) => !BULK_KEYS.includes(k))) return { status: 400, body: { error: `Ugyldige felt for «${id}». Disse kan endres: ${BULK_KEYS.join(", ")}` } };
+    if (keys.includes("status") && !canApprove(who)) return { status: 403, body: { error: "Bare godkjennere kan endre status" } };
+    if (!isObject(c.expect) || keys.some((k) => !(k in c.expect))) return { status: 400, body: { error: `Mangler verdiene appen viste for «${id}»` } };
+  }
+  if ((await proposalsToday(env, who.email, now)) >= MAX_PER_DAY) return { status: 429, body: { error: `Høyst ${MAX_PER_DAY} forslag i døgnet` } };
+
+  const rows = [], changes = [], conflicts = [], errors = [];
+  for (const c of list) {
+    const file = await readFile(gh, sitePath(c.id, "nb"));
+    if (!file) return { status: 404, body: { error: `Stedet «${c.id}» finnes ikke på main` } };
+    const current = parseSiteFile(file.text);
+    const name = current.data.name ?? c.id;
+    if (!coversRegion(who, current.data.region)) return { status: 403, body: { error: `Du har ikke tilgang til regionen til ${plain(name, 40)}` } };
+    const changed = Object.keys(c.set).filter((k) => norm(c.expect[k]) !== norm(k === "status" ? current.data.status : current.data[k]));
+    if (changed.length) {
+      conflicts.push({ id: c.id, name, current: Object.fromEntries(BULK_KEYS.map((k) => [k, current.data[k] ?? null])) });
+      continue;
+    }
+    const data = applyBulk(current.data, c.set, who, now);
+    if (!coversRegion(who, data.region)) return { status: 403, body: { error: `Du har ikke tilgang til regionen «${plain(data.region, 40)}»` } };
+    errors.push(...validateFrontMatter(data, c.id).map((e) => `${name}: ${e}`));
+    const keys = changedKeys(current.data, data);
+    if (!keys.length) continue;
+    changes.push({ path: sitePath(c.id, "nb"), text: formatSiteFile(data, current.body, current.style) });
+    rows.push({ id: c.id, name, keys, before: current.data, after: data });
+  }
+  if (conflicts.length) {
+    return { status: 409, body: { error: `${conflicts.map((x) => x.name).join(", ")} er endret på main siden listen ble lastet. Verdiene er oppdatert; se over og send igjen.`, conflicts } };
+  }
+  if (errors.length) return { status: 422, body: { error: "Forslaget følger ikke reglene for stedsfilene", errors } };
+  if (!rows.length) return { status: 400, body: { error: "Ingen endringer å sende" } };
+
+  const author = plain(who.name, 80) || "en redaktør";
+  const safety = rows.some((r) => r.keys.includes("level"));
+  const body = [
+    `Forslag fra redigeringsappen for ${rows.length} steder, sendt av ${author} (${ROLE_TITLES[who.role].toLowerCase()}).`,
+    "",
+    "| Sted | Endring |",
+    "|---|---|",
+    ...rows.map((r) => `| ${plain(r.name, 60)} (\`${r.id}\`) | ${r.keys.filter((k) => k !== "reviewed").map((k) => `${k}: ${show(r.before[k])} → ${show(r.after[k])}`).join("; ").replace(/\|/g, "/")} |`),
+    "",
+    "## Hva og hvorfor",
+    "",
+    fenced(summary),
+    source ? "\n## Kilde\n\n" + fenced(source) : null,
+    "",
+    "## Berører vind, luftrom eller sikkerhet?",
+    "",
+    safety ? "Ja: `level` (nivået som kreves). Les endringen nøye før fletting." : "Nei, ifølge feltene som er endret.",
+  ].filter((l) => l !== null).join("\n");
+  const s = plain(summary.split("\n")[0], 60);
+  const pr = await createPullRequest(gh, {
+    branch: branchName("flere-steder", now),
+    title: `Flysteder (${rows.length})${s ? `: ${s}` : ""}`.slice(0, 110),
+    body,
+    changes,
+  });
+  await audit(env, who.email, "Forslag: flere steder", rows.map((r) => r.id).join(", ").slice(0, 500), pr.url);
+  return { status: 200, body: { ok: true, url: pr.url, number: pr.number, count: rows.length } };
 }
 
 // Et sted slik appen viser det: verdiene og teksten på norsk og engelsk, med sha-ene som base for et forslag.

@@ -1,6 +1,6 @@
 // Gjør klar de statiske filene til redigeringsappen (workers/editor/public), før publisering:
 //
-// - sites.json: listen over stedene (id, navn, region, kommune, status) og kodene skjemaet bruker (retninger,
+// - sites.json: listen over stedene (id, navn, region, kommune, status, nivå, kategorier, kursplass) og kodene skjemaet bruker (retninger,
 //   kategorier, nivåer, kilder), fra flystedsfilene og lib/site-rules.js. Selve stedet hentes fra main når det åpnes.
 // - vendor/leaflet: kartet, fra den samme låste versjonen som nettstedet bruker.
 // - tt.js: Trusted Types-policyene fra nettstedet (src/assets/js/trusted-types.js), som slipper gjennom HTML-en Leaflet lager.
@@ -17,7 +17,8 @@ import { DIRECTIONS, CATEGORIES, LEVELS } from "../lib/site-constants.js";
 
 const OUT = "workers/editor/public";
 const sites = readSites()
-  .map(({ id, data }) => ({ id, name: data.name, region: data.region ?? "", municipality: data.municipality ?? "", status: data.status }))
+  .map(({ id, data }) => ({ id, name: data.name, region: data.region ?? "", municipality: data.municipality ?? "", status: data.status,
+    level: data.level ?? null, categories: data.categories ?? [], training_site: data.training_site === true }))
   .sort((a, b) => a.name.localeCompare(b.name, "nb"));
 const regions = [...new Set(sites.map((s) => s.region).filter(Boolean))].sort((a, b) => a.localeCompare(b, "nb"));
 fs.writeFileSync(`${OUT}/sites.json`, JSON.stringify({ sites, regions, codes: { DIRECTIONS, CATEGORIES, LEVELS, SOURCES, STATUSES } }) + "\n");

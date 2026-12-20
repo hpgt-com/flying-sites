@@ -264,3 +264,30 @@ th { font-weight: 600; color: var(--muted); font-size: 14px; }
 .auto__facts button.ghost { min-height: 32px; color: var(--link); text-decoration: underline; }
 .coords { margin: 4px 0 8px; }
 .coords > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--link); font-weight: 600; font-size: 15px; }
+
+/* Flere steder: filtrene, «Sett for valgte» og tabellen. Endrede celler er markert som de endrede delene i skjemaet. */
+.card__link { margin-left: auto; font: 600 15px/1.2 var(--font-body); }
+.bulk__filters, .bulk__set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.bulk__filters input[type="search"] { flex: 1 1 14rem; }
+.bulk__set { padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+.bulk__set strong { margin-right: 4px; }
+.bulk__set select, .bulk__filters select { width: auto; }
+.filter-changed { gap: 6px; }
+.bulk__scroll { overflow-x: auto; margin: 0 -20px; }
+.bulk__table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.bulk__table th, .bulk__table td { padding: 6px 10px; text-align: left; vertical-align: middle; border-top: 1px solid var(--line-soft); }
+.bulk__table thead th { border-top: 0; color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.bulk__table th[scope="row"] { font-weight: 600; }
+.bulk__table th[scope="row"] small { display: block; color: var(--muted); font-weight: 400; font-size: 13px; }
+.bulk__table select { width: auto; min-height: 36px; }
+.bulk__pick { width: 44px; padding-left: 20px !important; }
+.bulk__table tr.is-picked { background: var(--bg); }
+.bulk__cell.is-changed { box-shadow: inset 3px 0 0 var(--fjord); }
+.bulk__was { display: block; color: var(--muted); font-size: 12px; }
+.bulk__review { margin: 0; padding-left: 18px; }
+.filter-changed { display: inline-flex; align-items: center; margin: 0; min-height: 44px; }
+@media (max-width: 40rem) {
+  .bulk__set select, .bulk__filters select { flex: 1 1 calc(50% - 8px); min-width: 0; }
+  .bulk__set strong { flex-basis: 100%; }
+  .bulk__scroll { margin: 0 -16px; }
+}

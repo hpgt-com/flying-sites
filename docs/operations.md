@@ -104,6 +104,15 @@ til repoet leser den (gjerne en godkjenner som kjenner stedet), og fletter når 
 den endrer vind, farer, landinger, posisjoner eller nivå. Har noen endret stedet på `main` etter at det ble åpnet,
 avvises forslaget, og det må lastes inn på nytt.
 
+**Flere steder samtidig:** «Flere steder» er en tabell over stedene (en redaktør ser bare sine regioner), med søk og
+filter på region og nivå. Man velger steder og bruker «Sett for valgte» for nivå, kategorier (legg til eller fjern),
+kursplass, region og, for godkjennere, status; nivået og kursplassen kan også endres direkte i tabellen. Endrede celler
+merkes med den gamle verdien under, og alt sendes som én pull request (`POST /api/bulk`) med en tabell over hva som er
+endret på hvert sted. Høyst 40 steder i ett forslag, siden Workeren leser hvert sted fra GitHub. Verdiene i tabellen er
+fra `sites.json` (appen publiseres på nytt når en stedsfil endres på `main`), og appen sender verdiene den viste. Står
+det noe annet på `main` for et av stedene, avvises forslaget, tabellen får de nye verdiene, og man sender igjen.
+Endringer i andre felt på `main` er ikke i veien. Retninger, farer, posisjoner og tekst endres på hvert sted for seg.
+
 **Det appen ikke endrer:** luftrommet (arbeidsflyten for luftrom), gangrutene (GPX), bildene og tegningen. De endres i
 repoet som før. Bilder fra medlemmer kommer via «Meld fra».
 

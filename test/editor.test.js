@@ -68,7 +68,7 @@ function fakeGitHub(files) {
     if (method === "POST" && p === "/git/blobs") { const s = `b${++n}`; repo.blobs.set(s, Buffer.from(body.content, "base64").toString()); return json({ sha: s }); }
     if (method === "POST" && p === "/git/trees") {
       const t = new Map(repo.trees.get(body.base_tree));
-      for (const e of body.tree) { if (e.sha === null) t.delete(e.path); else t.set(e.path, repo.blobs.get(e.sha)); }
+      for (const e of body.tree) { if (e.sha === null) t.delete(e.path); else t.set(e.path, e.content ?? repo.blobs.get(e.sha)); }
       const s = `t${++n}`; repo.trees.set(s, t); return json({ sha: s });
     }
     if (method === "POST" && p === "/git/commits") { const s = `c${++n}`; repo.commits.set(s, { tree: body.tree, message: body.message }); return json({ sha: s }); }
@@ -249,6 +249,56 @@ test("et nytt sted blir en kladd i sin egen mappe, og id-en kan ikke tas to gang
   const again = await call(env, "POST", "/api/proposal", { email: "red@example.org", body: { action: "new", id: "sollifjellet", nb: { ...nb, data: { ...nb.data, id: "sollifjellet" } }, summary: "Et sted til med samme id" } });
   assert.equal(again.status, 409);
   assert.equal((await call(env, "POST", "/api/proposal", { email: "red@example.org", body: { action: "new", id: "../x", nb, summary: "Ugyldig id for mappen" } })).status, 400);
+});
+
+test("flere steder: ett forslag, bare feltene som endres, og stopp når main er endret", async () => {
+  const ABERG = fs.readFileSync("src/sites/abergsaksla/index.md", "utf8");
+  const { env, gh } = setup({ files: { "src/sites/sollifjellet/index.md": SOLLI, "src/sites/abergsaksla/index.md": ABERG } });
+  addPerson(env, "red@example.org", "editor");
+  addPerson(env, "andoy@example.org", "editor", "Andøya");
+  addPerson(env, "god@example.org", "approver");
+  const solli = parseSiteFile(SOLLI).data, aberg = parseSiteFile(ABERG).data;
+  const changes = [
+    { id: "sollifjellet", set: { level: "PP3", categories: ["PG", "SPG"] }, expect: { level: solli.level ?? null, categories: solli.categories ?? null } },
+    { id: "abergsaksla", set: { level: "PP3" }, expect: { level: aberg.level ?? null } },
+  ];
+  const send = (email, body) => call(env, "POST", "/api/bulk", { email, body: { summary: "Nivå etter klubbmøtet 2026", ...body } });
+
+  // Feil felt, status uten å være godkjenner, og en region man ikke har.
+  assert.equal((await send("red@example.org", { changes: [{ id: "sollifjellet", set: { name: "X" }, expect: { name: "Sollifjellet" } }] })).status, 400);
+  assert.equal((await send("red@example.org", { changes: [{ id: "sollifjellet", set: { status: "draft" }, expect: { status: "reviewed" } }] })).status, 403);
+  assert.equal((await send("andoy@example.org", { changes })).status, 403);
+  assert.equal((await send("red@example.org", { changes: [{ id: "sollifjellet", set: { level: "PP9" }, expect: { level: solli.level ?? null } }] })).status, 422);
+  // Verdien appen viste, er ikke den på main lenger: ingenting sendes, og de nye verdiene kommer tilbake.
+  const stale = await send("red@example.org", { changes: [{ ...changes[0], expect: { level: "PP1", categories: solli.categories ?? null } }] });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.conflicts[0].current.level, solli.level ?? null);
+  assert.equal(gh.repo.pulls.length, 0);
+
+  const r = await send("red@example.org", { changes });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.count, 2);
+  const pr = gh.repo.pulls[0];
+  assert.match(pr.head.ref, /^rediger\/flere-steder-\d{14}-[0-9a-f]{6}$/);
+  assert.match(pr.title, /^Flysteder \(2\): Nivå etter klubbmøtet 2026/);
+  assert.match(pr.body, /\| Sollifjellet \(`sollifjellet`\) \| .*level: PP2 → PP3/);
+  assert.match(pr.body, /Ja: `level`/);
+  const files = gh.branchFiles(pr);
+  for (const [path, text] of [["src/sites/sollifjellet/index.md", SOLLI], ["src/sites/abergsaksla/index.md", ABERG]]) {
+    const before = parseSiteFile(text).data, after = parseSiteFile(files.get(path)).data;
+    assert.equal(after.level, "PP3");
+    assert.ok(changedKeys(before, after).every((k) => ["level", "categories"].includes(k)), path);
+  }
+
+  // En godkjenner kan sette status; «gjennomgått» får navn og dato.
+  const g = await send("god@example.org", { changes: [{ id: "abergsaksla", set: { status: "reviewed" }, expect: { status: aberg.status } }] });
+  if (aberg.status === "reviewed") assert.equal(g.status, 400);
+  else {
+    assert.equal(g.status, 200, JSON.stringify(g.body));
+    const after = parseSiteFile(gh.branchFiles(gh.repo.pulls[1]).get("src/sites/abergsaksla/index.md")).data;
+    assert.equal(after.reviewed.by, "Kari Pilot");
+    assert.match(String(after.reviewed.date), /^\d{4}-\d{2}-\d{2}$/);
+  }
 });
 
 test("hjelperne: felt appen ikke endrer, og oversettelser uten tomme felt", () => {
