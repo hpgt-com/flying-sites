@@ -389,7 +389,7 @@
   // Delene følger stedssiden: toppen (navnet, nøkkeltallene og vindrosen), teksten, «Før du starter», «Start og landing»,
   // «Adkomst» og «Lenker».
   var SECTIONS = [["topp", "Toppen"], ["tekst", "Tekst"], ["farer", "Før du starter"], ["start", "Start og landing"],
-    ["adkomst", "Adkomst"], ["lenker", "Lenker"], ["send", "Send"]];
+    ["adkomst", "Adkomst"], ["lenker", "Lenker"], ["bilder", "Bilder"], ["send", "Send"]];
   function titleOfSection(sid) { var x = SECTIONS.filter(function (y) { return y[0] === sid; })[0]; return x && x[1]; }
   function section(sid, title, intro) {
     var kids = Array.prototype.slice.call(arguments, 3);
@@ -892,16 +892,33 @@
         else delete d.reviewed;
       }
       if (!Object.keys(t.access).length) delete t.access;
-      return { action: isNew ? "new" : "edit", id: d.id, base: site.base, nb: { data: d, body: from.body[0] }, en: { data: t, body: from.body[1] },
+      var out = { action: isNew ? "new" : "edit", id: d.id, base: site.base, nb: { data: d, body: from.body[0] }, en: { data: t, body: from.body[1] },
         summary: proposal.summary, source: proposal.source };
+      if (uploads.length) {
+        out.images = uploads.map(function (u, i) { return { kind: u.kind, direction: u.kind === "takeoff" ? u.direction || null : null, photographer: u.photographer, file: "image" + i }; });
+        out.images_license = imageLicense.ok;
+      }
+      return out;
+    }
+    // Med bilder sendes forslaget som multipart, med bildene som filer (se readProposal i Workeren).
+    function post(body) {
+      if (!body.images) return api("POST", "/api/proposal", body);
+      var form = new FormData();
+      form.append("proposal", JSON.stringify(body));
+      uploads.forEach(function (u, i) { form.append("image" + i, u.blob, "image" + i + ".jpg"); });
+      return fetch("/api/proposal", { method: "POST", credentials: "same-origin", body: form }).then(function (r) {
+        return r.json().catch(function () { return { error: r.status === 413 ? "Bildene er for store til å sendes samlet." : null }; })
+          .then(function (d) { d.status = r.status; d.okay = r.ok; return d; });
+      });
     }
     function send(body, button) {
       button.disabled = true;
-      status(sendStatus, "info", "Sender …");
-      api("POST", "/api/proposal", body).then(function (d) {
+      status(sendStatus, "info", body.images ? "Sender forslaget med " + body.images.length + (body.images.length === 1 ? " bilde" : " bilder") + " …" : "Sender …");
+      post(body).then(function (d) {
         button.disabled = false;
         if (d.okay) {
           if (body.action !== "remove") baseline = snapshot();
+          if (body.images) { clearUploads(); imageNote.hidden = false; }
           store.drop(id);
           changed();
           sendStatus.replaceChildren("Forslaget er sendt: ", h("a", { href: d.url, target: "_blank", rel: "noopener" }, "pull request #" + d.number),
@@ -921,6 +938,100 @@
     } }, "Foreslå å fjerne stedet");
 
     launchFields();
+
+    // Bildene: de som ligger i mappen på main, og nye som sendes med i samme forslag. Nettleseren skalerer dem ned og
+    // lager en ny JPEG; Workeren fjerner all metadata (også GPS) og skriver inn fotografen og lisensen.
+    var IMAGE_KINDS = [["overview", "Oversiktsbilde"], ["takeoff", "Start"], ["landing", "Landing"], ["landing-spg", "Landing bare for SPG"]];
+    var DIRS = [["", "Ingen retning"], ["N", "Nord"], ["NE", "Nordøst"], ["E", "Øst"], ["SE", "Sørøst"], ["S", "Sør"], ["SW", "Sørvest"], ["W", "Vest"], ["NW", "Nordvest"]];
+    var MAX_IMAGES = 3, MAX_SIDE = 2560, MAX_BYTES = 2 * 1024 * 1024;
+    var uploads = [];
+    var imageLicense = { ok: false };
+    var imageNote = h("p", { class: "status status--ok", hidden: true }, "Bildene er sendt med forslaget. De vises her når det er flettet.");
+    var imageStatus = h("div", { role: "status" });
+    var uploadList = h("div", { class: "uploads" });
+    var licenseBox = h("label", { class: "field--row upload-license" }, h("input", { type: "checkbox", onchange: function (e) { imageLicense.ok = e.target.checked; changed(); } }),
+      h("span", null, "Jeg tok bildene selv, eller har lov fra fotografen, og de publiseres under CC BY-NC 4.0 med fotografens navn."));
+    var fileInput = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/heic", multiple: true, class: "visually-hidden", tabindex: "-1", "aria-label": "Velg bilder", onchange: function (e) {
+      addFiles(Array.prototype.slice.call(e.target.files || [])); e.target.value = "";
+    } });
+    var addButton = h("button", { type: "button", onclick: function () { fileInput.click(); } }, "Legg til bilder");
+    function kindTitle(field, category, direction) {
+      var t = field === "overview" ? "Oversiktsbilde" : field === "takeoff" ? "Start" : category === "SPG" ? "Landing for SPG" : "Landing";
+      var d = DIRS.filter(function (x) { return direction && x[0] === direction; })[0];
+      return d ? t + " mot " + d[1].toLowerCase() : t;
+    }
+    function existingImages() {
+      var list = site.images || [];
+      if (!list.length) return h("p", { class: "hint" }, isNew ? "Et nytt sted har ingen bilder ennå." : "Stedet har ingen bilder ennå.");
+      return h("ul", { class: "thumbs" }, list.map(function (img) {
+        var name = img.path.split("/").pop();
+        return h("li", null, h("a", { href: "https://github.com/hpgt-com/flying-sites/blob/main/" + img.path, target: "_blank", rel: "noopener" },
+          h("img", { src: "https://raw.githubusercontent.com/hpgt-com/flying-sites/main/" + img.path, alt: kindTitle(img.field, img.category, img.direction), loading: "lazy" })),
+        h("span", null, kindTitle(img.field, img.category, img.direction) + (img.nr > 1 ? " (" + img.nr + ")" : "")), h("small", null, name));
+      }));
+    }
+    // Skalerer ned til høyst 2560 px og 2 MB, og snur bildet riktig vei etter kameraets retning.
+    function shrink(file) {
+      return createImageBitmap(file, { imageOrientation: "from-image" }).then(function (bmp) {
+        var scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+        var w = Math.round(bmp.width * scale), hh = Math.round(bmp.height * scale);
+        var canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = hh;
+        canvas.getContext("2d").drawImage(bmp, 0, 0, w, hh);
+        if (bmp.close) bmp.close();
+        function encode(q) {
+          return new Promise(function (res) { canvas.toBlob(res, "image/jpeg", q); }).then(function (blob) {
+            if (!blob) throw new Error("encode");
+            return blob.size <= MAX_BYTES || q <= 0.5 ? blob : encode(q - 0.1);
+          });
+        }
+        return encode(0.86).then(function (blob) { return { blob: blob, width: w, height: hh }; });
+      });
+    }
+    function addFiles(files) {
+      var room = MAX_IMAGES - uploads.length;
+      if (files.length > room) status(imageStatus, "error", "Høyst " + MAX_IMAGES + " bilder i ett forslag. Send flere i et nytt forslag.");
+      else clearImageStatus();
+      imageNote.hidden = true;
+      files.slice(0, Math.max(0, room)).reduce(function (chain, file) {
+        return chain.then(function () {
+          status(imageStatus, "info", "Gjør klar " + file.name + " …");
+          return shrink(file).then(function (r) {
+            uploads.push({ name: file.name, url: URL.createObjectURL(r.blob), blob: r.blob, width: r.width, height: r.height, size: r.blob.size,
+              kind: uploads.length || (site.images || []).length ? "takeoff" : "overview", direction: "", photographer: me.name || "" });
+            clearImageStatus();
+          }).catch(function () {
+            status(imageStatus, "error", file.name + " kunne ikke leses. Bruk JPEG eller PNG (bilder fra iPhone kan lagres som JPEG først).");
+          });
+        });
+      }, Promise.resolve()).then(function () { drawUploads(); changed(); });
+    }
+    function clearImageStatus() { imageStatus.className = ""; imageStatus.replaceChildren(); }
+    function clearUploads() {
+      uploads.forEach(function (u) { URL.revokeObjectURL(u.url); });
+      uploads = [];
+      drawUploads();
+    }
+    function drawUploads() {
+      uploadList.replaceChildren.apply(uploadList, uploads.map(function (u, i) {
+        var dir = h("label", { class: "field", hidden: u.kind !== "takeoff" }, h("span", null, "Retningen du starter mot"),
+          h("select", { onchange: function (e) { u.direction = e.target.value; changed(); } }, DIRS.map(function (d) { return h("option", { value: d[0], selected: d[0] === u.direction }, d[1]); })));
+        return h("div", { class: "upload" },
+          h("img", { src: u.url, alt: "Nytt bilde: " + u.name }),
+          h("div", { class: "upload__fields" },
+            h("label", { class: "field" }, h("span", null, "Hva viser bildet?"),
+              h("select", { onchange: function (e) { u.kind = e.target.value; dir.hidden = u.kind !== "takeoff"; changed(); } },
+                IMAGE_KINDS.map(function (k) { return h("option", { value: k[0], selected: k[0] === u.kind }, k[1]); }))),
+            dir,
+            h("label", { class: "field" }, h("span", null, "Fotograf"),
+              h("input", { type: "text", value: u.photographer, maxlength: "80", oninput: function (e) { u.photographer = e.target.value; } })),
+            h("small", { class: "hint" }, u.width + " × " + u.height + " px, " + (u.size / 1024 / 1024).toFixed(1) + " MB. Metadata og GPS fjernes før bildet lagres."),
+            h("button", { type: "button", class: "ghost", onclick: function () { URL.revokeObjectURL(u.url); uploads.splice(i, 1); drawUploads(); changed(); } }, "Fjern")));
+      }));
+      licenseBox.hidden = !uploads.length;
+      addButton.disabled = uploads.length >= MAX_IMAGES;
+    }
+    drawUploads();
 
     // Endringene: hva som er endret siden stedet ble åpnet, per kort, i en linje nederst med «Se over og send».
     var KEY_SECTION = { name: "topp", id: "topp", region: "topp", municipality: "topp", level: "topp", season: "topp", categories: "topp",
@@ -958,6 +1069,7 @@
           });
         });
         if (now.body[0] !== baseline.body[0] || now.body[1] !== baseline.body[1]) set.tekst = true;
+        if (uploads.length) set.bilder = true;
         changedSections = SECTIONS.map(function (x) { return x[0]; }).filter(function (x) { return set[x]; });
         main.querySelectorAll("[data-section]").forEach(function (el) {
           var on = changedSections.indexOf(el.getAttribute("data-section")) >= 0;
@@ -975,17 +1087,20 @@
         sendbar.classList.toggle("sendbar--dirty", n > 0);
         drawPreview();
         // Kladden i nettleseren: lagres mens det er endringer, og fjernes når alt er som i filen igjen.
-        if (n) {
+        // Bildene lagres ikke i nettleseren (de er for store), bare resten.
+        var textChanged = changedSections.filter(function (x) { return x !== "bilder"; }).length;
+        if (textChanged) {
           var p = payload();
           saved = store.set(id, { at: Date.now(), base: site.base, nb: p.nb, en: p.en, summary: proposal.summary, source: proposal.source });
           keepStale = false;
         } else { if (!keepStale) store.drop(id); saved = false; }
-        barSaved.hidden = !(n && saved);
+        barSaved.hidden = !(textChanged && saved);
       });
     }
     var saved = false, keepStale = !!site.staleDraft;
     // Spør bare før man går fra endringer som ikke kunne lagres i nettleseren (privat modus o.l.).
-    dirty = function () { return !!changedSections.length && !saved; };
+    // Bildene lagres ikke i nettleseren, så da spør den alltid.
+    dirty = function () { return (!!changedSections.length && !saved) || uploads.length > 0; };
 
     // Menyen over skjemaet, som raden under bildet på stedssiden: hopper til en del, viser delen man er i, og merker
     // delene som er endret.
@@ -1135,6 +1250,11 @@
         (data.access.routes || []).length ? h("p", { class: "readonly" }, "Gangrutene (GPX) endres i repoet sammen med filene, ikke her.") : null,
         listSection("parking", { inline: true })),
       listSection("links"),
+      section("bilder", "Bilder", "Bildene på stedssiden. Nye bilder sendes med i det samme forslaget som resten av endringene.",
+        existingImages(), imageNote,
+        h("div", { class: "subsection" }, h("h3", { class: "subhead" }, "Nye bilder"),
+          h("p", { class: "hint" }, "Oversiktsbilde nr. 1 er hovedbildet for stedet. Velg «Start» med retningen du starter mot, så havner bildet ved riktig start."),
+          uploadList, licenseBox, h("div", { class: "actions" }, addButton, fileInput), imageStatus)),
       section("send", "Send forslaget", null, reviewList,
         field("Hva endrer du, og hvorfor?", proposal, "summary", { type: "textarea", keepEmpty: true, ref: function (el) { summaryInput = el; }, hint: "Vises i pull requesten. Ikke skriv telefonnummer eller annet som ikke skal være offentlig." }),
         field("Kilde (valgfritt)", proposal, "source", { keepEmpty: true, hint: "For eksempel «befaring 12.6.2027» eller en lenke." }),

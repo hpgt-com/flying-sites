@@ -127,7 +127,7 @@ stedssidene, statussiden, de åpne datafilene og sitemap. Tårnsiden lages rett 
 | Stedsdata | `src/sites/<id>/index.md` | Front matter (strukturerte data) og Markdown-tekst. Se [site-files.md](site-files.md). |
 | Validering | `lib/validation.js` | Ukjente nøkler, ugyldige retninger, nivåer og kategorier, feil navngitte bilder, manglende gangruter. Feil stopper bygget. |
 | Gangruter | `lib/gpx.js` | Lengde, stigning, tid i bevegelse og høydeprofil. Høyder fra Kartverket, mellomlagret per fil i `src/_data/cache/elevations/`. |
-| Bilder | `lib/images.js`, `lib/site-images.js` | WebP/JPEG i 400–2400 px uten metadata, med fotograf og lisens innebygd. Bildene finnes ut fra filnavnet. |
+| Bilder | `lib/images.js`, `lib/site-images.js`, `lib/repo-image-name.js`, `lib/photo-xmp.js` | WebP/JPEG i 400–2400 px uten metadata, med fotograf og lisens innebygd. Bildene finnes ut fra filnavnet. Filnavnene og XMP-en er uten Node-moduler, så redigeringsappen bruker de samme. |
 | Luftrom | `lib/airspace.js`, `lib/airspace-profile.js`, `scripts/update-airspace.mjs` | openAIP per start, «taket» over starten og høydeprofilen, merknader fra stedsfilen. Kartlaget bruker `region.geojson`. |
 | Kraftlinjer og hindre | `lib/obstacles.js`, `scripts/update-obstacles.mjs` | NVEs luftledninger og vindturbiner, og lavspentlinjer, heiser og master fra OpenStreetMap, i området 25 km rundt stedene (NVEs master bare innenfor 1,5 km fra hvert sted), som fliser på 0,25° × 0,5° med en indeks. Kopieres til `/assets/obstacles/` for kartlaget; ingenting beregnes i bygget. |
 | Høydevind | `lib/windgram.js`, `lib/weather/open-meteo.js` | Rutenettet til «Vind over starten»: vind for hver 250 m, grenselag, skybase, skyer, regn, sol og vindkast per time. |

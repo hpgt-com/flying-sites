@@ -5,7 +5,7 @@ import js from "@eslint/js";
 
 // Navnene nettleserskriptene deler via globalThis (src/assets/js), og det sidene og Leaflet gir dem.
 const browserGlobals = {
-  window: "readonly", document: "readonly", navigator: "readonly", location: "readonly", history: "readonly",
+  window: "readonly", createImageBitmap: "readonly", document: "readonly", navigator: "readonly", location: "readonly", history: "readonly",
   fetch: "readonly", Request: "readonly", Response: "readonly", Headers: "readonly", URL: "readonly", URLSearchParams: "readonly",
   AbortController: "readonly", AbortSignal: "readonly", setTimeout: "readonly", clearTimeout: "readonly", setInterval: "readonly",
   clearInterval: "readonly", requestAnimationFrame: "readonly", cancelAnimationFrame: "readonly", console: "readonly",
@@ -32,9 +32,9 @@ export default [
   // Node: byggingen, skriptene, testene og datatjenesten (ES-moduler).
   {
     files: ["lib/**/*.js", "scripts/**/*.mjs", "test/**/*.{js,mjs}", "workers/data/src/**/*.js", "workers/editor/src/**/*.js", "eleventy.config.js", "eslint.config.js", "src/_data/**/*.js", "src/**/*.11ty.js", "src/**/*.11tydata.js", ".htmlvalidate.mjs"],
-    languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: {
+    languageOptions: { ecmaVersion: 2025, sourceType: "module", globals: {
       process: "readonly", console: "readonly", Buffer: "readonly", URL: "readonly", URLSearchParams: "readonly", fetch: "readonly",
-      Request: "readonly", Response: "readonly", Headers: "readonly", FormData: "readonly", AbortSignal: "readonly", AbortController: "readonly",
+      Request: "readonly", Response: "readonly", Headers: "readonly", FormData: "readonly", Blob: "readonly", AbortSignal: "readonly", AbortController: "readonly",
       setTimeout: "readonly", clearTimeout: "readonly", setInterval: "readonly", clearInterval: "readonly", TextEncoder: "readonly",
       TextDecoder: "readonly", crypto: "readonly", globalThis: "readonly", structuredClone: "readonly", performance: "readonly",
       caches: "readonly", queueMicrotask: "readonly", Intl: "readonly", btoa: "readonly", atob: "readonly",

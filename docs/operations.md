@@ -90,7 +90,7 @@ sjekkene og den samme gjennomgangen som andre endringer. Ingenting publiseres fr
 **Daglig bruk:** Logg inn med Google eller engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
 vindrosen, og skriv hvorfor under «Send» (hva som er endret, fylles inn). Skjemaet følger stedssiden: Toppen (navnet,
 nøkkeltallene, vindrosen og, for godkjennere, «gjennomgått»), Tekst, Før du starter, Start og landing (kartet, startene
-per vindretning og landingene), Adkomst og Lenker, med en rad med lenker til delene øverst, som på stedssiden.
+per vindretning og landingene), Adkomst, Lenker og Bilder, med en rad med lenker til delene øverst, som på stedssiden.
 Kommunen og høydene hentes fra Kartverket når startpunktet eller hovedlandingen flyttes i
 kartet (et nytt sted får startpunktet ved et klikk i kartet), og regionen settes fra kommunen når alle stedene i
 kommunen har samme region; ellers velger man den. Det finnes ingen felt for kommunen og høydene, og koordinatene kan
@@ -117,8 +117,19 @@ fra `sites.json` (appen publiseres på nytt når en stedsfil endres på `main`),
 det noe annet på `main` for et av stedene, avvises forslaget, tabellen får de nye verdiene, og man sender igjen.
 Endringer i andre felt på `main` er ikke i veien. Retninger, farer, posisjoner og tekst endres på hvert sted for seg.
 
-**Det appen ikke endrer:** luftrommet (arbeidsflyten for luftrom), gangrutene (GPX), bildene og tegningen. De endres i
-repoet som før. Bilder fra medlemmer kommer via «Meld fra».
+**Bilder:** «Bilder» viser bildene i mappen på `main` (hentet fra `raw.githubusercontent.com`, som er tillatt i CSP-en),
+og «Legg til bilder» tar opptil 3 bilder i ett forslag (flere i neste forslag; det holder Workeren innenfor 10 ms
+CPU-tid på gratisplanen). For hvert bilde velger man hva det viser (oversiktsbilde,
+start med retningen man starter mot, landing eller landing for SPG) og fotografen, som er navnet til den som er logget
+inn med mindre man skriver et annet, og man krysser av for at bildene kan publiseres under CC BY-NC 4.0. Nettleseren
+skalerer bildet ned til høyst 2560 px og 2 MB og lager en ny JPEG (bilder fra iPhone må være JPEG, eller kunne leses av
+nettleseren). Workeren fjerner all metadata, også GPS, skriver fotografen og lisensen inn i bildet, gir det navnet
+etter [konvensjonen](site-files.md#bilder) med neste ledige nummer, og legger det i samme pull request som resten av
+endringene. Bildene sendes som filer (multipart), ikke som base64 i JSON. De lagres ikke i nettleseren før de er sendt.
+Et forslag kan ha bare bilder.
+
+**Det appen ikke endrer:** luftrommet (arbeidsflyten for luftrom), gangrutene (GPX) og tegningen. De endres i repoet
+som før. Bilder fra medlemmer uten tilgang til appen kommer via «Meld fra».
 
 **Utseendet** er det samme som på nettstedet. `scripts/build-editor.mjs` lager `theme.css` fra fargene i `:root` i
 `src/assets/css/styles.css`, med mørkt tema etter innstillingen på enheten, og kopierer Barlow-skriftene og ikonet ved
@@ -682,6 +693,8 @@ npm run images -- ~/Bilder/flysteder        # importerer alle bilder som er navn
 npm run images -- elgen landing bilde.jpg    # ett bilde for et sted
 npm run images                               # sjekker og krymper alle bildene i repoet
 ```
+
+Uten repoet: last opp bildene under «Bilder» i [redigeringsappen](#redigeringsappen), som gjør det samme.
 
 Navngiving før import: `Storlitinden_Takeoff_SE_1_DSC04968.jpg`, `Storlitinden_Landing_1_DSC05012.jpg`,
 `Storlitinden_Overview_1_DJI_0042.jpg`. Se [SPEC.md](../SPEC.md#innhold). Standard fotograf og lisens settes i

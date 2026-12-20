@@ -1,7 +1,8 @@
 // Sjekk av redigeringsappen (workers/editor/public) i Chromium (Playwright), uten nett: sidene serveres herfra med CSP-en
 // fra _headers (også Trusted Types), og /api/* og kartflisene besvares av skriptet. Et sted åpnes fra filene i repoet,
 // en godkjenner legger til en vindretning og en fare og sender, og forslaget skal bare endre det som ble endret. Også
-// menyen, merkingen av endringer, varselet om startretninger som mangler i vindrosen og spørsmålet før man går fra endringer.
+// menyen, merkingen av endringer, varselet om startretninger som mangler i vindrosen, spørsmålet før man går fra endringer
+// og opplasting av bilder.
 // Til slutt axe-core. Kjøres etter `node scripts/build-editor.mjs`.
 //
 //   npm run check:editor
@@ -12,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import sharp from "sharp";
 import { loadSite, changedKeys } from "../workers/editor/src/proposals.js";
 import { parseSiteFile } from "../lib/site-yaml.js";
 
@@ -39,7 +41,9 @@ const origin = `http://localhost:${server.address().port}`;
 // GitHub-stand-in: filene i repoet som «main».
 const fromRepo = async (method, p) => {
   const file = decodeURIComponent(p.replace("/contents/", "").replace("?ref=main", ""));
-  return fs.existsSync(file) ? { type: "file", sha: `sha-${file}`, content: fs.readFileSync(file).toString("base64") } : null;
+  if (!fs.existsSync(file)) return null;
+  if (fs.statSync(file).isDirectory()) return fs.readdirSync(file).map((f) => ({ type: "file", path: `${file}/${f}`, sha: `sha-${file}/${f}` }));
+  return { type: "file", sha: `sha-${file}`, content: fs.readFileSync(file).toString("base64") };
 };
 const site = await loadSite(fromRepo, ID);
 const before = parseSiteFile(fs.readFileSync(`src/sites/${ID}/index.md`, "utf8")).data;
@@ -54,7 +58,7 @@ async function run({ bypassCSP }) {
   const errors = [], sent = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  await context.route("**/*", (route) => {
+  await context.route("**/*", async (route) => {
     const u = new URL(route.request().url());
     if (u.origin === origin && u.pathname === "/api/me") return route.fulfill({ json: { email: "god@example.org", name: "Kari", role: "approver", regions: [], github: true } });
     if (u.origin === origin && u.pathname === "/api/proposals") return route.fulfill({ json: { proposals: [] } });
@@ -64,11 +68,19 @@ async function run({ bypassCSP }) {
       return route.fulfill({ json: { ok: true, url: "https://github.com/hpgt-com/flying-sites/pull/2", number: 2, count: 2 } });
     }
     if (u.origin === origin && u.pathname === "/api/proposal") {
-      sent.push(JSON.parse(route.request().postData()));
+      const type = route.request().headers()["content-type"] ?? "";
+      if (!type.startsWith("multipart/")) sent.push(JSON.parse(route.request().postData()));
+      else {
+        // Med bilder: JSON i «proposal» og bildene som filer.
+        const form = await new Request("http://x/", { method: "POST", headers: { "content-type": type }, body: route.request().postDataBuffer() }).formData();
+        const p = JSON.parse(form.get("proposal"));
+        for (const img of p.images) img.bytes = Buffer.from(await form.get(img.file).arrayBuffer());
+        sent.push(p);
+      }
       return route.fulfill({ json: { ok: true, url: "https://github.com/hpgt-com/flying-sites/pull/1", number: 1 } });
     }
     if (u.origin === origin) return route.continue();
-    if (u.host === "cache.kartverket.no") return route.fulfill({ contentType: "image/png", body: PNG });
+    if (u.host === "cache.kartverket.no" || u.host === "raw.githubusercontent.com") return route.fulfill({ contentType: "image/png", body: PNG });
     return route.abort();
   });
   await page.goto(`${origin}/`);
@@ -82,7 +94,7 @@ async function run({ bypassCSP }) {
 {
   const { page, errors, sent, context } = await run({ bypassCSP: false });
   check(await page.locator(".pin").count() === 1 + (before.landings?.length ?? 0) + (before.parking?.length ?? 0), "kartet viser start, landinger og parkering");
-  check(await page.locator(".section-nav [data-to]").count() === 7 && !(await page.locator(".card--changed").count()) && await page.locator(".sendbar button").isDisabled(),
+  check(await page.locator(".section-nav [data-to]").count() === 8 && !(await page.locator(".card--changed").count()) && await page.locator(".sendbar button").isDisabled(),
     "menyen finnes, og ingenting er merket som endret før noe er endret");
   await page.locator(".rose svg path").nth(6).click(); // vest: ingen → hovedretning
   await page.waitForTimeout(100);
@@ -135,7 +147,7 @@ async function run({ bypassCSP }) {
   await page.locator("label:has-text('Hva endrer du, og hvorfor?') textarea").fill("Vest er også mulig, og en ny kraftlinje.");
   check(!/(^|\n)null(\n|$)/.test(await page.locator("main").innerText()), "ingen «null» på siden");
   await page.click("text=Send til gjennomgang");
-  await page.waitForSelector(".status--ok", { timeout: 10000 });
+  await page.waitForSelector("#send .status--ok", { timeout: 10000 });
   const p = sent[0];
   check(p?.action === "edit" && p.base.nb === site.base.nb, "forslaget sendes som en endring med base fra main");
   check(JSON.stringify(changedKeys(before, p?.nb.data)) === JSON.stringify(["wind_directions", "hazards"]), `bare vindretningene og farene er endret (${changedKeys(before, p?.nb.data).join(", ")})`);
@@ -167,6 +179,33 @@ async function run({ bypassCSP }) {
   check(/Kvæfjord kommune/.test(facts) && /start 412 moh\./.test(facts) && /Harstad og Kvæfjord \(fra kommunen\)/.test(facts) && !(await page.locator("#topp label:has-text('Kommune')").count()),
     `et nytt sted får kommunen, regionen og høyden fra kartet, uten felt for dem (${facts.replace(/\s+/g, " ")})`);
   check(errors.length === 0, `ingen feil i konsollen for et nytt sted${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+  await context.close();
+}
+
+// Bilder: et stort bilde skaleres ned i nettleseren og sendes med forslaget, med type, retning, fotograf og lisens.
+{
+  const { page, errors, sent, context } = await run({ bypassCSP: false });
+  await page.locator(".section-nav [data-to=bilder]").click();
+  check(await page.locator("#bilder .thumbs li").count() === site.images.length, `bildene som ligger på main, vises (${site.images.length})`);
+  const big = await sharp({ create: { width: 3200, height: 2400, channels: 3, background: "#5a8" } }).jpeg().toBuffer();
+  await page.locator("#bilder input[type=file]").setInputFiles({ name: "DSC0001.jpg", mimeType: "image/jpeg", buffer: big });
+  await page.waitForSelector("#bilder .upload");
+  check(/2560 × 1920 px/.test(await page.locator("#bilder .upload").innerText()) && await page.locator("#bilder.card--changed").count() === 1,
+    "et stort bilde skaleres ned til 2560 px, og «Bilder» merkes som endret");
+  await page.locator("#bilder .upload select").first().selectOption("takeoff");
+  await page.locator("#bilder .upload select").nth(1).selectOption("NW");
+  await page.locator("#bilder .upload-license input").check();
+  await page.locator(".section-nav [data-to=send]").click();
+  await page.locator("label:has-text('Hva endrer du, og hvorfor?') textarea").fill("Nytt bilde av starten mot nordvest.");
+  await page.click("text=Send til gjennomgang");
+  await page.waitForSelector("#send .status--ok", { timeout: 10000 });
+  const img = sent.at(-1)?.images?.[0];
+  const meta = img?.bytes ? await sharp(img.bytes).metadata() : {};
+  check(img && img.kind === "takeoff" && img.direction === "NW" && img.photographer === "Kari" && sent.at(-1).images_license === true
+    && meta.format === "jpeg" && meta.width === 2560 && changedKeys(before, sent.at(-1).nb.data).length === 0,
+    "bildet sendes som JPEG med type, retning, fotograf og lisens, uten andre endringer");
+  check(await page.locator("#bilder .upload").count() === 0, "bildene er tatt ut av skjemaet etter sending");
+  check(errors.length === 0, `ingen feil i konsollen for bilder${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   await context.close();
 }
 

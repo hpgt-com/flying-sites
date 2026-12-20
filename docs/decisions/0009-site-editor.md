@@ -66,7 +66,11 @@ Slik det ble bygget (trinn 1 og 2 sammen):
   gangrutene fra `main`, og et forslag avvises hvis filen er endret på `main` etter at den ble åpnet.
 - **Kart og vindrose:** start, landinger og parkering dras på plass i kartet; høyde og kommune hentes fra Kartverket.
   Vindrosen veksler mellom hovedretning, mulig og ingen.
-- **Bilder** sendes inntil videre gjennom «Meld fra», som skalerer dem ned og fjerner metadata.
+- **Bilder** (trinn 3, desember 2026): lastes opp under «Bilder» i skjemaet og kommer med i det samme forslaget.
+  Nettleseren skalerer dem ned til høyst 2560 px og 2 MB og lager en ny JPEG; Workeren (`workers/editor/src/images.js`)
+  godtar bare JPEG innenfor de grensene, fjerner all metadata (EXIF, GPS, XMP, ICC) og skriver inn fotografen og
+  lisensen som XMP, slik `npm run images` gjør. Den som sender, må krysse av for at bildene kan publiseres under
+  lisensen. Gangruter og tegningen endres fortsatt i repoet.
 
 ## Konsekvenser
 

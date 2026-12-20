@@ -1,6 +1,7 @@
-# Sikkerhetshodene for appens sider. Kartet henter fliser fra Kartverket; alt annet kommer fra appen selv.
+# Sikkerhetshodene for appens sider. Kartet henter fliser fra Kartverket, og bildene av stedene vises fra repoet på
+# GitHub (raw.githubusercontent.com); alt annet kommer fra appen selv.
 /*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://cache.kartverket.no; connect-src 'self' https://ws.geonorge.no; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types default fs-script-url
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://cache.kartverket.no https://raw.githubusercontent.com; connect-src 'self' https://ws.geonorge.no; form-action 'none'; frame-ancestors 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types default fs-script-url
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: geolocation=(), camera=(), microphone=()

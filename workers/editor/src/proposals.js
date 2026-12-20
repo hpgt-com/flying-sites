@@ -16,6 +16,7 @@
 import { validateFrontMatter, TRANSLATION_KEYS } from "../../../lib/site-rules.js";
 import { parseSiteFile, formatSiteFile } from "../../../lib/site-yaml.js";
 import { readFile, listDir, createPullRequest, BRANCH_PREFIX } from "./github.js";
+import { prepareImages, siteImages, LICENSE_TEXT } from "./images.js";
 import { canApprove, coversRegion, audit, proposalsToday, ROLE_TITLES } from "./people.js";
 
 export const MAX_PER_DAY = 30;
@@ -105,15 +106,19 @@ function branchName(id, now) {
   return `${BRANCH_PREFIX}${id}-${stamp}-${rand}`;
 }
 
-function prBody({ who, action, id, name, keys, enKeys, summary, source }) {
+const KIND_TITLES = { overview: "oversiktsbilde", takeoff: "start", landing: "landing", "landing-spg": "landing for SPG" };
+
+function prBody({ who, action, id, name, keys, enKeys, summary, source, images = [], nbChanged = true }) {
   const author = plain(who.name, 80) || "en redaktør";
   const safety = keys.filter((k) => SAFETY_KEYS.includes(k));
   const lines = [
     `Forslag fra redigeringsappen, sendt av ${author} (${ROLE_TITLES[who.role].toLowerCase()}).`,
     "",
     `- **Sted:** ${plain(name, 80)} (\`${id}\`)`,
-    action === "edit" ? `- **Endret i index.md:** ${keys.length ? keys.map((k) => `\`${k}\``).join(", ") : "bare teksten"}` : null,
+    action === "edit" && nbChanged ? `- **Endret i index.md:** ${keys.length ? keys.map((k) => `\`${k}\``).join(", ") : "bare teksten"}` : null,
     action === "edit" && enKeys ? `- **Endret i index.en.md:** ${enKeys.length ? enKeys.map((k) => `\`${k}\``).join(", ") : "bare teksten"}` : null,
+    images.length ? `- **Nye bilder:** ${images.map((i) => `\`${i.path.split("/").pop()}\` (${KIND_TITLES[i.kind]}${i.direction ? ` mot ${i.direction}` : ""}, ${i.width} × ${i.height}, foto ${i.photographer})`).join("; ")}` : null,
+    images.length ? `- **Lisens:** avkrysset av innsenderen: «${LICENSE_TEXT}» Metadataene (også GPS) er fjernet, og fotografen står i bildet.` : null,
     action === "new" ? "- **Nytt sted**, lagret som kladd (`status: draft`). Sjekk posisjonene, retningene og farene før det settes til gjennomgått." : null,
     action === "remove" ? "- **Fjerner stedet** med alle filene i mappen." : null,
     "",
@@ -144,7 +149,8 @@ export async function propose(env, gh, who, input, now = Date.now()) {
   const summary = String(input?.summary ?? "").trim();
   if (summary.length < 10 || summary.length > 2000) return { status: 400, body: { error: "Skriv hva du endrer og hvorfor (10–2000 tegn)" } };
   const source = String(input?.source ?? "").trim().slice(0, 1000);
-  if (JSON.stringify(input).length > MAX_TEXT) return { status: 413, body: { error: "Forslaget er for stort" } };
+  if (JSON.stringify({ ...input, images: input?.images?.length }).length > MAX_TEXT) return { status: 413, body: { error: "Forslaget er for stort" } };
+  if (action === "remove" && input?.images?.length) return { status: 400, body: { error: "Bilder kan ikke sendes med et forslag om å fjerne stedet" } };
   if (action === "remove" && !canApprove(who)) return { status: 403, body: { error: "Bare godkjennere kan fjerne steder" } };
   if ((await proposalsToday(env, who.email, now)) >= MAX_PER_DAY) return { status: 429, body: { error: `Høyst ${MAX_PER_DAY} forslag i døgnet` } };
 
@@ -154,7 +160,7 @@ export async function propose(env, gh, who, input, now = Date.now()) {
   const current = nbFile ? parseSiteFile(nbFile.text) : null;
   if (current && !coversRegion(who, current.data.region)) return { status: 403, body: { error: "Du har ikke tilgang til denne regionen" } };
 
-  let changes, keys = [], enKeys = null, name = current?.data.name ?? id;
+  let changes, keys = [], enKeys = null, name = current?.data.name ?? id, images = [], nbChanged = true;
   if (action === "remove") {
     if (input?.base?.nb !== nbFile.sha) return { status: 409, body: { error: "Stedet er endret siden du åpnet det. Last det inn på nytt." } };
     changes = (await listDir(gh, `src/sites/${id}`)).map((f) => ({ path: f.path, delete: true }));
@@ -187,13 +193,19 @@ export async function propose(env, gh, who, input, now = Date.now()) {
         enKeys = changedKeys(enCurrent?.data, en.data);
       }
     }
+    const existing = action === "edit" ? (await listDir(gh, `src/sites/${id}`) ?? []).map((f) => f.path) : [];
+    const prepared = prepareImages(id, input?.images, input?.images_license, existing);
+    if (prepared.error) return { status: 422, body: { error: prepared.error } };
+    nbChanged = changes.some((c) => c.path === sitePath(id, "nb"));
+    changes.push(...prepared.changes);
+    images = prepared.list;
     if (!changes.length) return { status: 400, body: { error: "Ingen endringer å sende" } };
   }
 
   const pr = await createPullRequest(gh, {
     branch: branchName(id, now),
     title: prTitle(action, name, summary),
-    body: prBody({ who, action, id, name, keys, enKeys, summary, source }),
+    body: prBody({ who, action, id, name, keys, enKeys, summary, source, images, nbChanged }),
     changes,
   });
   const verb = { edit: "endring", new: "nytt sted", remove: "fjerne sted" }[action];
@@ -316,5 +328,6 @@ export async function loadSite(gh, id) {
   const en = await readFile(gh, sitePath(id, "en"));
   const nbParsed = parseSiteFile(nb.text);
   const enParsed = en ? parseSiteFile(en.text) : { data: {}, body: "" };
-  return { id, nb: { data: nbParsed.data, body: nbParsed.body }, en: { data: enParsed.data, body: enParsed.body }, base: { nb: nb.sha, en: en?.sha ?? null } };
+  const images = siteImages(id, ((await listDir(gh, `src/sites/${id}`)) ?? []).map((f) => f.path));
+  return { id, nb: { data: nbParsed.data, body: nbParsed.body }, en: { data: enParsed.data, body: enParsed.body }, base: { nb: nb.sha, en: en?.sha ?? null }, images };
 }
