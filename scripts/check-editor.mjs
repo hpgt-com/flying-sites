@@ -135,7 +135,9 @@ async function run({ bypassCSP }) {
   check(p?.action === "edit" && p.base.nb === site.base.nb, "forslaget sendes som en endring med base fra main");
   check(JSON.stringify(changedKeys(before, p?.nb.data)) === JSON.stringify(["wind_directions", "hazards"]), `bare vindretningene og farene er endret (${changedKeys(before, p?.nb.data).join(", ")})`);
   check(p?.nb.data.wind_directions.possible.includes(fresh), `${NAMES[fresh]} er lagt til som mulig i vindrosen`);
-  check(!(await page.locator(".card--changed").count()), "etter sending er ingenting merket som endret");
+  // Merkingen nullstilles i neste skjermoppdatering, så det ventes på den (tregere maskiner i CI).
+  const cleared = await page.waitForFunction(() => !document.querySelector(".card--changed"), null, { timeout: 5000 }).then(() => true, () => false);
+  check(cleared, "etter sending er ingenting merket som endret");
   check(p?.nb.data.wind_directions.primary.includes("W"), "vest er lagt til som hovedretning");
   check(JSON.stringify(p?.nb.data.reviewed) === JSON.stringify(before.reviewed), "«gjennomgått» er ikke endret når godkjenneren ikke rørte den");
   check(errors.length === 0, `ingen feil i konsollen${errors.length ? `: ${errors.join(" | ")}` : ""}`);
