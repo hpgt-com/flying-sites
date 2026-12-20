@@ -150,8 +150,8 @@ hver publisering. Endrer du fargene på nettstedet, følger appen etter av seg s
    `certificates.json` i operations (hpgt-com/operations#59).
 7. **Sjekk:** `https://flysteder-admin.hpgt.com/api/me` ber om innlogging, og viser rollen din etterpå.
 
-**Innlogging med Google** (i tillegg til engangskoden, for «Flysteder: redigering» og «Flysteder: bilder fra Meld
-fra»). Som i competition har tjenesten sitt eget prosjekt i Google Cloud med sin egen samtykkeskjerm, så det
+**Innlogging med Google og Microsoft** (i tillegg til engangskoden, for «Flysteder: redigering» og «Flysteder: bilder
+fra Meld fra»). Som i competition har tjenesten sitt eget prosjekt i Google Cloud med sin egen samtykkeskjerm, så det
 deltakerne i konkurransen ser, aldri endres herfra:
 
 1. Google Cloud: prosjektet «HPGT Flying Sites» (`hpgt-flying-sites`), laget i Cloud Shell med
@@ -165,11 +165,26 @@ deltakerne i konkurransen ser, aldri endres herfra:
    `https://hpgt.cloudflareaccess.com/cdn-cgi/access/callback`.
 4. Cloudflare Zero Trust → Settings → Authentication → Login methods → Google, med navnet «Google» og Client ID og
    secret fra steg 3. Hemmeligheten står bare der.
-5. I de to Access-appene: Google og engangskoden som innloggingsmetoder, uten automatisk videresending, så
-   innloggingssiden viser begge.
+5. Microsoft Entra, i klubbens katalog `hpgtcom.onmicrosoft.com` (som competition): App registrations → «Flysteder –
+   HPGT», **Personal Microsoft accounts only**, Web-svaradressen `https://hpgt.cloudflareaccess.com/cdn-cgi/access/callback`,
+   den valgfrie påstanden `email` i ID-tokenet, Microsoft Graph delegert `openid`, `email`, `profile` og `User.Read`,
+   og samme hjemmeside, personvernlenke og logo som hos Google. Hemmeligheten («Cloudflare Access») varer 24 måneder.
+6. Cloudflare Zero Trust → Integrations → Identity providers → **OpenID Connect** (ikke «Azure AD»), navnet
+   «Microsoft», med PKCE og adressene for personlige kontoer:
+   `https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize`, `…/consumers/oauth2/v2.0/token` og
+   `https://login.microsoftonline.com/consumers/discovery/v2.0/keys`.
+7. I de to Access-appene: Google, Microsoft og engangskoden som innloggingsmetoder, uten automatisk videresending, så
+   innloggingssiden viser alle tre.
 
-E-postadressen fra Google må være den samme som under «Personer». Bytte hemmeligheten: lag en ny i klienten i Google
-Cloud, lim den inn i innloggingsmetoden i Cloudflare, og slett den gamle i Google Cloud.
+Hvorfor bare personlige Microsoft-kontoer: competition bruker `common` og sjekker selv at e-postadressen er bekreftet
+(personlig konto eller `xms_edov`, beslutning 0010 der). Access gjør ikke den sjekken, så med `common` kunne hvem som
+helst lage sin egen tenant med e-postadressen til en redaktør og logge inn som vedkommende. Med `consumers` er det
+Microsoft som eier adressene. Jobbkontoer bruker engangskoden.
+
+E-postadressen fra Google eller Microsoft må være den samme som under «Personer». Bytte en hemmelighet: lag en ny i
+klienten i Google Cloud eller under Certificates & secrets i Entra, lim den inn i innloggingsmetoden i Cloudflare, og
+slett den gamle. Hemmeligheten i Entra går ut etter 24 måneder; utløpsdatoen står i `expiry.json` i operations. Går
+den ut, virker ikke «Microsoft» før den er byttet, men Google og engangskoden virker.
 
 Access sin gratisplan teller hver person som logger inn, opptil 50 til sammen for klubbens tjenester. Legg bare til
 dem som skal redigere. Listen og loggen ligger i D1 og er ikke med i sikkerhetskopien: etter en gjenoppretting legger
