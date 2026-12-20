@@ -29,6 +29,30 @@ const JSON_HEADERS = {
 };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 const MAX_BODY = 200_000;
+// Et forslag med bilder sendes som multipart: feltet «proposal» (JSON) og høyst 3 bilder på 2 MB som filer. Filene
+// leses som binærdata, så Workeren slipper å dekode base64 i JavaScript (gratisplanen gir 10 ms CPU-tid).
+const MAX_PROPOSAL_BODY = 7_000_000;
+
+async function readProposal(request) {
+  if (!/^multipart\/form-data\b/i.test(request.headers.get("content-type") || "")) return readJson(request);
+  const length = Number(request.headers.get("content-length") || 0);
+  if (!length || length > MAX_PROPOSAL_BODY) return { error: length ? 413 : 411 };
+  let form;
+  try { form = await request.formData(); } catch { return { error: 400 }; }
+  const text = form.get("proposal");
+  if (typeof text !== "string" || text.length > MAX_BODY) return { error: 400 };
+  let value;
+  try { value = JSON.parse(text); } catch { return { error: 400 }; }
+  if (Array.isArray(value?.images)) {
+    for (const img of value.images) {
+      const file = img && typeof img.file === "string" ? form.get(img.file) : null;
+      if (!file || typeof file === "string") return { error: 400 };
+      img.bytes = new Uint8Array(await file.arrayBuffer());
+      delete img.file;
+    }
+  }
+  return { value };
+}
 
 // Bare fra appens egne sider: en annen side kan ikke sende forslag med Access-informasjonskapselen (CSRF).
 function sameOrigin(request) {
@@ -40,6 +64,7 @@ function sameOrigin(request) {
 
 async function readJson(request) {
   if (!/^application\/json\b/i.test(request.headers.get("content-type") || "")) return { error: 415 };
+  if (Number(request.headers.get("content-length") || 0) > MAX_BODY) return { error: 413 };
   const text = await request.text();
   if (text.length > MAX_BODY) return { error: 413 };
   try { return { value: JSON.parse(text) }; } catch { return { error: 400 }; }
@@ -95,7 +120,7 @@ export async function handle(request, env, now = Date.now()) {
   }
   if (path === "/api/proposals" && request.method === "GET") return json({ proposals: await openProposals(gh) });
   if (path === "/api/proposal" && request.method === "POST") {
-    const body = await readJson(request);
+    const body = await readProposal(request);
     if (body.error) return json({ error: "Ugyldig forespørsel" }, body.error);
     const r = await propose(env, gh, who, body.value, now);
     return json(r.body, r.status);

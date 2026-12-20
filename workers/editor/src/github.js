@@ -81,15 +81,22 @@ export async function listDir(gh, path) {
   return Array.isArray(list) ? list.filter((f) => f.type === "file").map((f) => ({ path: f.path, sha: f.sha })) : null;
 }
 
-// Én commit på en ny gren fra main, og en pull request. changes: [{ path, text }] eller [{ path, delete: true }].
+// Én commit på en ny gren fra main, og en pull request. changes: [{ path, text }], [{ path, base64 }] (bilder) eller
+// [{ path, delete: true }].
 // Gir { url, number }.
 export async function createPullRequest(gh, { branch, title, body, changes }) {
   const main = await gh("GET", "/git/ref/heads/main");
   const baseCommit = await gh("GET", `/git/commits/${main.object.sha}`);
-  // Teksten står direkte i treet (UTF-8), så et forslag for mange steder ikke trenger ett kall per fil.
-  const tree = changes.map((c) => (c.delete
-    ? { path: c.path, mode: "100644", type: "blob", sha: null }
-    : { path: c.path, mode: "100644", type: "blob", content: c.text }));
+  // Teksten står direkte i treet (UTF-8), så et forslag for mange steder ikke trenger ett kall per fil. Bilder må
+  // lastes opp som blob først, siden treet bare tar tekst.
+  const tree = [];
+  for (const c of changes) {
+    if (c.delete) tree.push({ path: c.path, mode: "100644", type: "blob", sha: null });
+    else if (c.base64 !== undefined) {
+      const blob = await gh("POST", "/git/blobs", { content: c.base64, encoding: "base64" });
+      tree.push({ path: c.path, mode: "100644", type: "blob", sha: blob.sha });
+    } else tree.push({ path: c.path, mode: "100644", type: "blob", content: c.text });
+  }
   const newTree = await gh("POST", "/git/trees", { base_tree: baseCommit.tree.sha, tree });
   const commit = await gh("POST", "/git/commits", { message: title, tree: newTree.sha, parents: [main.object.sha] });
   await gh("POST", "/git/refs", { ref: `refs/heads/${branch}`, sha: commit.sha });

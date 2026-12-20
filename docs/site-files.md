@@ -100,7 +100,7 @@ Bildene finnes på filnavnet, så stedsfilen har ingen bildeliste:
 | `<id>-landing-spg-<nr>.jpg` | En egen SPG-landing. |
 
 Bilder importeres med `npm run images`, som gir dem riktig navn, skalerer dem ned, fjerner GPS og andre metadata,
-og legger inn fotograf og lisens. Navngiving av bilder før import står i [SPEC.md](../SPEC.md#innhold).
+og legger inn fotograf og lisens. Redigeringsappen gjør det samme for bilder som lastes opp under «Bilder». Navngiving av bilder før import står i [SPEC.md](../SPEC.md#innhold).
 
 ## Tegning
 

@@ -153,13 +153,15 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   per enhet og hver pilots siste posisjon i lufta, og spør Kartverket om terrenghøyden der; ingenting som navngir en
   enhet eller pilot, lagres lenger. Værarkivet er en privat bøtte i R2 (`hpgt-data-archive`), som bare tjenesten
   skriver til; lesetilgang for rapporter er et eget R2-token med bare lesetilgang.
-- Redigeringsappen (`workers/editor`, `flysteder-admin.hpgt.com`) ligger bak Cloudflare Access med engangskode på
-  e-post, og Workeren sjekker JWT-en fra Access (signatur, utsteder, AUD, utløp) og rollen fra sin egen liste for hver
+- Redigeringsappen (`workers/editor`, `flysteder-admin.hpgt.com`) ligger bak Cloudflare Access med Google, Microsoft
+  eller engangskode på e-post, og Workeren sjekker JWT-en fra Access (signatur, utsteder, AUD, utløp) og rollen fra sin egen liste for hver
   forespørsel. Eierne står i hemmeligheten `EDITOR_OWNERS`; mangler den, er appen stengt. Endringer blir pull requests
   med GitHub-appen «HPGT Flying Sites Editor», som bare har Contents og Pull requests på dette repoet og får et token
   for én time per forslag; ingenting skrives rett til `main`. Workeren håndhever rollen (status og «gjennomgått»),
   regionene og reglene for stedsfilene (`lib/site-rules.js`), godtar bare forespørsler fra sitt eget opphav (CSRF), og
   setter tekst fra brukeren i kodeblokker i PR-en. PR-en viser navnet personen er lagt inn med, aldri e-postadressen.
+  Opplastede bilder godtas bare som JPEG på høyst 2560 px og 2 MB (høyst 3 per forslag, og forespørselen avvises over
+  7 MB), og Workeren fjerner all metadata, også GPS, før bildet legges i PR-en.
   Sidene har streng CSP med Trusted Types (`workers/editor/public/_headers`). Publiseringen bruker
   `CLOUDFLARE_EDITOR_TOKEN`, som bare kan publisere den Workeren.
 - Den månedlige gjenopprettingsøvelsen og hentingen i «Gjenoppretting» bruker miljøet `backup-read`, med en B2-nøkkel

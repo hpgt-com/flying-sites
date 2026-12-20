@@ -9,6 +9,9 @@ import { DatabaseSync } from "node:sqlite";
 import { handle } from "../workers/editor/src/index.js";
 import { enforce, tidyTranslation, changedKeys } from "../workers/editor/src/proposals.js";
 import { parseSiteFile, formatSiteFile } from "../lib/site-yaml.js";
+import sharp from "sharp";
+import { cleanJpeg, creditFor as uploadCredit } from "../workers/editor/src/images.js";
+import { readCredit } from "../lib/photo-credit.js";
 
 const TEAM = "hpgt.cloudflareaccess.com";
 const AUD = "test-aud";
@@ -65,7 +68,7 @@ function fakeGitHub(files) {
     }
     if (method === "GET" && p === "/git/ref/heads/main") return json({ object: { sha: repo.refs.get("heads/main") } });
     if (method === "GET" && p.startsWith("/git/commits/")) return json({ tree: { sha: repo.commits.get(p.split("/").pop()).tree } });
-    if (method === "POST" && p === "/git/blobs") { const s = `b${++n}`; repo.blobs.set(s, Buffer.from(body.content, "base64").toString()); return json({ sha: s }); }
+    if (method === "POST" && p === "/git/blobs") { const s = `b${++n}`; repo.blobs.set(s, Buffer.from(body.content, "base64")); return json({ sha: s }); }
     if (method === "POST" && p === "/git/trees") {
       const t = new Map(repo.trees.get(body.base_tree));
       for (const e of body.tree) { if (e.sha === null) t.delete(e.path); else t.set(e.path, e.content ?? repo.blobs.get(e.sha)); }
@@ -104,6 +107,17 @@ async function call(env, method, path, { email, body, origin = "https://flystede
   if (email) headers["cf-access-jwt-assertion"] = token ?? (await jwt(email));
   if (origin) headers.origin = origin;
   const res = await handle(new Request(`https://flysteder-admin.hpgt.com${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }), { ...env, GITHUB_APP_PRIVATE_KEY: PEM });
+  return { status: res.status, body: await res.json() };
+}
+// Et forslag med bilder, som appen sender det: multipart med JSON i «proposal» og bildene som filer.
+async function callWithImages(env, email, proposal, files) {
+  const form = new FormData();
+  form.append("proposal", JSON.stringify({ ...proposal, images: proposal.images.map((img, i) => ({ ...img, file: `image${i}` })) }));
+  files.forEach((f, i) => form.append(`image${i}`, new Blob([f], { type: "image/jpeg" }), `image${i}.jpg`));
+  const draft = new Request("https://x/", { method: "POST", body: form });
+  const bytes = await draft.arrayBuffer();
+  const headers = { "content-type": draft.headers.get("content-type"), "content-length": String(bytes.byteLength), origin: "https://flysteder-admin.hpgt.com", "cf-access-jwt-assertion": await jwt(email) };
+  const res = await handle(new Request("https://flysteder-admin.hpgt.com/api/proposal", { method: "POST", headers, body: bytes }), { ...env, GITHUB_APP_PRIVATE_KEY: PEM });
   return { status: res.status, body: await res.json() };
 }
 const addPerson = (env, email, role, regions = "") => env.DB.db.prepare("INSERT INTO people (email, name, role, regions, added_by) VALUES (?, ?, ?, ?, ?)").run(email, "Kari Pilot", role, regions, OWNER);
@@ -341,4 +355,74 @@ test("hjelperne: felt appen ikke endrer, og oversettelser uten tomme felt", () =
   assert.equal(out.status, "reviewed");
   assert.deepEqual(out.reviewed, current.reviewed);
   assert.deepEqual(tidyTranslation({ hazards: [{ title: "" }, { title: "B", text: "" }, {}], access: { route_text: "" }, season: "" }), { hazards: [{}, { title: "B" }] });
+});
+
+// --- Bilder ---
+
+// En JPEG fra et kamera: EXIF med GPS og kameraets navn på fotografen.
+const cameraJpeg = (width = 400, height = 300) => sharp({ create: { width, height, channels: 3, background: "#4a7" } })
+  .withExif({ IFD0: { Artist: "Kameraeier", Copyright: "Noen andre" }, IFD3: { GPSLatitudeRef: "N", GPSLatitude: "68/1 47/1 0/1" } })
+  .jpeg().toBuffer();
+
+test("bilder: metadataene, også GPS, fjernes, og fotografen og lisensen skrives inn", async () => {
+  const raw = await cameraJpeg();
+  assert.ok((await sharp(raw).metadata()).exif, "testbildet skal ha EXIF");
+  const { bytes, width, height } = cleanJpeg(raw, uploadCredit("Øystein Wergeland"));
+  assert.deepEqual([width, height], [400, 300]);
+  const meta = await sharp(Buffer.from(bytes)).metadata();
+  assert.equal(meta.exif, undefined);
+  assert.equal(meta.width, 400);
+  assert.doesNotMatch(Buffer.from(bytes).toString("latin1"), /Exif\0\0|GPS|Kameraeier/);
+  assert.deepEqual(readCredit(meta), { creator: "Øystein Wergeland", copyright: "© Øystein Wergeland · CC BY-NC 4.0" });
+  // Standardfotografen får hele teksten og nettstedet fra photoCredit.json.
+  const own = readCredit(await sharp(Buffer.from(cleanJpeg(raw, uploadCredit("Kristoffer D. Hofstad")).bytes)).metadata());
+  assert.equal(own.url, "https://hofstad.net");
+  assert.throws(() => cleanJpeg(Buffer.from("GIF89a"), uploadCredit("X Y")), /ikke en JPEG/);
+});
+
+test("bilder: for store bilder avvises", async () => {
+  assert.throws(() => cleanJpeg(Buffer.alloc(0)), /ikke en JPEG/);
+  const big = await sharp({ create: { width: 3000, height: 200, channels: 3, background: "#000" } }).jpeg().toBuffer();
+  assert.throws(() => cleanJpeg(big, uploadCredit("X Y")), /3000 × 200 px/);
+});
+
+test("bilder i et forslag: renset, navngitt etter neste ledige nummer, og i samme pull request", async () => {
+  const { env, gh } = setup({ files: {
+    "src/sites/sollifjellet/index.md": SOLLI, "src/sites/sollifjellet/index.en.md": SOLLI_EN,
+    "src/sites/sollifjellet/sollifjellet-takeoff-se-2.jpg": "x", "src/sites/sollifjellet/sollifjellet-overview-1.jpg": "x",
+  } });
+  addPerson(env, "red@example.org", "editor");
+  const site = await call(env, "GET", "/api/site?id=sollifjellet", { email: "red@example.org" });
+  assert.deepEqual(site.body.images.map((i) => i.path.split("/").pop()), ["sollifjellet-overview-1.jpg", "sollifjellet-takeoff-se-2.jpg"]);
+  const jpeg = await cameraJpeg();
+  const body = { action: "edit", id: "sollifjellet", base: site.body.base, nb: site.body.nb, en: site.body.en, summary: "Nye bilder fra befaringen",
+    images: [{ kind: "takeoff", direction: "NW", photographer: "Kari Pilot" }, { kind: "landing-spg", photographer: "Ola <b>Nordmann</b>" }] };
+  const R = "red@example.org";
+
+  let r = await callWithImages(env, R, body, [jpeg, jpeg]);
+  assert.equal(r.status, 422);
+  assert.match(r.body.error, /lisensen/);
+  r = await callWithImages(env, R, { ...body, images_license: true, images: [{ ...body.images[0], direction: "XX" }] }, [jpeg]);
+  assert.match(r.body.error, /retning/);
+  r = await callWithImages(env, R, { ...body, images_license: true, images: [body.images[0]] }, [Buffer.from("tekst")]);
+  assert.match(r.body.error, /ikke en JPEG/);
+  // Uten filen bildet viser til, eller med bildet i JSON, avvises det.
+  r = await call(env, "POST", "/api/proposal", { email: R, body: { ...body, images_license: true } });
+  assert.match(r.body.error, /mangler/);
+
+  r = await callWithImages(env, R, { ...body, images_license: true }, [jpeg, jpeg]);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const pr = gh.repo.pulls[0];
+  const files = gh.branchFiles(pr);
+  // Bare bildene er nye; stedsfilene er uendret.
+  assert.equal(files.get("src/sites/sollifjellet/index.md"), SOLLI);
+  const a = files.get("src/sites/sollifjellet/sollifjellet-takeoff-nw-3.jpg");
+  const b = files.get("src/sites/sollifjellet/sollifjellet-landing-spg-1.jpg");
+  assert.ok(Buffer.isBuffer(a) && Buffer.isBuffer(b));
+  assert.equal(readCredit(await sharp(a).metadata()).creator, "Kari Pilot");
+  assert.equal(readCredit(await sharp(b).metadata()).creator, "Ola bNordmann/b");
+  assert.equal((await sharp(b).metadata()).exif, undefined);
+  assert.match(pr.body, /Nye bilder:.*sollifjellet-takeoff-nw-3\.jpg.*start mot NW.*foto Kari Pilot/);
+  assert.match(pr.body, /Lisens:.*CC BY-NC 4\.0/);
+  assert.doesNotMatch(pr.body, /Endret i index\.md/);
 });
