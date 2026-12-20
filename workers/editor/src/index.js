@@ -5,6 +5,7 @@
 // forespørsel. Endringer blir pull requests (proposals.js, github.js), aldri endringer rett på main.
 //
 //   GET    /api/me                 hvem som er logget inn, og rollen
+//   POST   /api/me                 en eier setter sitt eget navn
 //   GET    /api/site?id=…          et sted fra main, for redigering
 //   GET    /api/proposals          åpne forslag fra appen
 //   POST   /api/proposal           et forslag: endring, nytt sted eller fjerning
@@ -15,7 +16,7 @@
 //   GET    /api/log                loggen (eiere)
 
 import { accessEmail } from "./access.js";
-import { whoIs, listPeople, savePerson, removePerson, recentLog } from "./people.js";
+import { whoIs, listPeople, savePerson, removePerson, recentLog, saveOwnName } from "./people.js";
 import { github, githubConfigured, openProposals } from "./github.js";
 import { propose, proposeBulk, loadSite } from "./proposals.js";
 
@@ -57,6 +58,13 @@ export async function handle(request, env, now = Date.now()) {
 
   if (path === "/api/me" && request.method === "GET") {
     return json({ email: who.email, name: who.name, role: who.role, regions: who.regions, github: githubConfigured(env) });
+  }
+  if (path === "/api/me" && request.method === "POST") {
+    if (!isOwner) return json({ error: "Navnet ditt endres av eierne under «Personer»" }, 403);
+    const body = await readJson(request);
+    if (body.error) return json({ error: "Ugyldig forespørsel" }, body.error);
+    const r = await saveOwnName(env, who, body.value);
+    return json(r, r.error ? 400 : 200);
   }
 
   if (path === "/api/people") {

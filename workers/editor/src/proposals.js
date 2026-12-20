@@ -41,9 +41,14 @@ export function changedKeys(before, after) {
   return [...keys].filter((k) => JSON.stringify(before?.[k]) !== JSON.stringify(after?.[k]));
 }
 
+// «Gjennomgått» settes alltid av Workeren: navnet til den som er logget inn og dagens dato, aldri det nettleseren sender.
+// Gir null når status ikke er gjennomgått.
+const reviewedBy = (who, now) => ({ by: who.name, date: new Date(now).toISOString().slice(0, 10) });
+
 // Front matter slik den skal lagres: id fra adressen, felt appen ikke endrer fra filen på main, og status og
-// «gjennomgått» fra filen når personen ikke er godkjenner.
-export function enforce(input, current, who, id) {
+// «gjennomgått» fra filen når personen ikke er godkjenner. En godkjenner som setter status til gjennomgått, eller
+// gjennomgår på nytt (en annen dato enn i filen), står som «gjennomgått av» med dagens dato.
+export function enforce(input, current, who, id, now = Date.now()) {
   const data = clone(input) ?? {};
   data.id = id;
   const keep = (key, value) => { if (value === undefined) delete data[key]; else data[key] = clone(value); };
@@ -60,7 +65,11 @@ export function enforce(input, current, who, id) {
   } else if (!canApprove(who)) {
     keep("status", current.status);
     keep("reviewed", current.reviewed);
-  }
+  } else if (data.status === "reviewed") {
+    const again = current.status !== "reviewed" || JSON.stringify(data.reviewed ?? null) !== JSON.stringify(current.reviewed ?? null);
+    if (again) data.reviewed = reviewedBy(who, now);
+    else keep("reviewed", current.reviewed);
+  } else delete data.reviewed;
   return data;
 }
 
@@ -150,7 +159,10 @@ export async function propose(env, gh, who, input, now = Date.now()) {
     if (input?.base?.nb !== nbFile.sha) return { status: 409, body: { error: "Stedet er endret siden du åpnet det. Last det inn på nytt." } };
     changes = (await listDir(gh, `src/sites/${id}`)).map((f) => ({ path: f.path, delete: true }));
   } else {
-    const data = enforce(input?.nb?.data, current?.data, who, id);
+    const data = enforce(input?.nb?.data, current?.data, who, id, now);
+    if (data.reviewed && JSON.stringify(data.reviewed) !== JSON.stringify(current?.data.reviewed ?? null) && !String(who.name ?? "").trim()) {
+      return { status: 400, body: { error: "Legg inn navnet ditt under «Personer» før du setter «gjennomgått»" } };
+    }
     if (!coversRegion(who, data.region)) return { status: 403, body: { error: "Du har ikke tilgang til denne regionen" } };
     const errors = validateFrontMatter(data, id);
     const enFile = action === "edit" ? await readFile(gh, sitePath(id, "en")) : null;
@@ -212,7 +224,7 @@ export function applyBulk(data, set, who, now) {
       if (value === "draft") { out.status = "draft"; delete out.reviewed; }
       else if (value === "reviewed" && out.status !== "reviewed") {
         out.status = "reviewed";
-        out.reviewed = { by: plain(who.name, 80) || who.email, date: new Date(now).toISOString().slice(0, 10) };
+        out.reviewed = reviewedBy(who, now);
       }
     }
   }
@@ -236,6 +248,7 @@ export async function proposeBulk(env, gh, who, input, now = Date.now()) {
     const keys = isObject(c.set) ? Object.keys(c.set) : [];
     if (!keys.length || keys.some((k) => !BULK_KEYS.includes(k))) return { status: 400, body: { error: `Ugyldige felt for «${id}». Disse kan endres: ${BULK_KEYS.join(", ")}` } };
     if (keys.includes("status") && !canApprove(who)) return { status: 403, body: { error: "Bare godkjennere kan endre status" } };
+    if (c.set.status === "reviewed" && !String(who.name ?? "").trim()) return { status: 400, body: { error: "Legg inn navnet ditt under «Personer» før du setter «gjennomgått»" } };
     if (!isObject(c.expect) || keys.some((k) => !(k in c.expect))) return { status: 400, body: { error: `Mangler verdiene appen viste for «${id}»` } };
   }
   if ((await proposalsToday(env, who.email, now)) >= MAX_PER_DAY) return { status: 429, body: { error: `Høyst ${MAX_PER_DAY} forslag i døgnet` } };

@@ -82,6 +82,10 @@ sjekkene og den samme gjennomgangen som andre endringer. Ingenting publiseres fr
 - **Godkjenner:** foreslår endringer og nye steder, setter «gjennomgått» og kan foreslå å fjerne et sted.
 - **Redaktør:** foreslår endringer og nye steder. Nye steder er alltid kladd, og status og «gjennomgått» kan ikke endres.
 - En redaktør eller godkjenner kan begrenses til noen regioner (for eksempel «Andøya»).
+- **Navnet** vises i pull requestene og som «gjennomgått av». Redaktører og godkjennere får det av eierne; en eier
+  legger inn sitt eget under «Personer» (tabellen `owner_names`). «Gjennomgått av» settes alltid av Workeren, med
+  navnet til den som er logget inn og dagens dato, aldri fra skjemaet. Uten navn kan man ikke sette «gjennomgått», så
+  en e-postadresse aldri havner i det offentlige repoet. «Gjennomgått på nytt i dag» oppdaterer navnet og datoen.
 
 **Daglig bruk:** Logg inn med engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
 vindrosen, og skriv hvorfor under «Send» (hva som er endret, fylles inn). Skjemaet følger stedssiden: Toppen (navnet,
