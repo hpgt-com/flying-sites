@@ -1190,7 +1190,7 @@
     load();
     show(h("h1", null, "Personer"),
       me.name ? null : h("p", { class: "status status--error" }, "Du har ikke noe navn ennå. Legg det inn i tabellen under, så kan du sette «gjennomgått»."),
-      h("p", { class: "hint" }, "Eierne står i hemmeligheten EDITOR_OWNERS og kan bare endres i Cloudflare. Navnet setter hver eier selv. Personen logger inn med en engangskode på e-post og kommer bare inn når adressen står her."),
+      h("p", { class: "hint" }, "Eierne står i hemmeligheten EDITOR_OWNERS og kan bare endres i Cloudflare. Navnet setter hver eier selv. Personen logger inn med Google, Microsoft eller en engangskode på e-post, og kommer bare inn når adressen står her."),
       h("section", { class: "card" }, box),
       h("section", { class: "card" }, h("h2", null, "Legg til eller endre"), h("div", { class: "grid" },
         field("E-post", person, "email", { type: "email", keepEmpty: true }),

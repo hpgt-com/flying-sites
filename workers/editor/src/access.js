@@ -1,5 +1,5 @@
-// Cloudflare Access foran hele appen, med engangskode på e-post. Workeren sjekker i tillegg JWT-en Access setter i
-// Cf-Access-Jwt-Assertion (RS256 mot nøklene til teamet, utsteder, målgruppe ACCESS_AUD og utløp), så appen aldri er
+// Cloudflare Access foran hele appen, med Google, Microsoft og engangskode på e-post. Workeren sjekker i tillegg
+// JWT-en Access setter i Cf-Access-Jwt-Assertion (RS256 mot nøklene til teamet, utsteder, målgruppe ACCESS_AUD og utløp), så appen aldri er
 // åpen selv om Access-regelen mangler eller er feil. Som i konkurranse.hpgt.com (hpgt-com/competition, src/worker/access.js).
 
 const JWKS_TTL_MS = 3600_000;
