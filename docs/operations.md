@@ -87,7 +87,7 @@ sjekkene og den samme gjennomgangen som andre endringer. Ingenting publiseres fr
   navnet til den som er logget inn og dagens dato, aldri fra skjemaet. Uten navn kan man ikke sette «gjennomgått», så
   en e-postadresse aldri havner i det offentlige repoet. «Gjennomgått på nytt i dag» oppdaterer navnet og datoen.
 
-**Daglig bruk:** Logg inn med engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
+**Daglig bruk:** Logg inn med Google eller engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
 vindrosen, og skriv hvorfor under «Send» (hva som er endret, fylles inn). Skjemaet følger stedssiden: Toppen (navnet,
 nøkkeltallene, vindrosen og, for godkjennere, «gjennomgått»), Tekst, Før du starter, Start og landing (kartet, startene
 per vindretning og landingene), Adkomst og Lenker, med en rad med lenker til delene øverst, som på stedssiden.
@@ -153,6 +153,48 @@ hver publisering. Endrer du fargene på nettstedet, følger appen etter av seg s
    sjekker etterpå at den ikke svarer uten innlogging. Navnet `flysteder-admin.hpgt.com` står allerede i
    `certificates.json` i operations (hpgt-com/operations#59).
 7. **Sjekk:** `https://flysteder-admin.hpgt.com/api/me` ber om innlogging, og viser rollen din etterpå.
+
+**Innlogging med Google og Microsoft** (i tillegg til engangskoden, for «Flysteder: redigering» og «Flysteder: bilder
+fra Meld fra»). Som i competition har tjenesten sitt eget prosjekt i Google Cloud med sin egen samtykkeskjerm, så det
+deltakerne i konkurransen ser, aldri endres herfra:
+
+1. Google Cloud: prosjektet «HPGT Flying Sites» (`hpgt-flying-sites`), laget i Cloud Shell med
+   `gcloud projects create hpgt-flying-sites --name="HPGT Flying Sites"` på samme sted som `hpgt-competition`.
+   Samtykkeskjermen og klienten finnes ikke i `gcloud` for eksterne apper, så de lages i konsollen.
+2. Google Auth Platform → Branding: app name «Flysteder – HPGT», HPGT-logoen, hjemmesiden
+   `https://flysteder.hpgt.com`, personvern `https://flysteder.hpgt.com/om/`, og domenene `hpgt.com` og
+   `cloudflareaccess.com`. Audience: External, publisert («In production»). Data Access: bare `openid`, `email` og
+   `profile`, så det ikke trengs mer enn godkjenning av merkevaren.
+3. Clients: «Cloudflare Access», Web application, origin `https://hpgt.cloudflareaccess.com` og svaradressen
+   `https://hpgt.cloudflareaccess.com/cdn-cgi/access/callback`.
+4. Cloudflare Zero Trust → Settings → Authentication → Login methods → Google, med navnet «Google» og Client ID og
+   secret fra steg 3. Hemmeligheten står bare der.
+5. Microsoft Entra, i klubbens katalog `hpgtcom.onmicrosoft.com` (som competition): App registrations → «Flysteder –
+   HPGT», **Personal Microsoft accounts only**, Web-svaradressen `https://hpgt.cloudflareaccess.com/cdn-cgi/access/callback`,
+   den valgfrie påstanden `email` i ID-tokenet, Microsoft Graph delegert `openid`, `email`, `profile` og `User.Read`,
+   og samme hjemmeside, personvernlenke og logo som hos Google. Hemmeligheten («Cloudflare Access») varer 24 måneder.
+   Registreringen (alt unntatt hemmeligheten og logoen) er kode i `infra/entra/` i operations og endres der.
+6. Cloudflare Zero Trust → Integrations → Identity providers → **OpenID Connect** (ikke «Azure AD»), navnet
+   «Microsoft», med PKCE og adressene for personlige kontoer:
+   `https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize`, `…/consumers/oauth2/v2.0/token` og
+   `https://login.microsoftonline.com/consumers/discovery/v2.0/keys`.
+7. I de to Access-appene: Google, Microsoft og engangskoden som innloggingsmetoder, uten automatisk videresending, så
+   innloggingssiden viser alle tre.
+8. Cloudflare Zero Trust → Reusable components → Custom pages → Access login page: navnet «HPGT», logoen
+   `https://flysteder.hpgt.com/assets/img/icon-512.png`, overskriften «Logg inn hos HPGT», bunnteksten
+   «Harstad Hang- og Paragliderklubb», bakgrunn `#F3F5F4` og tekst `#1C2B33` (fargene på nettstedet). Gjelder alle
+   Access-appene i kontoen, også admin-sidene til konkurransen. Deltakerne i konkurransen logger inn i Workeren og ser
+   ikke siden. En helt egen side (HTML) krever et betalt Zero Trust-abonnement.
+
+Hvorfor bare personlige Microsoft-kontoer: competition bruker `common` og sjekker selv at e-postadressen er bekreftet
+(personlig konto eller `xms_edov`, beslutning 0010 der). Access gjør ikke den sjekken, så med `common` kunne hvem som
+helst lage sin egen tenant med e-postadressen til en redaktør og logge inn som vedkommende. Med `consumers` er det
+Microsoft som eier adressene. Jobbkontoer bruker engangskoden.
+
+E-postadressen fra Google eller Microsoft må være den samme som under «Personer». Bytte en hemmelighet: lag en ny i
+klienten i Google Cloud eller under Certificates & secrets i Entra, lim den inn i innloggingsmetoden i Cloudflare, og
+slett den gamle. Hemmeligheten i Entra går ut etter 24 måneder; utløpsdatoen står i `expiry.json` i operations. Går
+den ut, virker ikke «Microsoft» før den er byttet, men Google og engangskoden virker.
 
 Access sin gratisplan teller hver person som logger inn, opptil 50 til sammen for klubbens tjenester. Legg bare til
 dem som skal redigere. Listen og loggen ligger i D1 og er ikke med i sikkerhetskopien: etter en gjenoppretting legger
