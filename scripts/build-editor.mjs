@@ -53,4 +53,6 @@ for (const [pkg, w] of [["barlow", 400], ["barlow", 600], ["barlow-condensed", 7
 }
 for (const pkg of ["barlow", "barlow-condensed"]) fs.copyFileSync(`node_modules/@fontsource/${pkg}/LICENSE`, `${OUT}/fonts/LICENSE-${pkg}.txt`);
 fs.copyFileSync("src/assets/img/icon.svg", `${OUT}/icon.svg`);
+// Forhåndsvisningen i appen bruker stilarket til nettstedet, i en egen skygge-DOM så det ikke blandes med appens.
+fs.copyFileSync("src/assets/css/styles.css", `${OUT}/site.css`);
 console.log(`${sites.length} steder → ${OUT}/sites.json, Leaflet, Trusted Types, tema, skrifter og ikon → ${OUT}`);

@@ -1,0 +1,14 @@
+/* Forhåndsvisningen i redigeringsappen: stedssiden i mobiloppsettet, uansett hvor bred skjermen er, siden den står i
+   en smal spalte ved siden av skjemaet. Stilene ellers kommer fra nettstedet (site.css, kopiert fra styles.css). */
+:host { display: block; }
+.preview-page { max-width: none; padding: 0 0 24px; gap: 16px; font: 17px/1.5 var(--font-body); color: var(--text); }
+.preview-page .site-page__body { display: flex; flex-direction: column; gap: 16px; }
+.preview-page .hero { margin: 0; border-radius: 16px; min-height: 220px; }
+.preview-page .hero h1 { font-size: 40px; }
+.preview-page .hero__back { pointer-events: none; }
+.preview-page .site-page__body .block:not(.block--notice) { padding: 18px 16px; }
+.preview-page h3 { margin-top: 4px; }
+.preview-page .lead p { margin: 0; }
+.preview-page .block--log ul { margin: 0; padding-left: 20px; }
+.preview-page .hero__rose { top: 16px; bottom: auto; right: 16px; }
+.preview-page .hero__text { padding: 18px 16px; }
