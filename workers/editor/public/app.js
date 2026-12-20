@@ -212,7 +212,7 @@
   }
 
   function editSite(id) {
-    if (!id) return form(null, withDraft(null, { nb: { data: { name: "", id: "", status: "draft", region: me.regions[0] || "", municipality: "", categories: ["PG"],
+    if (!id) return form(null, withDraft(null, { nb: { data: { name: "", id: "", status: "draft", region: me.regions.length === 1 ? me.regions[0] : "", municipality: "", categories: ["PG"],
       wind_directions: { primary: [], possible: [] }, launch: { lat: 68.8, lon: 16.5, source: "manual" }, landings: [], parking: [], hazards: [], launches: [] },
       body: "Kort om stedet.\n\n## Start\n\n## Landing\n" }, en: { data: {}, body: "" }, base: { nb: null, en: null } }));
     show(h("p", null, "Henter stedet fra main …"));
@@ -398,6 +398,11 @@
         L.tileLayer("https://cache.kartverket.no/v1/wmts/1.0.0/topo/default/webmercator/{z}/{y}/{x}.png", {
           maxZoom: 18, attribution: "<a href=\"https://www.kartverket.no/\">Kartverket</a>" }).addTo(map);
         map.markers = L.layerGroup().addTo(map);
+        // Et nytt sted: klikk i kartet for å sette startpunktet.
+        if (isNew) map.on("click", function (e) {
+          data.launch.lat = round(e.latlng.lat); data.launch.lon = round(e.latlng.lng); data.launch.source = "manual";
+          launchFields(); drawMap(); lookup();
+        });
       }
       map.markers.clearLayers();
       var pin = function (kind, obj, title, after) {
@@ -413,44 +418,71 @@
           after(); changed();
         });
       };
-      pin("launch", data.launch, "Start", function () { launchFields(); });
-      data.landings.forEach(function (l, i) { pin("landing", l, l.name || "Landing " + (i + 1), function () { redrawLists.landings(); }); });
+      pin("launch", data.launch, "Start", function () { launchFields(); lookup(); });
+      data.landings.forEach(function (l, i) { pin("landing", l, l.name || "Landing " + (i + 1), function () { redrawLists.landings(); if (l.primary || i === 0) lookup(); }); });
       data.parking.forEach(function (p, i) { pin("parking", p, p.name || "Parkering " + (i + 1), function () { redrawLists.parking(); }); });
     }
 
-    var launchBox = h("div", { class: "grid" });
+    // Det som kan hentes, hentes: kommunen og høydene fra Kartverket når startpunktet eller hovedlandingen flyttes, og
+    // regionen fra kommunen (når alle stedene i kommunen har samme region). Man setter bare navnet og drar punktene.
+    var autoBoxes = [];
+    var autoState = "";
+    function regionFor(municipality) {
+      var r = index.sites.filter(function (x) { return x.municipality === municipality && x.region; }).map(function (x) { return x.region; });
+      r = r.filter(function (x, i) { return r.indexOf(x) === i; });
+      return r.length === 1 ? r[0] : null;
+    }
+    var regionOpen = false;
+    function autoLine(withRegion) {
+      var e = data.elevation || {}, mainLanding = data.landings.filter(function (l) { return l.primary; })[0] || data.landings[0];
+      var facts = [
+        data.municipality ? data.municipality + " kommune" : "kommunen er ikke hentet ennå",
+        e.launch_masl != null ? "start " + e.launch_masl + " moh." : null,
+        e.landing_masl != null && mainLanding ? "landing " + e.landing_masl + " moh." : null,
+        e.launch_masl != null && e.landing_masl != null ? (e.launch_masl - e.landing_masl) + " m ned" : null,
+      ].filter(Boolean).join(" · ");
+      var derived = data.municipality && regionFor(data.municipality);
+      var regionKnown = data.region && derived === data.region && !regionOpen;
+      return h("div", { class: "auto" },
+        h("p", { class: "auto__facts" }, h("span", { class: "auto__label" }, "Fra kartet"), facts, autoState ? h("span", { class: "hint" }, " · " + autoState) : null),
+        !withRegion ? null : regionKnown ? h("p", { class: "auto__facts" }, h("span", { class: "auto__label" }, "Region"), data.region + " (fra kommunen) ",
+          h("button", { type: "button", class: "ghost", onclick: function () { regionOpen = true; drawAuto(); } }, "Endre"))
+          : field("Region", data, "region", { list: "regions", hint: (data.municipality && !derived ? "Stedene i " + data.municipality + " har ulike regioner, så velg selv. " : "")
+            + (me.regions.length ? "Du kan endre steder i: " + me.regions.join(", ") : "") }));
+    }
+    function drawAuto() { autoBoxes.forEach(function (b) { b.replaceChildren(autoLine(b.withRegion)); }); }
+    function autoBox(withRegion) { var b = h("div"); b.withRegion = withRegion; autoBoxes.push(b); return b; }
+    var coordBox = h("div", { class: "grid" });
     function launchFields() {
-      launchBox.replaceChildren(
-        field("Start, breddegrad", data.launch, "lat", { type: "number", step: "0.00001", keepEmpty: true, onchange: function () { data.launch.source = "manual"; drawMap(); } }),
-        field("Start, lengdegrad", data.launch, "lon", { type: "number", step: "0.00001", keepEmpty: true, onchange: function () { data.launch.source = "manual"; drawMap(); } }),
-        h("div", { class: "field" }, h("span", null, "Kartverket"), h("div", { class: "actions" },
-          h("button", { type: "button", onclick: lookupHeight }, "Hent høyde og kommune"))),
-      );
+      coordBox.replaceChildren(
+        field("Start, breddegrad", data.launch, "lat", { type: "number", step: "0.00001", keepEmpty: true, onchange: function () { data.launch.source = "manual"; drawMap(); lookupSoon(); } }),
+        field("Start, lengdegrad", data.launch, "lon", { type: "number", step: "0.00001", keepEmpty: true, onchange: function () { data.launch.source = "manual"; drawMap(); lookupSoon(); } }));
     }
-    var elevBox = h("div", { class: "grid" });
-    function elevFields() {
-      elevBox.replaceChildren(
-        field("Høyde start (moh.)", data.elevation, "launch_masl", { type: "number", step: "1" }),
-        field("Høyde landing (moh.)", data.elevation, "landing_masl", { type: "number", step: "1" }),
-        field("Kilde for høydene", data.elevation, "source", { type: "select", options: [["", "–"]].concat(codes.SOURCES.map(function (s) { return [s, s]; })) }),
-      );
-    }
-    var municipalityInput;
-    function lookupHeight() {
+    var lookupTimer = null;
+    function lookupSoon() { clearTimeout(lookupTimer); lookupTimer = setTimeout(lookup, 600); }
+    function lookup() {
       var lat = data.launch.lat, lon = data.launch.lon;
+      if (lat == null || lon == null) return;
       var landing = data.landings.filter(function (l) { return l.primary; })[0] || data.landings[0];
-      var pts = [[lat, lon]].concat(landing ? [[landing.lat, landing.lon]] : []);
-      Promise.all(pts.map(function (p) {
+      var pts = [[lat, lon]].concat(landing && landing.lat != null ? [[landing.lat, landing.lon]] : []);
+      autoState = "henter fra Kartverket …"; drawAuto();
+      var heights = Promise.all(pts.map(function (p) {
         return fetch("https://ws.geonorge.no/hoydedata/v1/punkt?koordsys=4258&nord=" + p[0] + "&ost=" + p[1]).then(function (r) { return r.json(); })
           .then(function (d) { return Math.round(d.punkter[0].z); });
       })).then(function (z) {
         data.elevation.launch_masl = z[0];
         if (z[1] !== undefined) data.elevation.landing_masl = z[1];
         data.elevation.source = "kartverket";
-        elevFields(); changed();
-      }).catch(function () { window.alert("Fikk ikke høyden fra Kartverket."); });
-      fetch("https://ws.geonorge.no/kommuneinfo/v1/punkt?koordsys=4258&nord=" + lat + "&ost=" + lon).then(function (r) { return r.json(); })
-        .then(function (d) { if (d.kommunenavn) { data.municipality = d.kommunenavn; municipalityInput.value = d.kommunenavn; changed(); } }).catch(function () {});
+      });
+      var place = fetch("https://ws.geonorge.no/kommuneinfo/v1/punkt?koordsys=4258&nord=" + lat + "&ost=" + lon).then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d.kommunenavn) return;
+          data.municipality = d.kommunenavn;
+          var r = regionFor(d.kommunenavn);
+          if (r && (!data.region || isNew)) data.region = r;
+        });
+      Promise.all([heights, place]).then(function () { autoState = ""; }, function () { autoState = "fikk ikke svar fra Kartverket, prøv å flytte punktet igjen"; })
+        .then(function () { drawAuto(); changed(); });
     }
 
     // Startenes retninger mot vindrosen: forsiden vurderer bare retningene i vindrosen, så en start som passer for en
@@ -667,7 +699,7 @@
       send({ action: "remove", id: id, base: site.base, summary: removeReason.text }, removeButton);
     } }, "Foreslå å fjerne stedet");
 
-    launchFields(); elevFields();
+    launchFields();
 
     // Endringene: hva som er endret siden stedet ble åpnet, per kort, i en linje nederst med «Se over og send».
     var KEY_SECTION = { name: "topp", id: "topp", region: "topp", municipality: "topp", level: "topp", season: "topp", categories: "topp",
@@ -847,11 +879,10 @@
       section("topp", "Toppen", "Navnet, nøkkeltallene og vindrosen øverst på stedssiden.", h("div", { class: "grid" },
         field("Navn", data, "name", { onchange: function (v) { if (isNew) idInput.value = slug(v || ""); } }),
         isNew ? h("label", { class: "field" }, h("span", null, "Id (mappenavn og adresse)"), idInput, h("small", { class: "hint", id: "id-hint" }, "Små bokstaver, tall og bindestrek. Kan ikke endres senere.")) : null,
-        field("Kommune", data, "municipality", { ref: function (el) { municipalityInput = el; } }),
-        field("Region", data, "region", { list: "regions", hint: me.regions.length ? "Du kan endre steder i: " + me.regions.join(", ") : null }),
         field("Nivå", data, "level", { type: "select", options: [["", "–"]].concat(codes.LEVELS.map(function (l) { return [l, l]; })) }),
         field("Sesong", data, "season"),
         field("Sesong på engelsk", en, "season")),
+        autoBox(true),
         categoriesField,
         field("Treningsplass (egnet for elever)", data, "training_site", { type: "checkbox", falseValue: false }),
         h("div", { class: "subsection" }, h("h3", { class: "subhead" }, "Vindrosen"),
@@ -869,10 +900,11 @@
       section("tekst", "Tekst", "Markdown. Innledningen først, så avsnittene med ## Start, ## Landing og så videre. Innledningen står øverst på stedssiden, og avsnittene under «Start og landing».",
         h("div", { class: "pair" }, field("Norsk", site.nb, "body", { type: "md", keepEmpty: true }), field("Engelsk", site.en, "body", { type: "md", keepEmpty: true, en: true }))),
       listSection("hazards", { lead: "Farer for hele stedet, i den gule boksen på stedssiden." }),
-      section("start", "Start og landing", "Dra punktene på plass i kartet, eller skriv inn koordinatene. En posisjon du flytter, får kilden «manual».", mapEl,
+      section("start", "Start og landing", isNew ? "Klikk i kartet der starten er, og dra punktene på plass. Kommunen, regionen og høydene hentes fra Kartverket." : "Dra punktene på plass. Kommunen og høydene hentes fra Kartverket når du flytter starten eller hovedlandingen.", mapEl,
         h("p", { class: "legend" }, h("span", null, h("span", { class: "dot dot--launch" }), "Start"), h("span", null, h("span", { class: "dot dot--landing" }), "Landing"),
           h("span", null, h("span", { class: "dot dot--parking" }), "Parkering")),
-        launchBox, elevBox,
+        autoBox(),
+        h("details", { class: "coords" }, h("summary", null, "Skriv inn koordinatene"), coordBox),
         listSection("launches", { inline: true, intro: "«Starter per vindretning» på stedssiden: retningene hver start passer for, og en kort beskrivelse." }),
         listSection("landings", { inline: true }),
         field("Ingen fast landing (man lander der det passer)", data, "no_fixed_landing", { type: "checkbox" })),
@@ -900,6 +932,7 @@
     changed();
     onMainChange = function () { launchCheck(); changed(); };
     drawMap();
+    drawAuto();
     drawPreview();
   }
 

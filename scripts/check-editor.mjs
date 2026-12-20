@@ -142,6 +142,27 @@ async function run({ bypassCSP }) {
   await context.close();
 }
 
+// Et nytt sted: klikk i kartet, og kommunen, regionen og høydene hentes fra Kartverket (her svarer testen for Kartverket).
+{
+  const { page, errors, context } = await run({ bypassCSP: false });
+  await page.route("https://ws.geonorge.no/**", (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname.includes("kommuneinfo")) return route.fulfill({ json: { kommunenavn: "Kvæfjord", kommunenummer: "5510" } });
+    return route.fulfill({ json: { punkter: [{ z: 412.4 }] } });
+  });
+  await page.click(".top__nav a[href='#/nytt']");
+  await page.waitForSelector("#start .map");
+  await page.locator(".section-nav [data-to=start]").click();
+  const box = await page.locator("#start .map").boundingBox();
+  await page.mouse.click(box.x + box.width / 2 + 40, box.y + box.height / 2 + 20);
+  await page.waitForTimeout(800);
+  const facts = await page.locator("#topp .auto").innerText();
+  check(/Kvæfjord kommune/.test(facts) && /start 412 moh\./.test(facts) && /Harstad og Kvæfjord \(fra kommunen\)/.test(facts) && !(await page.locator("#topp label:has-text('Kommune')").count()),
+    `et nytt sted får kommunen, regionen og høyden fra kartet, uten felt for dem (${facts.replace(/\s+/g, " ")})`);
+  check(errors.length === 0, `ingen feil i konsollen for et nytt sted${errors.length ? `: ${errors.join(" | ")}` : ""}`);
+  await context.close();
+}
+
 // axe-core, sprøytet inn utenfra (derfor uten CSP).
 {
   const { page, context } = await run({ bypassCSP: true });

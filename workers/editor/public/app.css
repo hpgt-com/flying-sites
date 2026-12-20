@@ -256,3 +256,11 @@ th { font-weight: 600; color: var(--muted); font-size: 14px; }
 }
 /* Det som rulles fram, havner ikke under menyen øverst eller linjen nederst på mobil. */
 .panel input, .panel textarea, .panel select, .panel button { scroll-margin: 96px; }
+
+/* Det som hentes av seg selv (kommunen, regionen og høydene): en linje med tekst, ikke felt. */
+.auto { margin: 12px 0 4px; }
+.auto__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 6px; font-size: 15px; }
+.auto__label { font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-right: 4px; }
+.auto__facts button.ghost { min-height: 32px; color: var(--link); text-decoration: underline; }
+.coords { margin: 4px 0 8px; }
+.coords > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; color: var(--link); font-weight: 600; font-size: 15px; }

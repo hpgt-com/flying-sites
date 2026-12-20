@@ -87,7 +87,10 @@ sjekkene og den samme gjennomgangen som andre endringer. Ingenting publiseres fr
 vindrosen, og skriv hvorfor under «Send» (hva som er endret, fylles inn). Skjemaet følger stedssiden: Toppen (navnet,
 nøkkeltallene, vindrosen og, for godkjennere, «gjennomgått»), Tekst, Før du starter, Start og landing (kartet, startene
 per vindretning og landingene), Adkomst og Lenker, med en rad med lenker til delene øverst, som på stedssiden.
-«Forhåndsvisning» viser stedssiden slik den blir, med nettstedets stilark (`site.css`, kopiert fra `styles.css` ved
+Kommunen og høydene hentes fra Kartverket når startpunktet eller hovedlandingen flyttes i
+kartet (et nytt sted får startpunktet ved et klikk i kartet), og regionen settes fra kommunen når alle stedene i
+kommunen har samme region; ellers velger man den. Det finnes ingen felt for kommunen og høydene, og koordinatene kan
+skrives inn under «Skriv inn koordinatene». «Forhåndsvisning» viser stedssiden slik den blir, med nettstedets stilark (`site.css`, kopiert fra `styles.css` ved
 publisering) i en skygge-DOM ved siden av skjemaet, eller over skjemaet på smale skjermer. Den viser det som står i
 stedsfilen, ikke kart, vær, luftrom eller bilder. Oppføringene er lukket med et kort sammendrag til man åpner dem, og de
 engelske feltene er skjult til man slår på «Vis engelsk» (valget huskes i nettleseren). En oppføring som mangler
