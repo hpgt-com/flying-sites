@@ -531,8 +531,8 @@
             elev.launch_masl ? h("li", null, elev.launch_masl + " moh.") : null,
             diff ? h("li", null, diff + " m ned") : null,
             d.level ? h("li", null, d.level) : h("li", { class: "hero__chip--muted" }, "Nivå ikke satt"),
-            (d.categories || []).length ? h("li", null, d.categories.join(" · ")) : null,
-            d.training_site ? h("li", null, "Treningsplass") : null,
+            (d.categories || []).length ? h("li", null, d.categories.map(catName).join(" · ")) : null,
+            d.training_site ? h("li", null, "Kursplass") : null,
             d.season ? h("li", null, d.season) : null,
             notReviewed ? h("li", { class: "hero__chip--warn" }, "Ikke gjennomgått") : null))),
       h("div", { class: "site-page__body" },
@@ -1052,7 +1052,7 @@
         return h("button", { type: "button", class: "chip", "aria-pressed": on ? "true" : "false", onclick: function () {
           data.categories = codes.CATEGORIES.filter(function (x) { return x === c ? !on : data.categories.indexOf(x) >= 0; });
           drawCats();
-        } }, c);
+        } }, catName(c));
       }));
     })();
     var categoriesField = h("div", { class: "field field--spaced" }, h("span", null, "Kategorier"), catBox);
@@ -1088,7 +1088,7 @@
         field("Sesong på engelsk", en, "season")),
         autoBox(true),
         categoriesField,
-        field("Treningsplass (egnet for elever)", data, "training_site", { type: "checkbox", falseValue: false }),
+        field("Kursplass (egnet for elever)", data, "training_site", { type: "checkbox", falseValue: false }),
         h("div", { class: "subsection" }, h("h3", { class: "subhead" }, "Vindrosen"),
           h("p", { class: "hint" }, "Det forsiden og «Når kan det passe?» vurderer etter. Hvilke retninger hver start passer for, står under «Start og landing»."),
           rose(), h("div", { class: "grid" },
