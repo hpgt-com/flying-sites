@@ -87,7 +87,7 @@ sjekkene og den samme gjennomgangen som andre endringer. Ingenting publiseres fr
   navnet til den som er logget inn og dagens dato, aldri fra skjemaet. Uten navn kan man ikke sette «gjennomgått», så
   en e-postadresse aldri havner i det offentlige repoet. «Gjennomgått på nytt i dag» oppdaterer navnet og datoen.
 
-**Daglig bruk:** Logg inn med Google eller engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
+**Daglig bruk:** Logg inn med Google, Microsoft eller engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
 vindrosen, og skriv hvorfor under «Send» (hva som er endret, fylles inn). Skjemaet følger stedssiden: Toppen (navnet,
 nøkkeltallene, vindrosen og, for godkjennere, «gjennomgått»), Tekst, Før du starter, Start og landing (kartet, startene
 per vindretning og landingene), Adkomst, Lenker og Bilder, med en rad med lenker til delene øverst, som på stedssiden.
@@ -152,7 +152,8 @@ hver publisering. Endrer du fargene på nettstedet, følger appen etter av seg s
 4. **Hemmelighetene** på Workeren (Settings → Variables and Secrets): `EDITOR_OWNERS` og `GITHUB_APP_PRIVATE_KEY`
    (hele .pem-fila fra GitHub-appen).
 5. **Cloudflare Access:** Zero Trust → Access → Applications → Self-hosted, navn «Flysteder: redigering», domenet
-   `flysteder-admin.hpgt.com` (hele), innlogging med engangskode på e-post, og en Allow-policy for alle med en
+   `flysteder-admin.hpgt.com` (hele), innlogging med Google, Microsoft og engangskode på e-post (se «Innlogging med
+   Google og Microsoft»), og en Allow-policy for alle med en
    e-postadresse. Appen avgjør selv hvem som slipper inn (listen under «Personer»). Legg AUD-taggen i `ACCESS_AUD` i
    `wrangler.toml` i en pull request. Tom `ACCESS_AUD` betyr at ingen slipper inn.
 6. **Publisering fra GitHub:** lag et token fra Workeren (Settings → Builds → «API token for external CI/CD»), med
@@ -406,7 +407,7 @@ lenger peker dit.
   Object lifecycle rules: «Delete objects» etter 90 dager for alle objekter. Ingen offentlig tilgang og ingen tokens.
   **Slå det på** (én gang, etter at «Meld fra» virker):
   1. Cloudflare → Zero Trust → Access → Applications → Add an application → Self-hosted: navn «Flysteder: bilder
-     fra Meld fra», domene `data.hpgt.com`, sti `v1/report-images`, innlogging med engangskode på e-post og policyen
+     fra Meld fra», domene `data.hpgt.com`, sti `v1/report-images`, de samme innloggingsmetodene og policyen
      «Alle med engangskode», som redigeringsappen. Workeren avgjør selv hvem som ser bildene (`REPORT_IMAGE_VIEWERS`).
      Teamdomenet `hpgt.cloudflareaccess.com` og AUD-taggen står i `[vars]` i `workers/data/wrangler.toml` (ikke
      hemmelige). Tekstvariabler som bare settes i dashbordet, fjernes ved neste publisering.
