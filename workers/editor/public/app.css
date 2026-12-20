@@ -291,3 +291,6 @@ th { font-weight: 600; color: var(--muted); font-size: 14px; }
   .bulk__set strong { flex-basis: 100%; }
   .bulk__scroll { margin: 0 -16px; }
 }
+/* «Gjennomgått av»: navnet kommer fra innloggingen, så det er tekst, ikke et felt. */
+.review-who p { margin: 4px 0 0; }
+.review-who button { margin-top: 8px; }

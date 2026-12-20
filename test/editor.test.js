@@ -27,7 +27,7 @@ async function jwt(email, { aud = AUD, exp = Math.floor(Date.now() / 1000) + 600
 // --- D1 på node:sqlite ---
 function d1() {
   const db = new DatabaseSync(":memory:");
-  db.exec(fs.readFileSync("workers/editor/migrations/0001_initial.sql", "utf8"));
+  for (const f of fs.readdirSync("workers/editor/migrations").sort()) db.exec(fs.readFileSync(`workers/editor/migrations/${f}`, "utf8"));
   const prepare = (sql) => {
     let args = [];
     const stmt = {
@@ -299,6 +299,38 @@ test("flere steder: ett forslag, bare feltene som endres, og stopp når main er 
     assert.equal(after.reviewed.by, "Kari Pilot");
     assert.match(String(after.reviewed.date), /^\d{4}-\d{2}-\d{2}$/);
   }
+});
+
+test("«gjennomgått av» er alltid den som er logget inn, og en eier uten navn kan ikke sette det", async () => {
+  const { env, gh } = setup();
+  addPerson(env, "god@example.org", "approver");
+  addPerson(env, "red@example.org", "editor");
+  const { body: site } = await call(env, "GET", "/api/site?id=sollifjellet", { email: "god@example.org" });
+  const send = (email, reviewed) => {
+    const nb = structuredClone(site.nb);
+    nb.data.status = "reviewed";
+    nb.data.reviewed = reviewed;
+    return call(env, "POST", "/api/proposal", { email, body: { action: "edit", id: "sollifjellet", base: site.base, nb, en: site.en, summary: "Gjennomgått etter befaring i dag" } });
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  // Nettleseren sender et annet navn og en annen dato: Workeren setter den som er logget inn, og dagens dato.
+  const r = await send("god@example.org", { by: "Noen andre", date: "2020-01-01" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const after = parseSiteFile(gh.branchFiles(gh.repo.pulls[0]).get("src/sites/sollifjellet/index.md")).data;
+  assert.deepEqual({ by: after.reviewed.by, date: String(after.reviewed.date) }, { by: "Kari Pilot", date: today });
+
+  // En eier uten navn får ikke sette «gjennomgått», så e-postadressen aldri havner i repoet.
+  assert.equal((await send(OWNER, { by: "", date: today })).status, 400);
+  assert.equal((await call(env, "POST", "/api/bulk", { email: OWNER, body: { summary: "Gjennomgått etter befaring", changes: [{ id: "sollifjellet", set: { status: "reviewed" }, expect: { status: "draft" } }] } })).status, 400);
+  assert.equal((await call(env, "POST", "/api/me", { email: "red@example.org", body: { name: "Meg selv" } })).status, 403, "bare eiere setter sitt eget navn");
+  assert.equal((await call(env, "POST", "/api/me", { email: OWNER, body: { name: "Ola Eier" } })).status, 200);
+  assert.equal((await call(env, "GET", "/api/me", { email: OWNER })).body.name, "Ola Eier");
+  assert.equal((await call(env, "GET", "/api/people", { email: OWNER })).body.owners[0].name, "Ola Eier");
+  const o = await send(OWNER, { by: "", date: today });
+  assert.equal(o.status, 200, JSON.stringify(o.body));
+  const files = gh.branchFiles(gh.repo.pulls.at(-1));
+  assert.equal(parseSiteFile(files.get("src/sites/sollifjellet/index.md")).data.reviewed.by, "Ola Eier");
+  assert.doesNotMatch(files.get("src/sites/sollifjellet/index.md") + gh.repo.pulls.at(-1).body, /@example\.org/);
 });
 
 test("hjelperne: felt appen ikke endrer, og oversettelser uten tomme felt", () => {

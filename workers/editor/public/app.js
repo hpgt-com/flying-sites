@@ -856,9 +856,26 @@
     // Sende forslaget.
     var sendStatus = h("div", { class: "status", role: "status", hidden: true });
     var proposal = { summary: (draft && draft.summary) || "", source: (draft && draft.source) || "" };
-    // «Gjennomgått» endres bare når godkjenneren endrer status, navnet eller datoen, ikke bare fordi stedet er åpnet.
-    var review = { by: (data.reviewed && data.reviewed.by) || me.name || "", date: today(), touched: false };
-    var touch = function () { review.touched = true; };
+    // «Gjennomgått» endres bare når godkjenneren endrer status eller gjennomgår på nytt, ikke bare fordi stedet er åpnet.
+    // Navnet og datoen settes av Workeren: den som er logget inn, og dagens dato.
+    var review = { again: false, touched: false };
+    var touch = function () { review.touched = true; drawReview(); };
+    var reviewBox = h("div", { class: "field review-who", role: "status" });
+    function drawReview() {
+      var was = data.reviewed && data.reviewed.by ? "Sist gjennomgått av " + data.reviewed.by + ", " + data.reviewed.date + "." : "Ikke gjennomgått ennå.";
+      var kids = [h("span", null, "Gjennomgått av")];
+      if (!me.name) {
+        kids.push(h("p", { class: "hint" }, was), h("p", { class: "status status--error" }, "Du har ikke noe navn i appen, så du kan ikke sette «gjennomgått». ",
+          me.role === "owner" ? h("a", { href: "#/personer" }, "Legg inn navnet ditt") : "Be en eier legge inn navnet ditt", "."));
+      } else if (data.status === "reviewed" && review.touched) {
+        kids.push(h("p", null, h("strong", null, me.name), ", " + today() + " (deg, når forslaget flettes)"), h("p", { class: "hint" }, was));
+      } else {
+        kids.push(h("p", { class: "hint" }, was));
+        if (data.status === "reviewed") kids.push(h("button", { type: "button", onclick: function () { review.touched = true; drawReview(); if (onMainChange) onMainChange(); } }, "Gjennomgått på nytt i dag"));
+      }
+      reviewBox.replaceChildren.apply(reviewBox, kids);
+    }
+    drawReview();
     function payload(from) {
       from = from || { data: data, en: en, body: [site.nb.body, site.en.body] };
       var d = JSON.parse(JSON.stringify(from.data));
@@ -871,7 +888,7 @@
       prune(d, original);
       if (isNew && from.data === data) d.id = idInput.value.trim();
       if (isApprover() && review.touched) {
-        if (d.status === "reviewed") d.reviewed = { by: review.by, date: review.date };
+        if (d.status === "reviewed") d.reviewed = { by: me.name, date: today() };
         else delete d.reviewed;
       }
       if (!Object.keys(t.access).length) delete t.access;
@@ -1099,8 +1116,7 @@
           h("p", { class: "hint" }, "Sett «gjennomgått» når du har sjekket retninger, farer, landinger og posisjoner mot det klubben vet."),
           h("div", { class: "grid" },
             field("Status", data, "status", { type: "select", options: [["draft", "Kladd"], ["reviewed", "Gjennomgått"]], onchange: touch }),
-            field("Gjennomgått av", review, "by", { keepEmpty: true, onchange: touch }),
-            field("Dato", review, "date", { type: "date", keepEmpty: true, onchange: touch }))) : null),
+            reviewBox)) : null),
       section("tekst", "Tekst", "Markdown. Innledningen først, så avsnittene med ## Start, ## Landing og så videre. Innledningen står øverst på stedssiden, og avsnittene under «Start og landing».",
         h("div", { class: "pair" }, field("Norsk", site.nb, "body", { type: "md", keepEmpty: true }), field("Engelsk", site.en, "body", { type: "md", keepEmpty: true, en: true }))),
       listSection("hazards", { lead: "Farer for hele stedet, i den gule boksen på stedssiden." }),
@@ -1151,7 +1167,17 @@
         if (!d.okay) { box.replaceChildren(d.error || "Kunne ikke hente listen."); return; }
         box.replaceChildren(h("table", null, h("thead", null, h("tr", null, h("th", null, "Navn"), h("th", null, "E-post"), h("th", null, "Rolle"), h("th", null, "Regioner"), h("th", null, ""))),
           h("tbody", null,
-            d.owners.map(function (e) { return h("tr", null, h("td", null, "–"), h("td", null, e), h("td", null, "eier"), h("td", null, "alle"), h("td", null, "")); }),
+            d.owners.map(function (o) {
+              var mine = o.email === me.email;
+              return h("tr", null, h("td", null, o.name || (mine ? h("span", { class: "missing" }, "Mangler") : "–")), h("td", null, o.email), h("td", null, "eier"), h("td", null, "alle"),
+                h("td", null, mine ? h("button", { type: "button", onclick: function () {
+                  var name = window.prompt("Navnet ditt, slik det vises i pull requestene og som «gjennomgått av»:", o.name || "");
+                  if (name === null) return;
+                  api("POST", "/api/me", { name: name }).then(function (r) {
+                    if (r.okay) { me.name = r.name; status(st, "ok", "Navnet er lagret."); load(); } else status(st, "error", r.error);
+                  });
+                } }, o.name ? "Endre navnet" : "Legg inn navnet") : ""));
+            }),
             d.people.map(function (p) {
               return h("tr", null, h("td", null, p.name), h("td", null, p.email), h("td", null, ROLE[p.role]), h("td", null, p.regions.join(", ") || "alle"),
                 h("td", null, h("button", { type: "button", class: "danger", onclick: function () {
@@ -1163,7 +1189,8 @@
     };
     load();
     show(h("h1", null, "Personer"),
-      h("p", { class: "hint" }, "Eierne står i hemmeligheten EDITOR_OWNERS og kan bare endres i Cloudflare. Personen logger inn med en engangskode på e-post og kommer bare inn når adressen står her."),
+      me.name ? null : h("p", { class: "status status--error" }, "Du har ikke noe navn ennå. Legg det inn i tabellen under, så kan du sette «gjennomgått»."),
+      h("p", { class: "hint" }, "Eierne står i hemmeligheten EDITOR_OWNERS og kan bare endres i Cloudflare. Navnet setter hver eier selv. Personen logger inn med en engangskode på e-post og kommer bare inn når adressen står her."),
       h("section", { class: "card" }, box),
       h("section", { class: "card" }, h("h2", null, "Legg til eller endre"), h("div", { class: "grid" },
         field("E-post", person, "email", { type: "email", keepEmpty: true }),

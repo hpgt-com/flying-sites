@@ -24,7 +24,10 @@ export async function whoIs(env, email) {
   const owners = parseOwners(env.EDITOR_OWNERS);
   if (!owners.length || !env.DB) return { error: 503 };
   if (!email) return { role: null };
-  if (owners.includes(email)) return { email, name: "", role: "owner", regions: [] };
+  if (owners.includes(email)) {
+    const own = await env.DB.prepare("SELECT name FROM owner_names WHERE email = ?").bind(email).first().catch(() => null);
+    return { email, name: own?.name ?? "", role: "owner", regions: [] };
+  }
   const row = await env.DB.prepare("SELECT email, name, role, regions FROM people WHERE email = ?").bind(email).first();
   return row ? { email, name: row.name, role: row.role, regions: parseRegions(row.regions) } : { email, role: null };
 }
@@ -40,7 +43,22 @@ export async function audit(env, actor, action, subject = null, details = null) 
 
 export async function listPeople(env) {
   const { results } = await env.DB.prepare("SELECT email, name, role, regions, added_at, added_by FROM people ORDER BY name, email").all();
-  return { owners: parseOwners(env.EDITOR_OWNERS), people: results.map((r) => ({ ...r, regions: parseRegions(r.regions) })) };
+  const names = await env.DB.prepare("SELECT email, name FROM owner_names").all().then((r) => r.results, () => []);
+  const nameOf = Object.fromEntries(names.map((r) => [r.email, r.name]));
+  return {
+    owners: parseOwners(env.EDITOR_OWNERS).map((email) => ({ email, name: nameOf[email] ?? "" })),
+    people: results.map((r) => ({ ...r, regions: parseRegions(r.regions) })),
+  };
+}
+
+// En eier setter sitt eget navn (de andre får navnet av eierne under «Personer»).
+export async function saveOwnName(env, owner, input) {
+  const name = String(input?.name ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 80);
+  if (!name) return { error: "Skriv navnet, som vises i pull requestene" };
+  await env.DB.prepare("INSERT INTO owner_names (email, name) VALUES (?, ?) ON CONFLICT (email) DO UPDATE SET name = excluded.name")
+    .bind(owner.email, name).run();
+  await audit(env, owner.email, "Endret eget navn", owner.email, name);
+  return { ok: true, name };
 }
 
 // Legger til eller endrer en person. Bare for eiere (sjekkes i index.js).
