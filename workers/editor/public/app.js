@@ -93,7 +93,7 @@
   // --- Oppstart og meny ---
 
   function nav() {
-    var links = [h("a", { href: "#/" }, "Steder"), h("a", { href: "#/nytt" }, "Nytt sted")];
+    var links = [h("a", { href: "#/" }, "Steder"), h("a", { href: "#/flere" }, "Flere steder"), h("a", { href: "#/nytt" }, "Nytt sted")];
     if (me.role === "owner") links.push(h("a", { href: "#/personer" }, "Personer"), h("a", { href: "#/logg" }, "Logg"));
     links.push(h("a", { href: "/cdn-cgi/access/logout" }, "Logg ut"));
     document.getElementById("nav").replaceChildren.apply(document.getElementById("nav"), links);
@@ -119,6 +119,7 @@
     var m;
     if (hash === "/") return home();
     if (hash === "/nytt") return editSite(null);
+    if (hash === "/flere") return bulk();
     if ((m = /^\/sted\/([a-z0-9-]+)$/.exec(hash))) return editSite(m[1]);
     if (hash === "/personer" && me.role === "owner") return people();
     if (hash === "/logg" && me.role === "owner") return log();
@@ -155,7 +156,8 @@
     var open = h("div", null, h("p", { class: "hint" }, "Henter åpne forslag …"));
     show(h("h1", null, "Flysteder"),
       h("section", { class: "card" }, h("h2", null, "Åpne forslag"), open),
-      h("section", { class: "card" }, h("h2", null, "Alle steder (" + index.sites.length + ")"),
+      h("section", { class: "card" }, h("h2", null, "Alle steder (" + index.sites.length + ")",
+        h("a", { class: "card__link", href: "#/flere" }, "Endre flere steder samtidig")),
         h("p", { class: "hint" }, "Listen er fra siste publisering av appen. Et sted hentes alltid fra main når du åpner det."), q, list));
     api("GET", "/api/proposals").then(function (d) {
       if (!d.okay) { open.replaceChildren(h("p", { class: "hint" }, d.error || "Kunne ikke hente forslagene.")); return; }
@@ -163,6 +165,208 @@
         return h("li", null, h("a", { href: p.url, target: "_blank", rel: "noopener" }, "#" + p.number + " " + p.title));
       })) : h("p", { class: "hint" }, "Ingen åpne forslag."));
     });
+  }
+
+  // --- Flere steder ---
+
+  // De samme få feltene på mange steder i ett forslag: nivå, kategorier, kursplass, region og (godkjennere) status.
+  // Verdiene i tabellen er fra siste publisering av appen (sites.json), og Workeren sjekker at de fortsatt står på main.
+  var BULK_NAMES = { level: "nivå", categories: "kategorier", training_site: "kursplass", region: "region", status: "status" };
+  var bulkShow = function (k, v) {
+    if (k === "status") return v === "reviewed" ? "gjennomgått" : "kladd";
+    if (k === "training_site") return v ? "ja" : "nei";
+    if (Array.isArray(v)) return v.length ? v.map(catName).join(", ") : "–";
+    return v === null || v === undefined || v === "" ? "–" : String(v);
+  };
+  function catName(c) { return c === "WINCH" ? "Vinsj" : c; }
+  function sameVal(a, b) { return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b); }
+
+  function bulk() {
+    var keys = ["level", "categories", "training_site", "region"].concat(isApprover() ? ["status"] : []);
+    var covers = function (x) { return !me.regions.length || me.regions.indexOf(x.region) >= 0; };
+    var rows = index.sites.filter(covers).map(function (x) {
+      var orig = {};
+      keys.forEach(function (k) { orig[k] = x[k] === undefined ? null : x[k]; });
+      return { id: x.id, name: x.name, municipality: x.municipality, orig: orig, next: {}, picked: false, el: null };
+    });
+    var byId = {};
+    rows.forEach(function (r) { byId[r.id] = r; });
+    var val = function (r, k) { return k in r.next ? r.next[k] : r.orig[k]; };
+    var setVal = function (r, k, v) { if (sameVal(v, r.orig[k])) delete r.next[k]; else r.next[k] = v; };
+    var edited = function () { return rows.filter(function (r) { return Object.keys(r.next).length; }); };
+
+    // Filtrene.
+    var q = h("input", { type: "search", placeholder: "Søk på navn eller kommune", "aria-label": "Søk", oninput: draw });
+    var opts = function (list, first) { return [h("option", { value: "" }, first)].concat(list.map(function (o) { return h("option", { value: o[0] }, o[1]); })); };
+    var regions = index.regions.filter(function (r) { return !me.regions.length || me.regions.indexOf(r) >= 0; });
+    var fRegion = h("select", { "aria-label": "Region", onchange: draw }, opts(regions.map(function (r) { return [r, r]; }), "Alle regioner"));
+    var fLevel = h("select", { "aria-label": "Nivå", onchange: draw }, opts([["-", "Uten nivå"]].concat(codes.LEVELS.map(function (l) { return [l, l]; })), "Alle nivåer"));
+    var fChanged = h("label", { class: "field--row filter-changed" }, h("input", { type: "checkbox", onchange: draw }), h("span", null, "Bare endrede"));
+    var visible = function (r) {
+      var s = q.value.trim().toLowerCase();
+      if (s && (r.name + " " + r.municipality + " " + r.id).toLowerCase().indexOf(s) < 0) return false;
+      if (fRegion.value && val(r, "region") !== fRegion.value) return false;
+      if (fLevel.value && (fLevel.value === "-" ? val(r, "level") : val(r, "level") !== fLevel.value)) return false;
+      if (fChanged.querySelector("input").checked && !Object.keys(r.next).length) return false;
+      return true;
+    };
+
+    // Tabellen.
+    var all = h("input", { type: "checkbox", "aria-label": "Velg alle som vises", onchange: function () {
+      rows.forEach(function (r) { if (visible(r)) r.picked = all.checked; });
+      draw();
+    } });
+    var tbody = h("tbody");
+    function cell(r, k) {
+      var v = val(r, k), was = r.orig[k], ch = k in r.next;
+      var td = h("td", { class: "bulk__cell" + (ch ? " is-changed" : ""), "data-key": k });
+      if (k === "level") {
+        var sel = h("select", { "aria-label": "Nivå for " + r.name, onchange: function () { setVal(r, "level", sel.value || null); changed(); } },
+          opts(codes.LEVELS.map(function (l) { return [l, l]; }), "–"));
+        sel.value = v || "";
+        td.append(sel);
+      } else if (k === "training_site") {
+        td.append(h("input", { type: "checkbox", checked: !!v, "aria-label": "Kursplass: " + r.name, onchange: function (e) { setVal(r, "training_site", e.target.checked); changed(); } }));
+      } else td.append(k === "status" ? h("span", { class: "badge badge--" + v }, bulkShow(k, v)) : bulkShow(k, v));
+      if (ch) td.append(h("small", { class: "bulk__was" }, "var " + bulkShow(k, was)));
+      return td;
+    }
+    function draw() {
+      var shown = rows.filter(visible);
+      tbody.replaceChildren.apply(tbody, shown.map(function (r) {
+        var pick = h("input", { type: "checkbox", checked: r.picked, "aria-label": "Velg " + r.name, onchange: function (e) { r.picked = e.target.checked; tr.classList.toggle("is-picked", r.picked); counts(); } });
+        var tr = h("tr", { class: (r.picked ? "is-picked" : "") + (Object.keys(r.next).length ? " is-edited" : ""), "data-id": r.id },
+          h("td", { class: "bulk__pick" }, pick),
+          h("th", { scope: "row" }, h("a", { href: "#/sted/" + r.id }, r.name), r.municipality ? h("small", null, r.municipality) : null),
+          keys.map(function (k) { return cell(r, k); }));
+        r.el = tr;
+        return tr;
+      }));
+      if (!shown.length) tbody.append(h("tr", null, h("td", { colspan: keys.length + 2, class: "hint" }, "Ingen steder passer filteret.")));
+      all.checked = shown.length > 0 && shown.every(function (r) { return r.picked; });
+      counts();
+    }
+
+    // «Sett for valgte»: verdiene settes på de valgte stedene, og vises i tabellen før noe sendes.
+    var picked = function () { return rows.filter(function (r) { return r.picked; }); };
+    var sLevel = h("select", { "aria-label": "Sett nivå" }, opts([["-", "Ingen"]].concat(codes.LEVELS.map(function (l) { return [l, l]; })), "Nivå: uendret"));
+    var sAdd = h("select", { "aria-label": "Legg til kategori" }, opts(codes.CATEGORIES.map(function (c) { return [c, catName(c)]; }), "Legg til kategori"));
+    var sDel = h("select", { "aria-label": "Fjern kategori" }, opts(codes.CATEGORIES.map(function (c) { return [c, catName(c)]; }), "Fjern kategori"));
+    var sTrain = h("select", { "aria-label": "Sett kursplass" }, opts([["ja", "Kursplass: ja"], ["nei", "Kursplass: nei"]], "Kursplass: uendret"));
+    var sRegion = h("select", { "aria-label": "Sett region" }, opts(regions.map(function (r) { return [r, r]; }), "Region: uendret"));
+    var sStatus = isApprover() ? h("select", { "aria-label": "Sett status" }, opts([["draft", "Kladd"], ["reviewed", "Gjennomgått"]], "Status: uendret")) : null;
+    var pickedInfo = h("span", { class: "hint", role: "status" });
+    var applyBtn = h("button", { type: "button", class: "primary", onclick: function () {
+      var list = picked();
+      list.forEach(function (r) {
+        if (sLevel.value) setVal(r, "level", sLevel.value === "-" ? null : sLevel.value);
+        if (sAdd.value || sDel.value) {
+          var cats = (val(r, "categories") || []).slice();
+          if (sAdd.value && cats.indexOf(sAdd.value) < 0) cats.push(sAdd.value);
+          if (sDel.value) cats = cats.filter(function (c) { return c !== sDel.value; });
+          cats.sort(function (a, b) { return codes.CATEGORIES.indexOf(a) - codes.CATEGORIES.indexOf(b); });
+          setVal(r, "categories", cats);
+        }
+        if (sTrain.value) setVal(r, "training_site", sTrain.value === "ja");
+        if (sRegion.value) setVal(r, "region", sRegion.value);
+        if (sStatus && sStatus.value) setVal(r, "status", sStatus.value);
+      });
+      [sLevel, sAdd, sDel, sTrain, sRegion, sStatus].forEach(function (s) { if (s) s.value = ""; });
+      changed();
+    } }, "Bruk på valgte");
+    var undoBtn = h("button", { type: "button", class: "ghost", onclick: function () {
+      picked().forEach(function (r) { r.next = {}; });
+      changed();
+    } }, "Angre for valgte");
+    function counts() {
+      var n = picked().length;
+      pickedInfo.textContent = n ? n + " valgt" : "Velg steder i tabellen";
+      applyBtn.disabled = !n;
+      undoBtn.disabled = !n || !picked().some(function (r) { return Object.keys(r.next).length; });
+    }
+
+    // Det som sendes: en linje per sted, og ett forslag for alle.
+    var reviewBox = h("div", { class: "review-box", "aria-label": "Det du har endret" });
+    var summary = h("textarea", { rows: 2, placeholder: "For eksempel: Nivå etter vurderingen på klubbmøtet i desember", "aria-label": "Hva og hvorfor" });
+    var source = h("input", { type: "text", placeholder: "Valgfritt: hvor opplysningene kommer fra", "aria-label": "Kilde" });
+    var msg = h("div", { class: "status", hidden: true, role: "status" });
+    var sendBtn = h("button", { type: "button", class: "primary", onclick: send }, "Send forslag");
+    var barText = h("span", { class: "sendbar__text", role: "status" }, "Ingen endringer ennå.");
+    var barButton = h("button", { type: "button", class: "primary", disabled: true, onclick: function () {
+      document.getElementById("bulk-send").scrollIntoView({ block: "start" });
+      summary.focus({ preventScroll: true });
+    } }, "Se over og send");
+    var sendbar = h("div", { class: "sendbar" }, h("div", { class: "sendbar__inner" }, h("span", { class: "sendbar__info" }, barText), barButton));
+
+    function changed() {
+      draw();
+      var list = edited();
+      var n = list.length;
+      reviewBox.replaceChildren(n ? h("ul", { class: "bulk__review" }, list.map(function (r) {
+        return h("li", null, h("strong", null, r.name), ": ", Object.keys(r.next).map(function (k) {
+          return BULK_NAMES[k] + " " + bulkShow(k, r.orig[k]) + " → " + bulkShow(k, r.next[k]);
+        }).join(", "));
+      })) : h("p", { class: "hint" }, "Ingenting er endret ennå. Velg steder og bruk «Sett for valgte», eller endre nivået direkte i tabellen."));
+      var fields = {};
+      list.forEach(function (r) { Object.keys(r.next).forEach(function (k) { fields[BULK_NAMES[k]] = true; }); });
+      barText.textContent = n ? "Endret på " + n + (n === 1 ? " sted: " : " steder: ") + Object.keys(fields).join(", ") : "Ingen endringer ennå.";
+      barButton.disabled = !n;
+      sendBtn.disabled = !n;
+      sendbar.classList.toggle("sendbar--dirty", n > 0);
+      if (n && !summary.dataset.touched) summary.value = "Endret " + Object.keys(fields).join(" og ") + " på " + n + (n === 1 ? " sted" : " steder") + ": ";
+      if (!n && !summary.dataset.touched) summary.value = "";
+    }
+    summary.addEventListener("input", function () { summary.dataset.touched = "1"; });
+    dirty = function () { return edited().length > 0; };
+
+    function send() {
+      var list = edited();
+      if (list.length > 40) { status(msg, "error", "Høyst 40 steder i ett forslag. Send dem i flere omganger."); return; }
+      sendBtn.disabled = true;
+      status(msg, "info", "Sender …");
+      api("POST", "/api/bulk", {
+        summary: summary.value, source: source.value,
+        changes: list.map(function (r) {
+          var expect = {};
+          Object.keys(r.next).forEach(function (k) { expect[k] = r.orig[k]; });
+          return { id: r.id, set: r.next, expect: expect };
+        }),
+      }).then(function (d) {
+        sendBtn.disabled = false;
+        if (d.okay) {
+          rows.forEach(function (r) { r.next = {}; r.picked = false; });
+          summary.value = ""; delete summary.dataset.touched; source.value = "";
+          changed();
+          msg.replaceChildren("Forslaget er sendt for " + d.count + " steder: ", h("a", { href: d.url, target: "_blank", rel: "noopener" }, "pull request #" + d.number), ". Det publiseres når det er godkjent.");
+          msg.className = "status status--ok"; msg.hidden = false;
+          return;
+        }
+        // Endret på main: verdiene oppdateres, og det som nå er likt, er ikke lenger en endring.
+        (d.conflicts || []).forEach(function (c) {
+          var r = byId[c.id];
+          if (!r) return;
+          keys.forEach(function (k) { if (k in c.current) { r.orig[k] = c.current[k]; if (k in r.next && sameVal(r.next[k], r.orig[k])) delete r.next[k]; } });
+        });
+        if (d.conflicts) changed();
+        status(msg, "error", d.error || "Forslaget kunne ikke sendes.", d.errors);
+      }, function () { sendBtn.disabled = false; status(msg, "error", "Fikk ikke kontakt. Prøv igjen."); });
+    }
+
+    var head = h("tr", null, h("th", { class: "bulk__pick" }, all), h("th", { scope: "col" }, "Sted"),
+      keys.map(function (k) { return h("th", { scope: "col" }, BULK_NAMES[k][0].toUpperCase() + BULK_NAMES[k].slice(1)); }));
+    show(h("div", { class: "page-head" }, h("h1", null, "Endre flere steder")),
+      h("p", { class: "hint" }, "Velg stedene, sett verdiene, og send alt som ett forslag. Retninger, farer, posisjoner og tekst endres på hvert sted for seg."),
+      h("section", { class: "card bulk" },
+        h("div", { class: "bulk__filters" }, q, fRegion, fLevel, fChanged),
+        h("div", { class: "bulk__set", role: "group", "aria-label": "Sett for valgte" },
+          h("strong", null, "Sett for valgte"), sLevel, sAdd, sDel, sTrain, sRegion, sStatus, applyBtn, undoBtn, pickedInfo),
+        h("div", { class: "bulk__scroll" }, h("table", { class: "bulk__table" }, h("thead", null, head), tbody))),
+      h("section", { class: "card", id: "bulk-send" }, h("h2", null, "Send"), reviewBox,
+        h("label", { class: "field" }, h("span", null, "Hva og hvorfor"), summary),
+        h("label", { class: "field" }, h("span", null, "Kilde"), source),
+        h("div", { class: "actions" }, sendBtn), msg),
+      sendbar);
+    changed();
   }
 
   // --- Ett sted ---

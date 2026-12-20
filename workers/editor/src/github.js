@@ -11,7 +11,6 @@ export const BRANCH_PREFIX = "rediger/";
 
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const utf8 = (s) => new TextEncoder().encode(s);
-export const toBase64 = (text) => { let s = ""; for (const b of utf8(text)) s += String.fromCharCode(b); return btoa(s); };
 const fromBase64 = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\n/g, "")), (c) => c.charCodeAt(0)));
 
 function der(tag, content) {
@@ -87,14 +86,10 @@ export async function listDir(gh, path) {
 export async function createPullRequest(gh, { branch, title, body, changes }) {
   const main = await gh("GET", "/git/ref/heads/main");
   const baseCommit = await gh("GET", `/git/commits/${main.object.sha}`);
-  const tree = [];
-  for (const c of changes) {
-    if (c.delete) tree.push({ path: c.path, mode: "100644", type: "blob", sha: null });
-    else {
-      const blob = await gh("POST", "/git/blobs", { content: toBase64(c.text), encoding: "base64" });
-      tree.push({ path: c.path, mode: "100644", type: "blob", sha: blob.sha });
-    }
-  }
+  // Teksten står direkte i treet (UTF-8), så et forslag for mange steder ikke trenger ett kall per fil.
+  const tree = changes.map((c) => (c.delete
+    ? { path: c.path, mode: "100644", type: "blob", sha: null }
+    : { path: c.path, mode: "100644", type: "blob", content: c.text }));
   const newTree = await gh("POST", "/git/trees", { base_tree: baseCommit.tree.sha, tree });
   const commit = await gh("POST", "/git/commits", { message: title, tree: newTree.sha, parents: [main.object.sha] });
   await gh("POST", "/git/refs", { ref: `refs/heads/${branch}`, sha: commit.sha });
