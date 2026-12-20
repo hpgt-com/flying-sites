@@ -83,7 +83,7 @@ sjekkene og den samme gjennomgangen som andre endringer. Ingenting publiseres fr
 - **Redaktør:** foreslår endringer og nye steder. Nye steder er alltid kladd, og status og «gjennomgått» kan ikke endres.
 - En redaktør eller godkjenner kan begrenses til noen regioner (for eksempel «Andøya»).
 
-**Daglig bruk:** Logg inn med engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
+**Daglig bruk:** Logg inn med Google eller engangskode på e-post, velg et sted (eller «Nytt sted»), endre i skjemaet, kartet og
 vindrosen, og skriv hvorfor under «Send» (hva som er endret, fylles inn). Skjemaet følger stedssiden: Toppen (navnet,
 nøkkeltallene, vindrosen og, for godkjennere, «gjennomgått»), Tekst, Før du starter, Start og landing (kartet, startene
 per vindretning og landingene), Adkomst og Lenker, med en rad med lenker til delene øverst, som på stedssiden.
@@ -149,6 +149,27 @@ hver publisering. Endrer du fargene på nettstedet, følger appen etter av seg s
    sjekker etterpå at den ikke svarer uten innlogging. Navnet `flysteder-admin.hpgt.com` står allerede i
    `certificates.json` i operations (hpgt-com/operations#59).
 7. **Sjekk:** `https://flysteder-admin.hpgt.com/api/me` ber om innlogging, og viser rollen din etterpå.
+
+**Innlogging med Google** (i tillegg til engangskoden, for «Flysteder: redigering» og «Flysteder: bilder fra Meld
+fra»). Som i competition har tjenesten sitt eget prosjekt i Google Cloud med sin egen samtykkeskjerm, så det
+deltakerne i konkurransen ser, aldri endres herfra:
+
+1. Google Cloud: prosjektet «HPGT Flying Sites» (`hpgt-flying-sites`), laget i Cloud Shell med
+   `gcloud projects create hpgt-flying-sites --name="HPGT Flying Sites"` på samme sted som `hpgt-competition`.
+   Samtykkeskjermen og klienten finnes ikke i `gcloud` for eksterne apper, så de lages i konsollen.
+2. Google Auth Platform → Branding: app name «Flysteder – HPGT», HPGT-logoen, hjemmesiden
+   `https://flysteder.hpgt.com`, personvern `https://flysteder.hpgt.com/om/`, og domenene `hpgt.com` og
+   `cloudflareaccess.com`. Audience: External, publisert («In production»). Data Access: bare `openid`, `email` og
+   `profile`, så det ikke trengs mer enn godkjenning av merkevaren.
+3. Clients: «Cloudflare Access», Web application, origin `https://hpgt.cloudflareaccess.com` og svaradressen
+   `https://hpgt.cloudflareaccess.com/cdn-cgi/access/callback`.
+4. Cloudflare Zero Trust → Settings → Authentication → Login methods → Google, med navnet «Google» og Client ID og
+   secret fra steg 3. Hemmeligheten står bare der.
+5. I de to Access-appene: Google og engangskoden som innloggingsmetoder, uten automatisk videresending, så
+   innloggingssiden viser begge.
+
+E-postadressen fra Google må være den samme som under «Personer». Bytte hemmeligheten: lag en ny i klienten i Google
+Cloud, lim den inn i innloggingsmetoden i Cloudflare, og slett den gamle i Google Cloud.
 
 Access sin gratisplan teller hver person som logger inn, opptil 50 til sammen for klubbens tjenester. Legg bare til
 dem som skal redigere. Listen og loggen ligger i D1 og er ikke med i sikkerhetskopien: etter en gjenoppretting legger
