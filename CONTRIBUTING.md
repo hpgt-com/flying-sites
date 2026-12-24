@@ -73,8 +73,8 @@ Krever Node.js i versjonen i `.nvmrc`. Arbeidsflyten:
 
 1. Lag en gren fra `main`. Ingen pusher til `main` direkte.
 2. Gjør endringen, med tester for ny logikk i `test/` og fast tekst i `src/_i18n/` på alle språk.
-3. Kjør sjekkene i rekkefølgen i [AGENTS.md](AGENTS.md#kommandoer) (`npm test`, `npm run lint`, `npm run build`,
-   så `check:*`).
+3. Kjør sjekkene i rekkefølgen i [AGENTS.md](AGENTS.md#kommandoer) (`npm run test:coverage`, `npm run lint`,
+   `npm run build`, så `check:*`).
 4. Åpne en pull request og fyll ut malen. PR-sjekken kjører det samme.
 5. Når sjekkene er grønne, merger noen i maintainers. Siden publiseres etter noen minutter.
 

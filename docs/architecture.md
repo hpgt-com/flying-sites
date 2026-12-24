@@ -192,6 +192,19 @@ flowchart LR
   common --> pwa --> sw
 ```
 
+**Moduler.** Hver fil rett under `src/assets/js/` blir ett skript på siden. De tre største er delt i moduler i mappen med
+samme navn, og filen selv er bare inngangen:
+
+| Skript | Moduler | Hva |
+|---|---|---|
+| `common.js` | `common/` | `map.js` (kartet), `layers.js` og `launches.js` (kartlag og markører), `controls.js` og `gestures.js`, `airspace.js`, `obstacles.js`, `radar.js`, `rose.js`, `text.js`, `theme.js`, `menu.js` |
+| `stations.js` | `stations/` | `data.js` (kontroller og beregninger), `compass.js`, `rows.js`, `chart.js`, `card.js`, `map-layer.js`, `verify.js`, `watch.js` (hentingen) |
+| `home.js` | `home/` | én fil per del av forsiden. Verdier som flere deler endrer, ligger i `state.js`. Regningen uten DOM er i `home-logic.js` |
+
+`lib/scripts.js` setter modulene sammen med esbuild og minifiserer skriptene og CSS-en før hvert bygg. Skriptene deler
+fortsatt funksjoner gjennom `FS` (`globalThis.FlyingSites`), og innholdshashen i URL-en regnes av den ferdige filen
+(`lib/assets.js`). Begrunnelsen står i [beslutning 0010](decisions/0010-browser-code-in-modules.md).
+
 Dataene i HTML-en leses av `common.js`, `wind.js` og skriptene for forsiden og stedssiden. Stasjoner, høydevind,
 turer, piloter i lufta og prognoselagene hentes fra datatjenesten, og «Meld fra» sendes dit. Statistikk går til
 GoatCounter, og service workeren gjør sidene tilgjengelige offline.
@@ -224,7 +237,8 @@ GoatCounter, og service workeren gjør sidene tilgjengelige offline.
   lastet, så de tregere flisene ikke holder igjen den første visningen (`withUnderlay` i `common.js`). Tre
   fontfiler, alle forhåndslastet. På mobil ligger det første kartbildet på forsiden i siden fra bygget
   (`lib/home-map.js`, `src/_data/homeMap.js`): det samme utsnittet som Leaflet viser først, som ett bilde på 27 KB, så
-  kartet synes før skriptene og flisene er lastet. Flisene legger seg oppå, og `home.js` tar bildet bort. Forsiden åpner forbindelsene til flisserverne tidlig (`preconnect` i front matter).
+  kartet synes før skriptene og flisene er lastet. Flisene legger seg oppå, og `home.js` tar bildet bort. Forsiden
+  åpner forbindelsene til flisserverne tidlig (`preconnect` i front matter).
   Stedssiden holder av plass til «Vinden nå – kan det passe?» til `site-wind.js` har fylt den ut, så boksene under
   ikke hopper.
 - **Sikkerhet:** Content-Security-Policy i `base.njk` tillater skript bare fra siden selv (og Cloudflare Turnstile for
@@ -277,7 +291,7 @@ sequenceDiagram
   participant Pages as GitHub Pages (reserve)
 
   Dev->>PR: gren + endring
-  PR->>CI: npm test, npm run build
+  PR->>CI: npm run test:coverage, npm run build
   CI-->>PR: grønn / rød
   PR->>Main: merge
   Main->>Deploy: push til main
@@ -290,7 +304,7 @@ deploy», som publiserer det samme arkivet til Cloudflare og til GitHub Pages so
 
 | Arbeidsflyt | Når | Hva |
 |---|---|---|
-| `pr-check.yml` | Hver PR | Tester, ESLint, bygg, lenkesjekk, HTML-validering og sjekken for malfeil som «[object Object]» (`build`); axe, atferdstester og ytelsesbudsjettet i Chromium på noen sider (`accessibility`); tørrkjøring av publiseringen av datatjenesten (`worker`); avhengighetsgjennomgang (pakker med kjente sårbarheter, `dependency-review`) og zizmor (sikkerhet i arbeidsflytene, `workflow-security`). |
+| `pr-check.yml` | Hver PR | Tester med en nedre grense for testdekning, ESLint, bygg, lenkesjekk, HTML-validering og sjekken for malfeil som «[object Object]» (`build`); axe, atferdstester og ytelsesbudsjettet i Chromium på noen sider (`accessibility`); tørrkjøring av publiseringen av datatjenesten (`worker`); avhengighetsgjennomgang (pakker med kjente sårbarheter, `dependency-review`) og zizmor (sikkerhet i arbeidsflytene, `workflow-security`). |
 | `approval.yml` | Hver PR | Sjekken `proposal-approval`: en PR som en app har laget eller pushet til (redigeringsappen, kodeagenter), er rød til en vedlikeholder har godkjent den. Personer, Dependabot og «HPGT Automation» går rett gjennom. |
 | `approval-rerun.yml` | Godkjenning av en PR | Kjører `approval.yml` på nytt når noen godkjenner eller trekker godkjenningen tilbake. |
 | `deploy.yml` | Push til `main`, manuelt | `weather` henter MET og Open-Meteo, `build` bygger med det været og hele Git-historikken (for «Sist endret») og stopper hvis en side har en malfeil som «[object Object]», `cloudflare` publiserer til Cloudflare (flysteder.hpgt.com) med tokenet i miljøet `cloudflare`, `deploy` publiserer det samme arkivet til GitHub Pages som reserve, og `attest` signerer byggeprovenance og en SBOM for arkivet (se [SECURITY.md](../SECURITY.md#verifisere-en-publisering)). `alert` åpner en sak når en jobb feiler. |

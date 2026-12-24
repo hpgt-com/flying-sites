@@ -16,6 +16,7 @@ fremgangsmåter i [docs/operations.md](docs/operations.md).
 | `npm ci --ignore-scripts` | Etter kloning og etter endringer i låsefilen |
 | `npm start` | Utviklingsserver |
 | `npm test` | Etter endringer i koden |
+| `npm run test:coverage` | Før hver pull request: testene med den nedre grensen for testdekning, som i PR-sjekken |
 | `npm run lint` | Etter endringer i koden |
 | `npm run build` | Før hver pull request |
 | `npm run check:links`, `check:html`, `check:output` | Etter bygget |

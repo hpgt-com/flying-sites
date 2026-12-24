@@ -15,6 +15,7 @@
     "weather": "node scripts/fetch-weather.mjs",
     "logbook": "node scripts/logbook.mjs",
     "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"lib/**\" --test-coverage-include=\"src/**\" --test-coverage-include=\"workers/*/src/**\" --test-coverage-include=\"scripts/**\" --test-coverage-lines=80 --test-coverage-branches=83 --test-coverage-functions=87",
     "lint": "eslint .",
     "check:links": "node scripts/check-links.mjs",
     "check:html": "html-validate \"_site/**/*.html\"",
