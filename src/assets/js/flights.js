@@ -120,23 +120,34 @@
     return out;
   }
 
-  // «Turer herfra siste 24 timer»: turene fra dette stedet i turloggen (/v1/flight-log.json), hver med lenke til turen
-  // på /flyaktivitet/ (#tur-<id>), der den tegnes på et kart. Høyst RECENT_SHOWN. Eldre turer slettes i datatjenesten.
-  // Lenken kommer fra siden (#flights-recent-link). Bare hashen settes, fra en id som er sjekket å være hex.
-  var RECENT_SHOWN = 8, RECENT_HOURS = 24;
-  function recentList(log, siteId, linkTemplate, now) {
+  // «Siste turer herfra»: de siste dagene med turer fra dette stedet i turloggen (/v1/flight-log.json), én linje per
+  // dag, høyst RECENT_SHOWN, med lenke til /flyaktivitet/, der de tegnes på et kart: til turen (#tur-<id>) når det var
+  // én, ellers til dagen (#dag-<YYYY-MM-DD>). Lenken kommer fra siden (#flights-recent-link). Bare hashen settes, fra en
+  // id eller en dato som er sjekket.
+  var RECENT_SHOWN = 8;
+  function recentList(log, siteId, linkTemplate) {
     var FS = globalThis.FlyingSites;
-    var mine = (log.flights || []).filter(function (f) { return f.site === siteId && Date.parse(f.start) >= now - RECENT_HOURS * 3600000 && typeof f.id === "string" && /^[0-9a-f]{6,16}$/.test(f.id); }).slice(0, RECENT_SHOWN);
+    var mine = (log.flights || []).filter(function (f) { return f.site === siteId && f.counted !== false && typeof f.id === "string" && /^[0-9a-f]{6,16}$/.test(f.id) && /^\d{4}-\d{2}-\d{2}$/.test(f.day); });
     if (!mine.length) return null;
     var lang = FS.lang === "en" ? "en-GB" : "nb-NO";
     var wrap = make("div", "flights-recent");
     wrap.appendChild(make("h3", null, text("flights.recentTitle")));
     var ul = wrap.appendChild(make("ul", "flights-recent-list"));
-    mine.forEach(function (f) {
+    var days = [], byDay = {};
+    mine.forEach(function (f) { if (!byDay[f.day]) days.push(byDay[f.day] = []); byDay[f.day].push(f); });
+    days.slice(0, RECENT_SHOWN).forEach(function (list) {
+      var f = list[0], date = new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(f.day + "T12:00:00Z"));
       var li = ul.appendChild(make("li"));
       var a = li.appendChild(linkTemplate.content.firstElementChild.cloneNode(true));
+      if (list.length > 1) {
+        var alts = list.map(function (x) { return x.maxAlt; }).filter(function (m) { return m != null; });
+        a.textContent = text("flights.recentDay", { date: date, n: list.length, minutes: list.reduce(function (sum, x) { return sum + x.minutes; }, 0),
+          alt: alts.length ? number(Math.max.apply(null, alts)) : "?" });
+        a.hash = "dag-" + f.day;
+        return;
+      }
       a.textContent = text("flights.recentRow", {
-        date: new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "Europe/Oslo" }).format(new Date(f.start)),
+        date: date,
         time: FS.clockText(f.start),
         minutes: f.minutes, alt: f.maxAlt != null ? number(f.maxAlt) : "?", km: f.maxDist != null ? number(f.maxDist, 1) : "?",
       });
@@ -161,7 +172,7 @@
         if (!logUrl || !linkTemplate || !linkTemplate.content) return;
         return fetch(logUrl, { credentials: "omit" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (log) {
           if (!log || log.dataset !== "flight-log" || !Array.isArray(log.flights)) return;
-          var list = recentList(log, box.getAttribute("data-site"), linkTemplate, Date.now());
+          var list = recentList(log, box.getAttribute("data-site"), linkTemplate);
           var help = body.querySelector(".help-fold");
           if (list) body.insertBefore(list, help || null);
         });

@@ -2,15 +2,16 @@
 // godt varselet traff (verify_hours). Målingene har sitt eget arkiv (archive.js). Hver natt skrives hver tabell til R2
 // som backup/<table>/<day>.json og backup/<table>/latest.json, og filen fra KEEP_DAYS dager før slettes. Et nytt, tomt
 // lager (et tapt Durable Object) leser latest.json inn igjen ved sin første kopiering, før det skriver sin egen
-// (Store.backup). Turene med posisjoner (flights) kopieres ikke: de skal være borte etter 24 timer. Testet i test/data-quota.test.js.
+// (Store.backup). Testet i test/data-quota.test.js.
 
 export const TABLES = {
   flight_days: ["day", "site", "flights", "pilots", "minutes", "max_dist", "max_alt"],
   verify_hours: ["site", "station", "time", "f_dir", "f_speed", "f_gust", "m_dir", "m_speed", "m_gust", "n", "f_temp", "m_temp", "f_pressure", "m_pressure"],
+  flights: ["id", "day", "site", "start", "end", "minutes", "max_alt", "max_dist", "max_speed", "counted", "points"],
 };
 // En fil laget før kolonner ble lagt til (på slutten), leses fortsatt inn. Kolonnene må være de første i tabellen,
 // minst så mange som dette, og resten blir null.
-export const MIN_COLUMNS = { flight_days: 7, verify_hours: 10 };
+export const MIN_COLUMNS = { flight_days: 7, verify_hours: 10, flights: 11 };
 export const KEEP_DAYS = 90;
 export const JSON_META = { httpMetadata: { contentType: "application/json; charset=utf-8" } };
 

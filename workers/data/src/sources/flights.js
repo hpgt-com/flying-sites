@@ -6,11 +6,11 @@
 // bakken (Kartverkets høydemodell, groundAt). En som står stille i vinden, eller flyr høyt ut av rekkevidden til
 // mottakerne og kommer tilbake, er fortsatt på samme tur. Hver tur telles for stedet nærmest der den først ble sett
 // (der den startet, så nær som dataene viser), hvis et sted er innenfor RADIUS_KM. En tur som først ses langt fra alle
-// steder (på gjennomreise), telles ikke. Per sted og dag beholdes bare summer (store.js flight_days): turer, piloter
+// steder (på gjennomreise), telles ikke. Per sted og dag beholdes summene (store.js flight_days): turer, piloter
 // (hver telt én gang om dagen), minutter i lufta, lengst fra starten og høyest. For å skille dagens piloter fra
 // hverandre holdes de under en nøkkel laget av enhets-ID-en og et tilfeldig salt for dagen (tilstanden
-// «flights-today»), med bare sporet og den siste posisjonen for hver pilot som er i lufta. Ved første kjøring en ny dag kastes de gamle
-// nøklene, posisjonene og saltet, så ingen enhets-ID eller spor beholdes. Er noen i lufta ved midnatt (midnattssol),
+// «flights-today»), med den siste posisjonen bare mens piloten er i lufta. Ved første kjøring en ny dag kastes de gamle
+// nøklene og saltet, så ingen enhets-ID beholdes. Er noen i lufta ved midnatt (midnattssol),
 // følges den gamle dagen til de har landet (nextDay), så turen telles én gang, på dagen og stedet den startet. OGNs regler
 // (glidernet.org/ogn-data-usage) følges som i live.js. Bare piloter der appen eller varioen sender til OGN, telles
 // (pgpilot, FANET-varioer, FLARM). Testet i test/data-worker.test.js.
@@ -38,13 +38,15 @@ export const LOW_M = 20;
 // Hver telt tur beholdes også for seg (lageret flights, datasettet «flight-log»): stedet, start og slutt, summene og
 // posisjonene fra OGN, én per kjøring. Ingen enhet, ingen nøkkel: en tilfeldig ID. Vises på /flyaktivitet/ og
 // stedssiden. En tur som aldri ble sett AIRBORNE_START_M meter over bakken (en bil, en sykkel eller en gåtur med appen
-// på), beholdes ikke i det hele tatt. OGNs regler tillater ikke at data eldre enn 24 timer sendes videre, så turen
-// slettes TRACK_HOURS timer etter at den startet, litt før av hensyn til hurtigbufferen (trackCutoff). Den
-// sikkerhetskopieres ikke. Summene per sted og dag beholdes for alltid.
+// på), beholdes ikke i det hele tatt. Turene slettes ikke, for å prøve ut hvordan de fungerer over tid (bestemt
+// 24.12.2026). OGNs regler sier at data eldre enn 24 timer ikke skal gis videre, se docs/operations.md.
 export const LOG_DATASET = "flight-log";
-export const TRACK_HOURS = 24;
-const TRACK_MARGIN_MINUTES = 5;
-export const trackCutoff = (now) => new Date(now - TRACK_HOURS * 3600000 + TRACK_MARGIN_MINUTES * 60000).toISOString();
+// Datasettet har de nyeste turene, så mange som LOG_MAX og LOG_BYTES tillater (en rad i lageret tar høyst 2 MB), bare
+// hele dager. Resten ligger fortsatt i lageret.
+export const LOG_MAX = 300;
+export const LOG_BYTES = 1500000;
+// Økes når datasettet må lages på nytt én gang (3: alle turene, ikke bare de siste 31 dagene).
+const LOG_VERSION = 3;
 // Posisjoner eldre enn dette utelates, så en pilot som har landet, ikke fortsatt telles som i lufta.
 export const FRESH_SECONDS = 180;
 // Landet: sett på bakken så mange kjøringer på rad (én kan være et øyeblikk med sakte, flat flyging), eller ikke hørt
@@ -120,19 +122,6 @@ function finish(day, p) {
   if (!t || !t.points.length || p.pending) return;
   (day.finished ??= []).push({ id: t.id, day: day.day, site: t.site, start: t.start, end: t.points[t.points.length - 1][0], minutes: t.minutes,
     max_alt: t.maxAlt, max_dist: t.maxDist, max_speed: t.maxSpeed, counted: 1, points: t.points });
-}
-// Fjerner posisjoner fra før cutoff (ISO-tid) fra dagens tilstand. De blir bare så gamle når OGN har vært nede lenge,
-// for ellers er turen ferdig og skrevet til lageret for lengst. Summene røres ikke. Gir om noe ble fjernet.
-export function dropOldPositions(day, cutoff) {
-  let dropped = false;
-  for (const d of [day, day?.prev]) {
-    for (const p of Object.values(d?.pilots ?? {})) {
-      if (p.pos && p.last < Date.parse(cutoff)) { p.pos = null; dropped = true; }
-      const points = p.track?.points.filter(([time]) => time >= cutoff);
-      if (points && points.length < p.track.points.length) { p.track.points = points; dropped = true; }
-    }
-  }
-  return dropped;
 }
 // Piloter som ikke er hørt på MAX_GAP_MINUTES minutter, har landet (observe ser bare dem som høres), og turene deres
 // avsluttes. Med now = Infinity (dagen er over) avsluttes alle åpne turer. Gir om noe ble endret.
@@ -294,26 +283,28 @@ export function buildFlights(rows, since, now = Date.now()) {
   return { dataset: DATASET, source: SOURCE, license: LICENSE, fetched: new Date(now).toISOString(), since, sites };
 }
 
-// Turene de siste TRACK_HOURS timene, nyeste først, hver med posisjonene sine
+// De nyeste turene (rows, nyeste først, høyst limit) som får plass i datasettet. Dagen der det stopper, utelates, så
+// antall turer per dag alltid stemmer.
+export function wholeDays(rows, limit = LOG_MAX, bytes = LOG_BYTES) {
+  let size = 0, n = 0;
+  for (const r of rows) {
+    size += 300 + (typeof r.points === "string" ? r.points : JSON.stringify(r.points)).length;
+    if (size > bytes) break;
+    n++;
+  }
+  if (n === rows.length && n < limit) return rows;
+  const cut = (rows[n] ?? rows[n - 1]).day;
+  const kept = rows.slice(0, n).filter((r) => r.day !== cut);
+  return kept.length ? kept : rows.slice(0, n);
+}
+
+// Turene, nyeste først, hver med posisjonene sine
 // ([time, lat, lon, alt, speed m/s, climb m/s]).
 export function buildFlightLog(rows, now = Date.now()) {
   const flights = rows.map((r) => ({ id: r.id, day: r.day, site: r.site, start: r.start, end: r.end, minutes: r.minutes, maxAlt: r.max_alt ?? null,
-    maxDist: r.max_dist ?? null, maxSpeed: r.max_speed ?? null, points: typeof r.points === "string" ? JSON.parse(r.points) : r.points }))
+    maxDist: r.max_dist ?? null, maxSpeed: r.max_speed ?? null, counted: r.counted === 1, points: typeof r.points === "string" ? JSON.parse(r.points) : r.points }))
     .sort((a, b) => (a.start < b.start ? 1 : a.start > b.start ? -1 : 0));
-  return { dataset: LOG_DATASET, source: SOURCE, license: LICENSE, fetched: new Date(now).toISOString(), hours: TRACK_HOURS, flights };
-}
-
-// Det lagrede datasettet (JSON) uten turer som er blitt for gamle siden det ble laget. Brukes når det sendes ut
-// (index.js), så en timeplan som har stoppet, ikke gjør at gamle spor blir liggende ute.
-export function currentFlightLog(text, now) {
-  const log = JSON.parse(text);
-  const cutoff = trackCutoff(now);
-  return JSON.stringify({ ...log, flights: log.flights.filter((f) => f.start >= cutoff) });
-}
-
-// Lager turloggen på nytt fra turene i lageret.
-async function writeLog(store, now) {
-  await store.putSnapshot(LOG_DATASET, JSON.stringify(buildFlightLog(await store.flightsSince(trackCutoff(now)), now)));
+  return { dataset: LOG_DATASET, source: SOURCE, license: LICENSE, fetched: new Date(now).toISOString(), flights };
 }
 
 // Dagens ferdige turer skrives til lageret. Gir hvor mange som ble skrevet.
@@ -339,6 +330,25 @@ async function cleanup(store, day) {
   }
   await store.putState(CLEANUP.flag, { at: new Date().toISOString() });
   return true;
+}
+
+// Engangshenting: 24.12.2026 ble turene en kort stund slettet etter 24 timer, og ti turer forsvant fra lageret. De leses
+// inn igjen fra sikkerhetskopien for den dagen (store.js recoverFlights), én gang (flagget i tilstanden viser det).
+// Svarer ikke arkivet, prøves det igjen neste minutt. Slett dette, bruken i run() og recoverFlights når det har kjørt i
+// tjenesten.
+export const RECOVER = { day: "2026-12-24", flag: "flights-recovered-2026-12-24" };
+async function recover(store) {
+  if (await store.getState(RECOVER.flag)) return false;
+  try {
+    const rows = await store.recoverFlights(RECOVER.day);
+    if (rows === null) return false;
+    await store.putState(RECOVER.flag, { at: new Date().toISOString(), rows });
+    console.log(`flights: ${rows} turer hentet fra sikkerhetskopien`);
+    return true;
+  } catch (err) {
+    console.warn(`flights: turene ble ikke hentet fra sikkerhetskopien: ${err.message}`);
+    return false;
+  }
 }
 
 // En ny dag. Er noen fortsatt i lufta, blir den gamle dagen med som `prev`, med saltet sitt, til de har landet.
@@ -367,14 +377,10 @@ export async function splitItems(day, items) {
 // Én kjøring: det OGN hører nå, legges til dagen. Når noe er endret (eller en ny dag har begynt), lagres dagens summer
 // og datasettet. minutes: tiden mellom kjøringene (schedule.js).
 export async function run(store, sites, now = Date.now(), minutes = 2) {
-  // Gamle turer slettes før OGN spørres, så de forsvinner i tide også når OGN er nede.
-  const cutoff = trackCutoff(now);
-  if (await store.pruneFlights(cutoff)) await writeLog(store, now);
-  let day = await store.getState(STATE);
-  if (dropOldPositions(day, cutoff)) await store.putState(STATE, day);
   const items = await fetchLive(sites, now, { store });
   if (items.via) console.log(`flights: ${items.length} fra OGNs APRS-strøm (kartet svarte ikke)`);
   const today = osloDay(now);
+  let day = await store.getState(STATE);
   let changed = false, written = 0;
   const newDay = !day || day.day !== today;
   if (newDay) {
@@ -384,6 +390,8 @@ export async function run(store, sites, now = Date.now(), minutes = 2) {
     changed = true;
   }
   if (await cleanup(store, day)) changed = true;
+  const recovered = await recover(store);
+  if (recovered) changed = true;
   const keyed = await splitItems(day, items);
   const parts = [[day, keyed.now], ...(day.prev ? [[day.prev, keyed.prev]] : [])];
   const ground = await groundAt(parts.flatMap(([d, list]) => needsGround(d, list, now)));
@@ -402,5 +410,9 @@ export async function run(store, sites, now = Date.now(), minutes = 2) {
   if (!changed) return;
   await store.putState(STATE, day);
   await store.putSnapshot(DATASET, JSON.stringify(buildFlights(await store.flightDays(), since, now)));
-  if (written || newDay) await writeLog(store, now);
+  const built = await store.getState("flight-log-built");
+  if (written || newDay || recovered || built?.version !== LOG_VERSION) {
+    await store.putSnapshot(LOG_DATASET, JSON.stringify(buildFlightLog(wholeDays(await store.latestFlights(LOG_MAX)), now)));
+    await store.putState("flight-log-built", { at: new Date(now).toISOString(), version: LOG_VERSION });
+  }
 }

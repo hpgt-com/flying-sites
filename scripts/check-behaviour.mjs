@@ -41,18 +41,22 @@ function liveNow() {
 
 // Et prognosenett (/v1/grid.json, /v1/grid-wide.json) over hjemmeregionen fra inneværende time, i 30 timer: land
 // med termikk inne i landet, sjø i vest, vind fra sørvest som øker mot nord, regn i ett hjørne.
-// Flyloggen: tre turer fra Heia med fem posisjoner hver, og en tur som er eldre enn 24 timer, som siden utelater.
+// Flyloggen: en talt tur fra Heia med fem posisjoner, og en bil fra før 27.10.2026 beholdt som ikke talt,
+// som siden utelater.
 function flightLogNow() {
   const start = Date.now() - 3 * 3600000;
   const t = (m) => new Date(start + m * 60000).toISOString();
   const heia = [[t(0), 68.7589, 16.5103, 480, 8, 1.2], [t(2), 68.7620, 16.5050, 700, 9, 1.5], [t(4), 68.7680, 16.4980, 950, 10, 0.8], [t(6), 68.7720, 16.4900, 900, 11, -0.5], [t(8), 68.7760, 16.4830, 640, 9, -1.2]];
-  // To til fra Heia samtidig.
+  const car = [[t(60), 68.5600, 17.5000, 60, 14, 0], [t(62), 68.5750, 17.4700, 55, 20, 0]];
+  // To til fra Heia samtidig, så dagen har tre turer å bla mellom, og én alene for lenge siden.
   const shift = (pts, dm, dlon, dalt) => pts.map((p) => [new Date(Date.parse(p[0]) + dm * 60000).toISOString(), p[1], p[2] + dlon, p[3] + dalt, p[4], p[5]]);
-  return { dataset: "flight-log", source: "OGN", license: "ODbL", fetched: new Date().toISOString(), hours: 24, flights: [
-    { id: "a1b2c3d4e5f6", day: t(5).slice(0, 10), site: "heia", start: t(5), end: t(13), minutes: 9, maxAlt: 1010, maxDist: 2.5, maxSpeed: 12, points: shift(heia, 5, 0.004, 60) },
-    { id: "b2c3d4e5f6a7", day: t(3).slice(0, 10), site: "heia", start: t(3), end: t(11), minutes: 9, maxAlt: 900, maxDist: 2.0, maxSpeed: 10, points: shift(heia, 3, -0.004, -50) },
-    { id: "f1e2d3c4b5a6", day: t(0).slice(0, 10), site: "heia", start: t(0), end: t(8), minutes: 10, maxAlt: 950, maxDist: 2.3, maxSpeed: 11, points: heia },
-    { id: "0a1b2c3d4e5f", day: t(-1500).slice(0, 10), site: "haugfjellet", start: t(-1500), end: t(-1490), minutes: 10, maxAlt: 900, maxDist: 2.1, maxSpeed: 12, points: shift(heia, -1500, 0, 0) },
+  const old = shift(heia, -200 * 1440, 0, 0);
+  return { dataset: "flight-log", source: "OGN", license: "ODbL", fetched: new Date().toISOString(), flights: [
+    { id: "a1b2c3d4e5f6", day: t(5).slice(0, 10), site: "heia", start: t(5), end: t(13), minutes: 9, maxAlt: 1010, maxDist: 2.5, maxSpeed: 12, counted: true, points: shift(heia, 5, 0.004, 60) },
+    { id: "b2c3d4e5f6a7", day: t(3).slice(0, 10), site: "heia", start: t(3), end: t(11), minutes: 9, maxAlt: 900, maxDist: 2.0, maxSpeed: 10, counted: true, points: shift(heia, 3, -0.004, -50) },
+    { id: "f1e2d3c4b5a6", day: t(0).slice(0, 10), site: "heia", start: t(0), end: t(8), minutes: 10, maxAlt: 950, maxDist: 2.3, maxSpeed: 11, counted: true, points: heia },
+    { id: "0a1b2c3d4e5f", day: t(60).slice(0, 10), site: "haugfjellet", start: t(60), end: t(62), minutes: 4, maxAlt: 60, maxDist: 2.1, maxSpeed: 20, counted: false, points: car },
+    { id: "c3d4e5f6a7b8", day: old[0][0].slice(0, 10), site: "heia", start: old[0][0], end: old[4][0], minutes: 10, maxAlt: 950, maxDist: 2.3, maxSpeed: 11, counted: true, points: old },
   ] };
 }
 // Summene for turene: tre turer fra Heia, én av dem i dag, så flystedssiden viser boksen med turer.
@@ -416,7 +420,7 @@ const scenarios = {
     return [...problems, ...errors];
   },
 
-  async "Flyaktivitet: «Turer siste 24 timer» viser turene (ikke eldre), en valgt tur tegnes på kartet med høydekurve, og stedssiden lenker til den"(browser, origin) {
+  async "Flyaktivitet: «Siste turer» viser én rad per dag (ikke bilturer), man blar mellom dagens turer på kartet, og stedssiden lenker til dagen"(browser, origin) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await answer(context, origin);
     const page = await context.newPage();
@@ -424,42 +428,56 @@ const scenarios = {
     watchErrors(page, errors);
     const problems = [];
     await page.goto(`${origin}/flyaktivitet/`, { waitUntil: "load" });
-    await page.locator("#activity-log:not([hidden])").waitFor({ timeout: 5000 }).catch(() => problems.push("«Turer siste 24 timer» kom ikke"));
+    await page.locator("#activity-log:not([hidden])").waitFor({ timeout: 5000 }).catch(() => problems.push("«Siste turer» kom ikke"));
     const rows = page.locator("#activity-log tbody tr");
-    if ((await rows.count()) !== 3) problems.push(`${await rows.count()} rader i «Turer siste 24 timer», ventet 3 (den eldre turen skal ikke vises)`);
+    if ((await rows.count()) !== 2) problems.push(`${await rows.count()} rader i «Siste turer», ventet 2 dager`);
+    if ((await rows.first().locator("td").first().textContent()) !== "3") problems.push("dagen viser ikke tre turer (bilturen skal ikke telles)");
+    // Dagen: alle tre på ett kart, med tre kurver; pekeren markerer hvor de var.
     await rows.first().click();
-    await page.locator("#tur-a1b2c3d4e5f6").waitFor({ timeout: 5000 }).catch(() => problems.push("den nyeste turen åpnet seg ikke"));
-    if (!(await page.evaluate(() => document.activeElement?.matches("#tur-a1b2c3d4e5f6 h3")))) problems.push("fokuset fulgte ikke med til turen");
-    if ((await page.locator(".activity-log-map").getAttribute("role")) === "img") problems.push("turkartet er merket som et bilde, men har knapper");
-    if (!page.url().endsWith("#tur-a1b2c3d4e5f6")) problems.push(`adressen følger ikke turen: ${page.url()}`);
-    await page.locator(".activity-log-head button", { hasText: "Lukk" }).click();
-    if (await page.locator(".activity-log-detail").count()) problems.push("«Lukk» lukket ikke turen");
-    if (!(await page.evaluate(() => document.activeElement?.id === "apne-a1b2c3d4e5f6"))) problems.push("fokuset gikk ikke tilbake til raden");
-    await rows.nth(2).click();
-    await page.locator("#tur-f1e2d3c4b5a6 .activity-log-map.leaflet-container").waitFor({ timeout: 5000 }).catch(() => problems.push("turen fikk ikke kart"));
-    if ((await page.locator("#tur-f1e2d3c4b5a6 .leaflet-interactive").count()) < 5) problems.push("sporet er ikke tegnet på kartet");
-    const curve = page.locator("#tur-f1e2d3c4b5a6 svg.activity-curve");
-    if (!(await curve.count())) problems.push("ingen høydekurve");
-    else {
+    const card = page.locator(".activity-log-detail"), info = card.locator(".activity-day-info"), curve = card.locator("svg.activity-curve");
+    await card.locator(".activity-log-map.leaflet-container").waitFor({ timeout: 5000 }).catch(() => problems.push("dagen fikk ikke kart"));
+    const day = new URL(page.url()).hash;
+    if (!/^#dag-\d{4}-\d{2}-\d{2}$/.test(day)) problems.push(`adressen følger ikke dagen: ${page.url()}`);
+    if (!(await page.evaluate(() => document.activeElement?.matches(".activity-log-detail h3")))) problems.push("fokuset fulgte ikke med til dagen");
+    if ((await card.locator(".activity-log-map").getAttribute("role")) === "img") problems.push("turkartet er merket som et bilde, men har knapper");
+    if ((await card.locator("path.activity-curve__day").count()) !== 3) problems.push("dagen har ikke tre høydekurver");
+    const point = async () => {
       await curve.scrollIntoViewIfNeeded();
       const box = await curve.boundingBox();
       await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
       await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.5);
-      if ((await curve.locator(".activity-curve__cursor").getAttribute("visibility")) !== "visible") problems.push("pekeren på høydekurven viser ingenting");
-      const label = await curve.locator(".activity-curve__label").last().textContent();
-      if (!/moh/.test(label || "")) problems.push(`høydekurven viser ikke høyden: ${label}`);
+      return curve.locator(".activity-curve__label").last().textContent();
+    };
+    const inAir = await point();
+    if (!/i lufta/.test(inAir || "")) problems.push(`dagskurven viser ikke hvor mange som var i lufta: ${inAir}`);
+    // Blaingen: neste tur i tid på det samme kartet, rundt til alle igjen, og fokuset blir på knappen.
+    const next = card.locator(".activity-day-pager button", { hasText: "Neste tur" });
+    await page.evaluate(() => { document.querySelector(".activity-log-map").dataset.same = "ja"; });
+    for (const [n, id] of [[1, "f1e2d3c4b5a6"], [2, "b2c3d4e5f6a7"], [3, "a1b2c3d4e5f6"]]) {
+      await next.click();
+      if (!(await info.textContent()).startsWith(`Tur ${n} av 3:`)) problems.push(`«Neste tur» viste ikke tur ${n}: ${await info.textContent()}`);
+      if (new URL(page.url()).hash !== `#tur-${id}`) problems.push(`adressen følger ikke turen: ${page.url()}`);
     }
-    // Åpnet med lenken fra flystedssiden (den nyeste turen fra Heia står først).
+    if (!(await page.evaluate(() => document.activeElement?.closest(".activity-day-pager")))) problems.push("fokuset ble ikke på knappen da turen ble byttet");
+    if (!(await page.locator(".activity-log-map[data-same]").count())) problems.push("kartet ble laget på nytt da turen ble byttet");
+    const height = await point();
+    if (!/moh/.test(height || "")) problems.push(`høydekurven viser ikke høyden: ${height}`);
+    await next.click();
+    if (new URL(page.url()).hash !== day) problems.push("etter den siste turen vises ikke alle igjen");
+    // En dag med én tur viser turen direkte, uten knapper for å bla.
+    await rows.nth(1).click();
+    await page.locator("#tur-c3d4e5f6a7b8 .activity-log-map.leaflet-container").waitFor({ timeout: 5000 }).catch(() => problems.push("dagen med én tur åpnet ikke turen"));
+    if (await card.locator(".activity-day-pager").count()) problems.push("dagen med én tur har knapper for å bla");
+    await card.locator("button", { hasText: "Lukk" }).click();
+    if (!(await page.evaluate(() => document.activeElement?.matches("#activity-log tbody tr:nth-child(2) button")))) problems.push("«Lukk» gikk ikke tilbake til raden");
+    // Lenkene fra flystedssiden: dagen når den har flere turer, turen når det var én. En lenke til en tur åpner den.
     await page.goto(`${origin}/flysteder/heia/`, { waitUntil: "load" });
-    const link = page.locator(".flights-recent a").first();
-    await link.waitFor({ timeout: 5000 }).catch(() => problems.push("stedssiden har ingen «Turer herfra siste 24 timer»"));
-    const href = await link.getAttribute("href").catch(() => null);
-    const target = href ? new URL(href, origin) : null;
-    if (target && target.pathname + target.hash !== "/flyaktivitet/#tur-a1b2c3d4e5f6") problems.push(`lenken fra stedssiden går til ${href}`);
-    if (target) {
-      await page.goto(target.href, { waitUntil: "load" });
-      await page.locator("#tur-a1b2c3d4e5f6 .activity-log-map.leaflet-container").waitFor({ timeout: 5000 }).catch(() => problems.push("lenken åpnet ikke turen"));
-    }
+    const links = page.locator(".flights-recent a");
+    await links.first().waitFor({ timeout: 5000 }).catch(() => problems.push("stedssiden har ingen «Siste turer herfra»"));
+    const hrefs = await links.evaluateAll((list) => list.map((a) => a.pathname + a.hash));
+    if (hrefs.join() !== `/flyaktivitet/${day},/flyaktivitet/#tur-c3d4e5f6a7b8`) problems.push(`lenkene fra stedssiden går til ${hrefs}`);
+    await page.goto(`${origin}/flyaktivitet/#tur-b2c3d4e5f6a7`, { waitUntil: "load" });
+    await page.locator("#tur-b2c3d4e5f6a7 .activity-log-map.leaflet-container").waitFor({ timeout: 5000 }).catch(() => problems.push("lenken åpnet ikke turen"));
     await context.close();
     return [...problems, ...errors];
   },
