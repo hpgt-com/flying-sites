@@ -112,6 +112,15 @@ scripts:
       </div>
       <div class="filters-backdrop" id="filters-backdrop" hidden></div>
 
+      {% if forecast or site.forecastUrl %}
+      {#- Når det er mørkt på det valgte tidspunktet: når det neste gang kan passe etter varselet, og en knapp som flytter
+          tidslinjen dit (home.js renderNextWindow). -#}
+      <div class="next-window" id="next-window" hidden>
+        <p id="next-window-text"></p>
+        <button type="button" class="next-window__show" id="next-window-show" hidden></button>
+        <p class="muted next-window__note">{{ t.home.nextWindowNote }}</p>
+      </div>
+      {% endif %}
       <section class="results" aria-labelledby="results-title">
         <h2 id="results-title">{{ t.home.sitesCount | fmt({ n: collections.sites.length }) }}</h2>
         <p class="muted" id="no-results" hidden>{{ t.home.noResults }}</p>

@@ -382,12 +382,26 @@
   // horisonten. Flyging om natta er ikke tillatt uten dispensasjon. Tussmørket før soloppgang og etter
   // solnedgang er altså ikke natt, og i lyse sommernetter og midt på dagen i mørketida er det aldri natt.
   var NIGHT_ELEVATION = -6;
+  // Den korteste perioden som er verdt å vise (dayWindows).
+  var MIN_WINDOW = HOUR / 2;
   // true når det er natt hele tiden fra ms og step millisekunder fram (målt hvert 10. minutt og i slutten).
   function isNight(ms, step, lat, lon) {
     for (var t = ms; t < ms + step; t += HOUR / 6) {
       if (sunPosition(t, lat, lon).elevation > NIGHT_ELEVATION) return false;
     }
     return sunPosition(ms + step, lat, lon).elevation <= NIGHT_ELEVATION;
+  }
+
+  // Tiden utenom natt fra ms og step millisekunder fram, som [[fra, til]] (målt hvert 10. minutt, så den aldri går inn
+  // i natta). Hele tiden når det ikke er natt i den, tom når det er natt hele tiden.
+  function lightPeriods(ms, step, lat, lon) {
+    var periods = [], open = null;
+    for (var t = ms; t <= ms + step; t += HOUR / 6) {
+      if (sunPosition(t, lat, lon).elevation <= NIGHT_ELEVATION) open = null;
+      else if (open) open[1] = t;
+      else periods.push(open = [t, t]);
+    }
+    return periods.filter(function (p) { return p[1] > p[0]; });
   }
 
   // true når stedet (site.lat, site.lon) har natt hele tiden fra ms og step millisekunder fram. Uten posisjon: false.
@@ -403,7 +417,8 @@
 
   // Dagsoversikt for et sted: for hver dag i varselet, periodene der vurderingen er «Kan passe»
   // eller «Usikkert», som [{ start, end, rating }] (millisekunder, end er slutten på siste time, eller på siste
-  // 6-timerssteg lenger fram). Timer som er natt hele timen (isNight), utelates. Hver periode
+  // 6-timerssteg lenger fram). Periodene klippes til tiden utenom natt (lightPeriods), så et steg på 6 timer ikke gir en
+  // periode som går inn i mørket, og en rest på under MIN_WINDOW er ingen periode. Hver periode
   // har også vinden: dir (vanligste retning), min og max (middelvind, m/s) og gust (høyeste kast).
   // { "2026-10-09": [...] }, bare dager med minst én periode.
   function dayWindows(forecast, site, rules, lat, lon) {
@@ -415,14 +430,20 @@
       var p = osloParts(ms);
       var step = stepAt(forecast.times, i);
       var wind = windAt(forecast, site.id, i);
-      if (!wind || isNight(ms, step, lat, lon)) return;
+      if (!wind) return;
       var rating = rateWind(site, wind, rules).rating;
       if (rating !== "ok" && rating !== "maybe") return;
-      var list = days[p.date] || (days[p.date] = []);
-      var last = list[list.length - 1];
-      if (!(last && last.rating === rating && last.end === ms)) list.push(last = { start: ms, rating: rating, winds: [] });
-      last.end = ms + step;
-      last.winds.push(wind);
+      lightPeriods(ms, step, lat, lon).forEach(function (light) {
+        var list = days[p.date] || (days[p.date] = []);
+        var last = list[list.length - 1];
+        if (!(last && last.rating === rating && last.end === light[0])) list.push(last = { start: light[0], rating: rating, winds: [] });
+        last.end = light[1];
+        last.winds.push(wind);
+      });
+    });
+    Object.keys(days).forEach(function (date) {
+      days[date] = days[date].filter(function (w) { return w.end - w.start >= MIN_WINDOW; });
+      if (!days[date].length) delete days[date];
     });
     // Vinden i hver periode: vanligste retning, laveste og høyeste middelvind og høyeste kast (null når ukjent).
     Object.keys(days).forEach(function (date) {

@@ -362,8 +362,24 @@ test("dagsoversikten regner et 6-timerssteg som seks timer", () => {
   const times = hourlyThenSix("2026-10-24T10:00:00Z", 2, 2);
   const forecast = { times, sites: { x: times.map(() => [240, 4, 6, 0]) } };
   const days = W.dayWindows(forecast, { id: "x", ...site }, rules, 68.8, 16.3);
-  // 10 og 11 UTC, så 17 UTC (etter solnedgang, utelatt): 11 UTC teller til 17.
-  assert.deepEqual(days["2026-10-24"].map((w) => [new Date(w.start).toISOString(), new Date(w.end).toISOString()]), [["2026-10-24T10:00:00.000Z", "2026-10-24T17:00:00.000Z"]]);
+  // 10 og 11 UTC, så 17 UTC (natt, utelatt): 11 UTC teller til 17, men perioden slutter når natta begynner.
+  assert.deepEqual(days["2026-10-24"].map((w) => [new Date(w.start).toISOString(), new Date(w.end).toISOString()]), [["2026-10-24T10:00:00.000Z", "2026-10-24T15:40:00.000Z"]]);
+  assert.equal(W.isNight(days["2026-10-24"][0].end, 0, 68.8, 16.3), false, "slutter før natta");
+});
+
+test("periodene i dagsoversikten går aldri inn i natta, og en rest på noen minutter er ingen periode", () => {
+  const start = Date.parse("2026-12-15T00:00:00Z");
+  const times = Array.from({ length: 24 }, (_, i) => new Date(start + i * 3600000).toISOString());
+  const windows = (row) => W.dayWindows({ times, sites: { x: times.map(row) } }, { id: "x", ...site }, rules, 68.8, 16.3)["2026-12-15"];
+  const [w] = windows(() => [240, 4, 6, 0]);
+  for (let t = w.start; t <= w.end; t += 600000) assert.equal(W.isNight(t, 0, 68.8, 16.3), false, new Date(t).toISOString());
+  assert.equal(W.isNight(w.start - 600000, 0, 68.8, 16.3), true, "begynner når natta slutter");
+  assert.equal(W.isNight(w.end + 600000, 0, 68.8, 16.3), true, "og slutter når den begynner");
+  // Bare den siste timen med lys passer: under en halvtime igjen gir ingen periode.
+  const last = Math.floor(w.end / 3600000) * 3600000;
+  const short = windows((t) => (Date.parse(t) === last ? [240, 4, 6, 0] : [60, 4, 6, 0]));
+  if (w.end - last < 1800000) assert.equal(short, undefined);
+  else assert.equal(short[0].end, w.end);
 });
 
 test("natt er når sola står mer enn 6° under horisonten (NLF), ikke etter solnedgang", () => {

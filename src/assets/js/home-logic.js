@@ -7,7 +7,7 @@
   var W = globalThis.FlyingSitesWind;
   var DIRECTIONS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
   var LEVELS = ["PP2", "PP3", "PP4", "PP5"];
-  var DAY = 86400000;
+  var HOUR = 3600000, DAY = 24 * HOUR;
 
   // Tekster fra ordboka for sidens språk (FlyingSites.t i common.js). Testene setter dem med useText.
   var text = function (key, vars) {
@@ -96,10 +96,15 @@
     return { counts: counts, total: list.length, missing: ids.length - list.length, filtered: ids.length < total, highByGust: highByGust, highByLocal: highByLocal, noByRain: noByRain,
       dir: mainDir, speed: speeds[Math.floor(speeds.length / 2)], minSpeed: speeds[0], maxSpeed: speeds[speeds.length - 1], gust: maxGust };
   }
+  // true når ingen steder passer, og mørket er hovedgrunnen: da er svaret når det neste gang kan passe.
+  function mostlyDark(sum) {
+    var c = sum.counts;
+    return c.ok + c.maybe === 0 && c.dark > 0 && c.dark >= c.high + c.no;
+  }
   // Hvorfor ingen steder passer: regn, kast, vind eller retningen, det som stoppet flest av dem.
   function noneReason(sum, rules) {
     var c = sum.counts;
-    if (c.dark && c.dark >= c.high + c.no) return text("summary.reasonDark");
+    if (mostlyDark(sum)) return text("summary.reasonDark");
     if (sum.noByRain >= c.high && sum.noByRain >= c.no - sum.noByRain) return text("summary.reasonRain");
     if (c.high >= c.no) {
       return sum.highByGust > c.high / 2
@@ -132,19 +137,33 @@
     if (day === W.osloParts(now + DAY).date) return text("home.whenTomorrow", { time: time });
     return text("home.whenDay", { day: dayFormat("short").format(ms).replace(/\.$/, "") + ".", time: time });
   }
-  // Dagen vindusstripene viser: i dag, eller i morgen fra kl. 20 norsk tid, når dagslyset i dag er over.
-  function stripDate(now) {
+  // Dagen vindusstripen til et sted viser: i dag, eller i morgen fra kl. 20 norsk tid eller når resten av dagen er natt
+  // der (isNight i wind.js), som fra midt på ettermiddagen i mørketida.
+  function stripDate(now, site) {
     var p = W.osloParts(now);
-    return p.hour >= 20 ? W.osloParts(now + DAY).date : p.date;
+    var rest = (24 - p.hour) * HOUR - now % HOUR;
+    var over = p.hour >= 20 || (site && site.lat != null && W.isNight(now, rest, site.lat, site.lon));
+    return over ? W.osloParts(now + DAY).date : p.date;
   }
   function hourLabel(ms) { var h = W.osloParts(ms).hour; return (h < 10 ? "0" : "") + h; }
-  // «08–13 kan passe» for et vindu ({ start, end, rating }). Et vindu til midnatt slutter på «24».
-  function windowText(w) {
-    var end = W.osloParts(w.end).hour === 0 ? "24" : hourLabel(w.end);
-    return hourLabel(w.start) + "–" + end + " " + W.RATINGS[w.rating].label.toLowerCase();
+  // «08–13» for et vindu ({ start, end }), eller «08.40–13.00» når det ikke er hele timer (vinduene klippes der natta
+  // slutter og begynner). Et vindu til midnatt slutter på «24».
+  function windowHours(w) {
+    var label = w.start % HOUR || w.end % HOUR ? W.formatClock : hourLabel;
+    return label(w.start) + "–" + label(w.end).replace(/^00(?=$|\D00$)/, "24");
   }
-  // Neste vindu blant stedene etter at: tidligste start, «Kan passe» før «Usikkert» i samme time, som
-  // { site, start, rating }, eller null. windowsFor(site) gir vinduene til stedet per dag (wind.js dayWindows).
+  // «08–13 kan passe» for et vindu ({ start, end, rating }).
+  function windowText(w) { return windowHours(w) + " " + W.RATINGS[w.rating].label.toLowerCase(); }
+  // Rekkefølgen på to vinduer: den første dagen først, og samme dag «Kan passe» før «Usikkert», så den tidligste starten.
+  // null (ingen vindu) kommer sist.
+  function compareWindows(a, b) {
+    if (!a || !b) return (a ? 0 : 1) - (b ? 0 : 1);
+    var dayA = W.osloParts(a.start).date, dayB = W.osloParts(b.start).date;
+    if (dayA !== dayB) return dayA < dayB ? -1 : 1;
+    return W.RATINGS[a.rating].order - W.RATINGS[b.rating].order || a.start - b.start;
+  }
+  // Neste vindu blant stedene etter at (compareWindows), som { site, start, end, rating }, eller null. Ved likhet vinner
+  // stedet som står først. windowsFor(site) gir vinduene til stedet per dag (wind.js dayWindows).
   function nextWindow(sites, at, windowsFor) {
     var best = null;
     sites.forEach(function (site) {
@@ -153,20 +172,30 @@
       Object.keys(days).forEach(function (date) {
         days[date].forEach(function (w) {
           if (w.start <= at) return;
-          if (!best || w.start < best.start || (w.start === best.start && W.RATINGS[w.rating].order < W.RATINGS[best.rating].order)) best = { site: site, start: w.start, rating: w.rating };
+          var next = { site: site, start: w.start, end: w.end, rating: w.rating };
+          if (compareWindows(next, best) < 0) best = next;
         });
       });
     });
     return best;
   }
-  // «Neste vindu: Dale lørdag kl. 08, kan passe.», eller at varselet ikke har noe.
+  // «Neste mulige vindu: Dale lørdag kl. 08–13, kan passe.», eller at varselet ikke har noe.
   function nextWindowText(best, now) {
     if (!best) return text("summary.noNextWindow");
     var p = W.osloParts(best.start);
     var day = p.date === W.osloParts(now).date ? text("home.windowsToday").toLowerCase()
       : p.date === W.osloParts(now + DAY).date ? text("home.windowsTomorrow").toLowerCase() : dayFormat("long").format(best.start);
-    return text("summary.nextWindow", { site: best.site.name, day: day, hour: hourLabel(best.start), rating: W.RATINGS[best.rating].label.toLowerCase() });
+    return text("summary.nextWindow", { site: best.site.name, day: day, hours: windowHours(best), rating: W.RATINGS[best.rating].label.toLowerCase() });
   }
+  // Det samme kort, til pillen på kartet: «kan passe i morgen 08.40», «usikkert lør. 09.00», eller «ingen vindu i varselet».
+  function nextWindowShort(best, now) {
+    if (!best) return text("home.nextNone");
+    var date = W.osloParts(best.start).date;
+    var vars = { rating: W.RATINGS[best.rating].label.toLowerCase(), time: W.formatClock(best.start), day: dayFormat("short").format(best.start).replace(/\.$/, "") };
+    return text(date === W.osloParts(now).date ? "home.nextToday" : date === W.osloParts(now + DAY).date ? "home.nextTomorrow" : "home.nextDay", vars);
+  }
+  // «lør. 09–13 kan passe» for det neste vinduet til ett sted, etter stripen i listen.
+  function nextWindowDay(w) { return dayFormat("short").format(w.start).replace(/\.$/, "") + ". " + windowText(w); }
 
   // --- Tilstanden i URL-hashen ---
   // «direction=W,NW&level=PP3&wind=3&forslag=1&q=solli&site=sollifjellet» for tilstanden: filter { directions, level,
@@ -199,7 +228,8 @@
   globalThis.FlyingSitesHome = {
     searchKey: searchKey, searchKeys: searchKeys, nameMatches: nameMatches, matchSite: matchSite, LEVELS: LEVELS,
     summarize: summarize, noneReason: noneReason, windText: windText,
-    whenText: whenText, whenLabel: whenLabel, stripDate: stripDate, hourLabel: hourLabel, windowText: windowText,
-    nextWindow: nextWindow, nextWindowText: nextWindowText, hashFor: hashFor, parseHash: parseHash, useText: useText,
+    whenText: whenText, whenLabel: whenLabel, stripDate: stripDate, hourLabel: hourLabel, windowHours: windowHours, windowText: windowText,
+    mostlyDark: mostlyDark, compareWindows: compareWindows, nextWindow: nextWindow, nextWindowText: nextWindowText,
+    nextWindowShort: nextWindowShort, nextWindowDay: nextWindowDay, hashFor: hashFor, parseHash: parseHash, useText: useText,
   };
 })();
