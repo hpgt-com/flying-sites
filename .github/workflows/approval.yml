@@ -1,16 +1,16 @@
 name: Godkjenning av forslag
 
 # Den påkrevde sjekken «proposal-approval»: en pull request som en GitHub-app har laget eller pushet til, er rød til en
-# vedlikeholder (en person med skrivetilgang) har godkjent den med «Review changes → Approve». Slik kan verken
-# redigeringsappen eller en kodeagent som er installert som app, slå sammen sine egne endringer, heller ikke med en
-# lekket nøkkel. Pull requests fra personer, Dependabot og automatiseringen («HPGT Automation», luftrom og hindringer) er
+# vedlikeholder (en person med skrivetilgang) har godkjent den med «Review changes → Approve». Slik kan
+# redigeringsappen ikke slå sammen sine egne forslag, heller ikke med en lekket nøkkel. Pull requests fra personer, Dependabot og automatiseringen («HPGT Automation», luftrom og hindringer) er
 # grønne med en gang når ingen andre apper har pushet til grenen.
 #
 # Hvem som pushet, leses fra aktivitetsloggen til repoet, ikke fra navnet i committene, som kan være hva som helst.
 # Godkjenningen må gjelde den siste pushen fra en app eller en senere. «Update branch» fra en person beholder den.
 #
-# Skriptet står her og ikke i en egen fil: appene har ikke rettigheten Workflows, så en pull request fra dem kan ikke
-# endre det. Ingen kode sjekkes ut. approval-rerun.yml kjører sjekken på nytt når noen godkjenner. Testet i
+# Skriptet står her og ikke i en egen fil: redigeringsappen har ikke rettigheten Workflows, så den kan ikke endre det.
+# Kodeagentene har den rettigheten. For dem stopper sjekken en vanlig pull request, men ikke en som endrer arbeidsflytene
+# for å komme forbi, så agenter som ikke er i bruk, bør ikke ha tilgang. Ingen kode sjekkes ut. approval-rerun.yml kjører sjekken på nytt når noen godkjenner. Testet i
 # test/approval.test.js.
 on:
   pull_request:

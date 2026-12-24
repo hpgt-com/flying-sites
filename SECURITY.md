@@ -85,7 +85,8 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
 - En PR som en GitHub-app har laget eller pushet til, også fra redigeringsappen eller en kodeagent, må godkjennes av en
   person med skrivetilgang før den kan merges (sjekken `proposal-approval`, `approval.yml`). Unntakene er Dependabot og
   «HPGT Automation». Hvem som pushet, leses fra aktivitetsloggen til repoet. En kodeagent som arbeider med brukeren til en
-  person, regnes som den personen. En app med skrivetilgang kan fortsatt merge en PR fra en person som alt er grønn.
+  person, regnes som den personen. To ting stopper sjekken ikke: en app med skrivetilgang kan merge en PR fra en person som alt
+  er grønn, og en app med rettigheten Workflows (kodeagentene, ikke redigeringsappen) kan endre selve sjekken.
 - Jobben som publiserer datatjenesten og redigeringsappen, har tokenet, men installerer bare Wrangler. De andre
   npm-pakkene og testene kjører i en egen jobb uten hemmeligheter, som sender videre den ferdige filen.
 - Hver måned kontrollerer `zap.yml` innloggingen, datatjenesten og siden i drift
