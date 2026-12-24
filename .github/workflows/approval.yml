@@ -89,9 +89,3 @@ jobs:
             throw new Error(`Endringen kommer fra appen ${app} og må godkjennes av en vedlikeholder. Les den, og velg «Files changed → Review changes → Approve». Sjekken kjører så på nytt av seg selv`);
           }
           main().then((m) => console.log(m), (err) => { console.log(`::error title=Venter på godkjenning::${err.message}`); process.exitCode = 1; });
-      - name: MIDLERTIDIG prøve av API-ene godkjenningen bruker
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/collaborators/krishofs/permission" --jq .permission
-          gh api "repos/$GITHUB_REPOSITORY/pulls/382/reviews" --jq length
