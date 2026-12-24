@@ -74,7 +74,7 @@ scripts:
           <div class="dirpick">
             <div class="dirrose" role="group" aria-labelledby="f-direction">
               {% for code in ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] %}
-              <button type="button" class="dirrose__sector dirrose__sector--{{ code | lower }}" data-filter="direction" data-value="{{ code }}" aria-pressed="false" aria-label="{{ code | directionWord }}"><span>{{ code | directionLabel }}</span></button>
+              <button type="button" class="dirrose__sector dirrose__sector--{{ code | lower }}" data-filter="direction" data-value="{{ code }}" aria-pressed="false" aria-label="{{ code | directionLabel }}, {{ code | directionWord }}"><span>{{ code | directionLabel }}</span></button>
               {% endfor %}
               <button type="button" class="dirrose__all" data-filter="direction" data-value="" aria-pressed="true">{{ t.home.all }}</button>
             </div>

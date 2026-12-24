@@ -140,8 +140,8 @@
   {%- if site.reportImages %}
   {#- Bilder (report.js): feltene for hvert bilde lages fra malen under når bildet er valgt. -#}
   <fieldset class="report__images" id="report-images" hidden>
-    <legend>{{ t.report.images }}</legend>
-    <input type="file" id="report-files" accept="image/*" multiple aria-describedby="report-images-hint">
+    <legend id="report-images-title">{{ t.report.images }}</legend>
+    <input type="file" id="report-files" accept="image/*" multiple aria-labelledby="report-images-title" aria-describedby="report-images-hint">
     <span class="muted report__hint" id="report-images-hint">{{ t.report.imagesHint }}</span>
     <ol class="report__image-list" id="report-image-list"></ol>
   </fieldset>
