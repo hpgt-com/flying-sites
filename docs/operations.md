@@ -853,7 +853,9 @@ time, uten steg som krever en utviklermaskin.
 3. **Cloudflare-kontoen er tapt** (eller bare arkivbøtta og lageret). I denne rekkefølgen, fra sjekklisten under
    [Kontoer og hemmeligheter](#kontoer-og-hemmeligheter) og klubbens passordhvelv:
    1. Ny konto på klubbens adresse, med totrinnsinnlogging. Slå på Workers og R2 (det kan bli bedt om et kort selv
-      innenfor gratisgrensene), og lag bøtta `hpgt-data-archive` (privat).
+      innenfor gratisgrensene), og lag bøttene `hpgt-data-archive` og `hpgt-report-images` (begge private; den siste med
+      sletting etter 90 dager, se [«Meld fra om endring»](#meld-fra-om-endring)). Publiseringen av datatjenesten feiler
+      når en av dem mangler.
    2. To tokener på den nye kontoen: det daglige publiseringstokenet fra Workeren (som under [Runbook](#runbook) «En
       hemmelighet eller et token kan ha lekket») i GitHub-miljøet `cloudflare`, og et gjenopprettingstoken (Manage
       Account → Account API Tokens → Create: Workers Scripts: Edit, Workers R2 Storage: Edit, Account Settings: Read,
@@ -870,10 +872,10 @@ time, uten steg som krever en utviklermaskin.
       egne domenet `data.hpgt.com` på Workeren (sonen `hpgt.com` må da ligge på den nye kontoen) mens kjøringen
       venter, og bruk det som `base_url`.
    5. Workerens hemmeligheter for hånd i Cloudflare → Workers & Pages → data → Settings → Variables and Secrets:
-      `HOLFUY_KEY`, `FROST_CLIENT_ID`, `TURNSTILE_SECRET`, `REPORTS_APP_ID`, `REPORTS_APP_PRIVATE_KEY`. De holdes med
-      vilje utenfor GitHub (SECURITY.md): en ekstra kopi der ville utvidet det en dårlig endring i en arbeidsflyt kunne
-      nå, for et scenario der to av dem uansett må lages på nytt. Til de er satt, er stasjonene, «Meld fra» og METs
-      stasjoner av; resten kjører.
+      `HOLFUY_KEY`, `FROST_CLIENT_ID`, `TURNSTILE_SECRET`, `REPORTS_APP_ID`, `REPORTS_APP_PRIVATE_KEY`,
+      `REPORT_UPLOAD_SECRET`, `REPORT_IMAGE_VIEWERS`. De holdes med vilje utenfor GitHub (SECURITY.md): en ekstra kopi
+      der ville utvidet det en dårlig endring i en arbeidsflyt kunne nå, for et scenario der to av dem uansett må
+      lages på nytt. Til de er satt, er stasjonene, «Meld fra» og METs stasjoner av; resten kjører.
    6. Siden på den nye kontoen: Workeren `flysteder` publiseres av «Bygg og publiser» med et nytt
       `CLOUDFLARE_SITE_TOKEN`, og domenet `flysteder.hpgt.com` legges til på den (se
       [Siden på Cloudflare](#siden-på-cloudflare)); til da kan siden serveres fra GitHub Pages. Får datatjenesten en
