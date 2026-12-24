@@ -10,7 +10,8 @@
 // (hver telt én gang om dagen), minutter i lufta, lengst fra starten og høyest. For å skille dagens piloter fra
 // hverandre holdes de under en nøkkel laget av enhets-ID-en og et tilfeldig salt for dagen (tilstanden
 // «flights-today»), med bare den siste posisjonen i lufta for hver pilot. Ved første kjøring en ny dag kastes de gamle
-// nøklene, posisjonene og saltet, så ingen enhets-ID eller spor beholdes. OGNs regler
+// nøklene, posisjonene og saltet, så ingen enhets-ID eller spor beholdes. Er noen i lufta ved midnatt (midnattssol),
+// følges den gamle dagen til de har landet (nextDay), så turen telles én gang, på dagen og stedet den startet. OGNs regler
 // (glidernet.org/ogn-data-usage) følges som i live.js. Bare piloter der appen eller varioen sender til OGN, telles
 // (pgpilot, FANET-varioer, FLARM). Testet i test/data-worker.test.js.
 
@@ -264,12 +265,11 @@ export function buildFlightLog(rows, now = Date.now()) {
   return { dataset: LOG_DATASET, source: SOURCE, license: LICENSE, fetched: new Date(now).toISOString(), days: RECENT_DAYS, flights };
 }
 
-// Dagens ferdige turer skrives til lageret, og de gamle ryddes bort. Gir hvor mange som ble skrevet.
-async function flushFinished(store, day, now) {
+// Dagens ferdige turer skrives til lageret. Gir hvor mange som ble skrevet.
+async function flushFinished(store, day) {
   const list = day.finished ?? [];
   for (const f of list) await store.putFlight(f);
   day.finished = [];
-  if (list.length) await store.pruneFlights(osloDay(now - TRACK_DAYS * 86400000));
   return list.length;
 }
 
@@ -290,6 +290,29 @@ async function cleanup(store, day) {
   return true;
 }
 
+// En ny dag. Er noen fortsatt i lufta, blir den gamle dagen med som `prev`, med saltet sitt, til de har landet.
+// Ellers er den over. En dag som alt var `prev`, avsluttes uansett. Gir den nye dagen, og de avsluttede dagene (closed),
+// som skal skrives.
+export function nextDay(day, today, now) {
+  const closed = [];
+  if (day?.prev) { sweep(day.prev, Infinity); closed.push(day.prev); delete day.prev; }
+  if (day) { sweep(day, now); closed.push(day); }
+  const flying = day && Object.values(day.pilots).some((p) => p.flying);
+  return { closed, day: { day: today, salt: crypto.randomUUID(), pilots: {}, finished: [], ...(flying ? { prev: day } : {}) } };
+}
+
+// Det OGN hører nå, fordelt: pilotene som har vært i lufta siden før midnatt, med nøkkelen fra den gamle dagen (prev),
+// og resten med dagens nøkkel (now).
+export async function splitItems(day, items) {
+  const out = { now: [], prev: [] };
+  for (const i of items) {
+    const old = day.prev && (await pilotKey(day.prev.salt, i.id));
+    if (old && day.prev.pilots[old]?.flying) out.prev.push({ ...i, key: old });
+    else out.now.push({ ...i, key: await pilotKey(day.salt, i.id) });
+  }
+  return out;
+}
+
 // Én kjøring: det OGN hører nå, legges til dagen. Når noe er endret (eller en ny dag har begynt), lagres dagens summer
 // og datasettet. minutes: tiden mellom kjøringene (schedule.js).
 export async function run(store, sites, now = Date.now(), minutes = 2) {
@@ -298,29 +321,37 @@ export async function run(store, sites, now = Date.now(), minutes = 2) {
   const today = osloDay(now);
   let day = await store.getState(STATE);
   let changed = false, written = 0;
-  if (!day || day.day !== today) {
-    // Den gamle dagen er over: de åpne turene slutter nå og skrives med dagens dato.
-    if (day) { sweep(day, Infinity); written += await flushFinished(store, day, now); }
-    day = { day: today, salt: crypto.randomUUID(), pilots: {}, finished: [] };
+  const newDay = !day || day.day !== today;
+  if (newDay) {
+    const next = nextDay(day, today, now);
+    for (const d of next.closed) { await store.putFlightDays(dayRows(d)); written += await flushFinished(store, d); }
+    day = next.day;
+    // Hver dag, også når ingen flyr: ellers ble gamle turer liggende til neste tur var ferdig.
+    await store.pruneFlights(osloDay(now - TRACK_DAYS * 86400000));
     changed = true;
   }
   if (await cleanup(store, day)) changed = true;
-  const keyed = await Promise.all(items.map(async (i) => ({ ...i, key: await pilotKey(day.salt, i.id) })));
-  const ground = await groundAt(needsGround(day, keyed, now));
-  const seen = observe(day, keyed, sites, now, minutes, ground);
-  if (sweep(day, now) || seen) {
-    await store.putFlightDays(dayRows(day));
-    changed = true;
+  const keyed = await splitItems(day, items);
+  const parts = [[day, keyed.now], ...(day.prev ? [[day.prev, keyed.prev]] : [])];
+  const ground = await groundAt(parts.flatMap(([d, list]) => needsGround(d, list, now)));
+  for (const [d, list] of parts) {
+    const seen = observe(d, list, sites, now, minutes, ground);
+    if (sweep(d, now) || seen) {
+      await store.putFlightDays(dayRows(d));
+      changed = true;
+    }
+    written += await flushFinished(store, d);
   }
-  written += await flushFinished(store, day, now);
+  // Alle fra før midnatt har landet: den gamle dagen kastes, med nøklene og saltet.
+  if (day.prev && !Object.values(day.prev.pilots).some((p) => p.flying)) { delete day.prev; changed = true; }
   let since = await store.getState("flights-since");
   if (!since) { since = today; await store.putState("flights-since", since); changed = true; }
   if (!changed) return;
   await store.putState(STATE, day);
   await store.putSnapshot(DATASET, JSON.stringify(buildFlights(await store.flightDays(), since, now)));
   const built = await store.getState("flight-log-built");
-  if (written || built?.version !== LOG_VERSION) {
-    if (built?.version !== LOG_VERSION) await store.pruneFlights(osloDay(now - TRACK_DAYS * 86400000));
+  if (written || newDay || built?.version !== LOG_VERSION) {
+    if (built?.version !== LOG_VERSION && !newDay) await store.pruneFlights(osloDay(now - TRACK_DAYS * 86400000));
     await store.putSnapshot(LOG_DATASET, JSON.stringify(buildFlightLog(await store.flightsSince(osloDay(now - (RECENT_DAYS - 1) * 86400000)), now)));
     await store.putState("flight-log-built", { at: new Date(now).toISOString(), version: LOG_VERSION });
   }
