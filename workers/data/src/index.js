@@ -205,10 +205,10 @@ const JSON_HEADERS = { ...HEADERS, "content-type": "application/json; charset=ut
 // Hvordan det går med kildene og datasettene (health.js).
 async function status(env) {
   const s = store(env);
-  const [runs, snapshots, holfuyArchive, metArchive, backup, restore, report] = await Promise.all([
+  const [runs, snapshots, holfuyArchive, metArchive, backup, restore, report, holfuyMeta] = await Promise.all([
     s.getState("health"), s.snapshotsFor([...Object.keys(MAX_AGE), frost.DATASET]),
     s.getState(`${holfuy.KEY}-archive`), s.getState(`${frost.KEY}-archive`), s.getState("backup"), s.getState("restore"),
-    s.getState(REPORT_HEALTH),
+    s.getState(REPORT_HEALTH), s.getState("holfuy-meta"),
   ]);
   // «Meld fra» vises som en kilde, så feil i å lage saker gir varsel som de andre kildene (health.yml).
   // Stasjonsdatasettet sendes slått sammen fra Holfuys og METs. Statusen regner med det nyeste av de to.
@@ -218,7 +218,8 @@ async function status(env) {
     expected: { forecast: SITES.map((x) => x.id), windgram: WINDGRAM_SITES.filter((id) => SITES.some((x) => x.id === id)) },
     archive: { [holfuy.KEY]: holfuyArchive?.through ?? null, [frost.KEY]: metArchive?.through ?? null },
     // Uten arkivet (ingen R2-binding) er det ingen sikkerhetskopi å melde om.
-    backup: env.ARCHIVE ? backup ?? null : undefined, restore });
+    backup: env.ARCHIVE ? backup ?? null : undefined, restore,
+    stations: holfuy.stationHealth(HOLFUY_STATIONS, holfuyMeta, runs?.stations?.ok) });
   return Response.json(body, { headers: JSON_HEADERS });
 }
 

@@ -294,7 +294,7 @@ deploy», som publiserer det samme arkivet til Cloudflare og til GitHub Pages so
 | `airspace.yml` | Den 1. hver måned, manuelt | Henter luftrom fra openAIP og åpner en PR, som merges av seg selv når sjekkene er grønne. |
 | `obstacles.yml` | Den 2. hver måned, manuelt | Henter kraftlinjer og hindre fra NVE og OpenStreetMap og åpner en PR hvis noe er endret, som merges av seg selv når sjekkene er grønne. Ingen hemmeligheter. |
 | `code-scanning.yml` | PR, push, mandager | CodeQL (sikkerhetsfeil i koden). |
-| `health.yml` | Hver time, manuelt | Sjekker datatjenesten utenfra (`/v1/status.json`) og åpner en sak når et datasett er for gammelt eller tjenesten ikke svarer, og lukker den når alt er i orden igjen. |
+| `health.yml` | Hver time, manuelt | Sjekker datatjenesten utenfra (`/v1/status.json`) og åpner en sak når et datasett er for gammelt eller tjenesten ikke svarer, og lukker den når alt er i orden igjen. Åpner også en egen sak når en av klubbens værstasjoner slutter å sende eller vindmåleren står på 0. |
 | `scorecard.yml` | Push til `main`, mandager, endringer i grenbeskyttelsen | OpenSSF Scorecard (god praksis for forsyningskjeden). Resultatene ligger i Code scanning og bak merket i README. |
 | `zap.yml` | Den 3. hver måned, manuelt, PR som endrer filen | Passiv sikkerhetsskanning av den publiserte siden med OWASP ZAP (baseline). Rapporten er en artefakt på kjøringen. Ingen saker og ingen token. |
 | `backup.yml` | Hver natt kl. 03.30 UTC, manuelt | Kopierer hele arkivbøtta i R2 til Backblaze B2, kontrollerer kopien, og lagrer sakene (hver natt) og Git-historikken (søndager). Miljøet `backup`. |
