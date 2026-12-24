@@ -42,6 +42,7 @@ samme navn og beskrivelse. Bruker du et verktøy uten støtte for skills, les fi
 
 | Skill | Når |
 |---|---|
+| [`vurder-oppgave`](.agents/skills/vurder-oppgave/SKILL.md) | Ny oppgave eller idé: vurder den fra flere perspektiver og gi én anbefaling før arbeidet begynner |
 | [`flysted`](.agents/skills/flysted/SKILL.md) | Nytt flysted, eller endringer i innholdet om et flysted |
 | [`sjekk-endring`](.agents/skills/sjekk-endring/SKILL.md) | Før en pull request: testene, sjekkene og PR-malen |
 | [`dokumentasjon`](.agents/skills/dokumentasjon/SKILL.md) | Finn dokumentasjon som ikke stemmer med koden etter en endring |
