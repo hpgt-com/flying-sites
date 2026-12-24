@@ -96,3 +96,4 @@ Perfekte startforhold i hele fjellet, og fint å topplande. Mange flyr seg opp i
 ## Landing
 
 Hvor du vil på myrene nedenfor. Ingen landingsposisjon er registrert.
+ (Prøve av godkjenningen, skal ikke publiseres.)
