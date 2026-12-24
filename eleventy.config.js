@@ -15,6 +15,10 @@ import { regionForecast } from "./lib/region-forecast.js";
 export default function (eleventyConfig) {
   eleventyConfig.addPlugin(HtmlBasePlugin);
 
+  // Tekstene om flystedene er ren Markdown. HTML i dem vises som tekst, så et forslag fra redigeringsappen ikke kan legge
+  // inn egne elementer på siden (skjema, omdirigering, stil). Det samme gjelder oversettelsene (lib/translations.js).
+  eleventyConfig.amendLibrary("md", (md) => md.set({ html: false }));
+
   // GPX-filer kopieres med samme sti. Bilder kopieres ikke: lib/images.js lager visningsstørrelser uten
   // metadata i _site/img/, så originalene (med EXIF) aldri publiseres.
   // Gangveiene ligger ved siden av flystedssidene: src/sites/<id>/*.gpx blir /flysteder/<id>/*.gpx.

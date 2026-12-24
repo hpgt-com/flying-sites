@@ -11,7 +11,10 @@
 
 import { installationToken } from "./github-app.js";
 import { readLimited } from "./csp-report.js";
+import { ipNet } from "./ip.js";
 import { IMAGE_FILE_KINDS, IMAGE_KIND_TITLES, IMAGE_KINDS, MAX_IMAGES, MAX_PHOTOGRAPHER, imagesEnabled, newReportId, uploadsFor } from "./report-images.js";
+
+export { ipNet };
 
 // Hva en rapport om et sted kan gjelde, og en fra /meld-fra/ (uten sted). Sidene har de samme listene (macros.njk).
 export const KINDS = ["landing", "access", "hazard", "launch", "other"];
@@ -130,17 +133,6 @@ async function turnstileOk(env, token, ip) {
 }
 
 // Avsenderens adresse som en hash med dagens salt (aldri selve adressen), eller "" uten adresse.
-// Adressen slik den telles: en IPv6-adresse som sitt /64-nett, siden en vanlig kunde har et helt /64 og kan bytte
-// adresse fritt innenfor det.
-export function ipNet(ip) {
-  const s = String(ip ?? "").trim().toLowerCase();
-  if (!s.includes(":")) return s;
-  const [head, tail = ""] = s.split("::");
-  const h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];
-  const groups = s.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
-  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
-}
-
 export async function ipKey(ip, salt) {
   if (!ip) return "";
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${ipNet(ip)}`));
