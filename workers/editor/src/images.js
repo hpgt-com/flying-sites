@@ -3,6 +3,7 @@
 // skrives inn som XMP, slik `npm run images` gjør. Filnavnene følger lib/repo-image-name.js.
 
 import photoCredit from "../../../src/_data/photoCredit.json" with { type: "json" };
+import { stripJpeg } from "../../../lib/jpeg.js";
 import { xmpFor } from "../../../lib/photo-xmp.js";
 import { PHOTO_DIRECTIONS } from "../../../lib/photo-name.js";
 import { repoImageName, parseRepoImageName } from "../../../lib/repo-image-name.js";
@@ -31,11 +32,13 @@ export function creditFor(photographer) {
 const SOF = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 const XMP_HEADER = "http://ns.adobe.com/xap/1.0/\0";
 
-// Tar bort APP1–APP15 og kommentarer (EXIF, GPS, XMP, ICC, IPTC, kameraets egne data) fra en JPEG og legger inn
-// XMP med fotografen. Gir { bytes, width, height }, eller kaster en feil med en norsk melding.
+// Tar bort APP1–APP15 og kommentarer (EXIF, GPS, XMP, ICC, IPTC, kameraets egne data) fra en JPEG, også mellom
+// skanningene og etter slutten av bildet (lib/jpeg.js), og legger inn XMP med fotografen. Gir { bytes, width, height }, eller kaster en feil med en norsk melding.
 export function cleanJpeg(input, credit) {
-  const src = input instanceof Uint8Array ? input : new Uint8Array(input);
-  if (src.length < 4 || src[0] !== 0xff || src[1] !== 0xd8) throw new Error("er ikke en JPEG");
+  const raw = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (raw.length < 4 || raw[0] !== 0xff || raw[1] !== 0xd8) throw new Error("er ikke en JPEG");
+  let src;
+  try { src = stripJpeg(raw); } catch { throw new Error("er en ødelagt JPEG"); }
   const keep = [];
   let pos = 2, width = 0, height = 0, scan = -1;
   while (pos < src.length) {

@@ -118,6 +118,16 @@ test("csp-report: frekvensgrensen teller en hash av adressen, aldri adressen", a
   assert.ok(keys.every((k) => /^[0-9a-f]{24}$/.test(k) && !k.includes(IP)));
 });
 
+test("csp-report: et IPv6-nett (/64) teller som én adresse", async () => {
+  const keys = [];
+  const env = { CSP_LIMIT: { limit: async ({ key }) => { keys.push(key); return { success: true }; } } };
+  for (const ip of ["2001:db8:1:2::1", "2001:db8:1:2:aaaa::9", "2001:db8:1:3::1"]) {
+    await csp.handleCspReport(new Request(URL_, { method: "POST", headers: { "content-type": "application/csp-report", "cf-connecting-ip": ip }, body: "{}" }), env, () => {});
+  }
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[0], keys[2]);
+});
+
 test("csp-report: høyst MAX_REPORTS linjer fra én forespørsel", async () => {
   const many = Array.from({ length: csp.MAX_REPORTS + 5 }, () => reporting[1]);
   const { res, lines } = await run(post(JSON.stringify(many), "application/reports+json"));

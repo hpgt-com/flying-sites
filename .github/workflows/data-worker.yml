@@ -12,6 +12,7 @@ on:
       - "lib/weather/met.js"
       - "lib/weather/open-meteo.js"
       - "lib/windgram.js"
+      - "lib/jpeg.js"
       - "lib/site-files.js"
       - "scripts/data-sites.mjs"
       - "scripts/data-smoke.mjs"

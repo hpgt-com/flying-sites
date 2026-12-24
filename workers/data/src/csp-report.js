@@ -13,6 +13,8 @@
 // wrangler.toml). Cloudflare teller dem under en hash av adressen, som aldri logges eller lagres. Testet i
 // test/csp-report.test.js.
 
+import { ipNet } from "./ip.js";
+
 export const MAX_BODY = 16384;
 export const MAX_REPORTS = 20;
 export const SITE_HOST = "flysteder.hpgt.com";
@@ -109,9 +111,9 @@ export function reportsIn(kind, body) {
   return body.filter((x) => x && x.type === "csp-violation").map((x) => ({ r: x.body, url: x.url }));
 }
 
-// Nøkkelen som rate limit teller under: en hash av adressen, aldri selve adressen.
+// Nøkkelen som rate limit teller under: en hash av adressen (et /64-nett for IPv6, ip.js), aldri selve adressen.
 async function limitKey(ip) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`csp-report|${ip}`));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`csp-report|${ipNet(ip)}`));
   return [...new Uint8Array(digest)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
