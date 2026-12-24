@@ -31,6 +31,10 @@ export const MAX_SPEED = 22;
 // utenfor Norge, ingen høyde fra enheten) telles den etter PENDING_RUNS kjøringer, som før.
 export const AIRBORNE_START_M = 50;
 export const PENDING_RUNS = 3;
+// Lavere enn LOW_M meter over bakken kan være etter landing: en gåtur eller kjøretur med appen på, eller en høyde som
+// fortsatt endrer seg etter at piloten står stille. Minuttene, avstanden og posisjonene derfra venter (p.low). De telles
+// når piloten ses høyere igjen, og faller bort når turen slutter. Etter GAP_MINUTES minutter så lavt har piloten landet.
+export const LOW_M = 20;
 // Hver telt tur beholdes også for seg (lageret flights, datasettet «flight-log»): stedet, start og slutt, summene og
 // posisjonene fra OGN, én per kjøring. Ingen enhet, ingen nøkkel: en tilfeldig ID. Vises på /flyaktivitet/ og
 // stedssiden. En tur som aldri ble sett AIRBORNE_START_M meter over bakken (en bil, en sykkel eller en gåtur med appen
@@ -87,8 +91,8 @@ export async function pilotKey(salt, id) {
 }
 
 // Pilotene der høyden over bakken trengs i denne kjøringen, som [key, lat, lon]: de som har stått stille lenge nok til
-// å ha landet (der de står), de som høres igjen etter et opphold (der de sist ble sett i lufta), og de der turen venter
-// (der de er nå, under nøkkelen med ":now", siden oppholdet kan spørre etter samme pilot).
+// å ha landet (der de står), de som høres igjen etter et opphold (der de sist ble sett i lufta), og alle på en tur fra
+// et sted (der de er nå, under nøkkelen med ":now", siden oppholdet kan spørre etter samme pilot).
 export function needsGround(day, items, now) {
   const out = [];
   for (const item of items) {
@@ -96,7 +100,7 @@ export function needsGround(day, items, now) {
     if (!p || !p.flying || t <= p.last || now - t > FRESH_SECONDS * 1000) continue;
     if (!isFlying(item)) { if (p.still + 1 >= LANDED_RUNS) out.push([item.key, item.lat, item.lon]); continue; }
     if (t - p.last > GAP_MINUTES * 60000 && t - p.last <= MAX_GAP_MINUTES * 60000 && p.pos) out.push([item.key, p.pos[0], p.pos[1]]);
-    if (p.pending) out.push([item.key + ":now", item.lat, item.lon]);
+    if (p.site) out.push([item.key + ":now", item.lat, item.lon]);
   }
   return out;
 }
@@ -108,9 +112,11 @@ const flightId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 // Pilotens åpne tur er slutt. Den går til dagens liste over ferdige turer (skrevet til lageret av run) når den ble sett
 // i lufta (venter ikke lenger). En tur som aldri ble noe av, eller langt fra alle steder (uten spor), beholdes ikke.
 function finish(day, p) {
-  const t = p.track;
+  const t = p.track, low = p.low;
   p.track = null;
   p.pos = null;
+  p.low = null;
+  if (t && low) t.points.length = Math.max(0, t.points.length - low.points);
   if (!t || !t.points.length || p.pending) return;
   (day.finished ??= []).push({ id: t.id, day: day.day, site: t.site, start: t.start, end: t.points[t.points.length - 1][0], minutes: t.minutes,
     max_alt: t.maxAlt, max_dist: t.maxDist, max_speed: t.maxSpeed, counted: 1, points: t.points });
@@ -145,7 +151,7 @@ export function sweep(day, now) {
 // Legger det som ses nå (items med key, fra parseLive) til dagen ({ pilots: { key: { last, flying, still, pos, site,
 // minutes, dist, alt, flights, pending } } }). En pilot som ses i lufta etter landing, begynner en ny tur, for stedet
 // nærmest der den først ses. Hver ny posisjon i lufta legger `minutes` (tiden mellom kjøringene) til stedet for turen,
-// med lengst fra stedet og høyest. Turen venter ({ minutes, dist, alt, runs }) til piloten ses AIRBORNE_START_M meter
+// med lengst fra stedet og høyest, med det som er lavt over bakken for seg (LOW_M). Turen venter ({ minutes, dist, alt, runs }) til piloten ses AIRBORNE_START_M meter
 // over bakken (se over). Da telles turen og minuttene. pos: den siste posisjonen i lufta ([lat, lon, alt]), bare for
 // dagen. ground: { key: høyden til bakken i m } for pilotene needsGround nevnte. flights: { site: n },
 // minutes/dist/alt: { site: … }. Gir om noe ble endret.
@@ -166,7 +172,7 @@ export function observe(day, items, sites, now, minutes, ground = {}) {
       if (p) { p.last = t; changed = true; }
       continue;
     }
-    if (!p) p = day.pilots[item.key] = { last: 0, flying: false, still: 0, pos: null, site: null, flights: {}, minutes: {}, dist: {}, alt: {}, pending: null, track: null };
+    if (!p) p = day.pilots[item.key] = { last: 0, flying: false, still: 0, pos: null, site: null, flights: {}, minutes: {}, dist: {}, alt: {}, pending: null, low: null, track: null };
     const gap = t - p.last;
     const sameFlight = p.flying && (gap <= GAP_MINUTES * 60000 || (gap <= MAX_GAP_MINUTES * 60000 && p.pos && airborne(p.pos[2], ground[item.key])));
     if (!sameFlight) {
@@ -180,22 +186,37 @@ export function observe(day, items, sites, now, minutes, ground = {}) {
     p.last = t;
     p.pos = [item.lat, item.lon, isNum(item.alt) ? Math.round(item.alt) : null];
     const site = p.site && sites.find((s) => s.id === p.site);
+    const g = ground[item.key + ":now"];
+    const known = isNum(g) && isNum(item.alt);
+    const dist = site ? round1(distanceKm(site, item)) : 0;
+    const isLow = Boolean(site && !p.pending && known && item.alt - g < LOW_M);
+    if (isLow) {
+      p.low ??= { since: t, minutes: 0, dist: 0, speed: 0, points: 0 };
+      if (t - p.low.since >= GAP_MINUTES * 60000) { finish(day, p); p.flying = false; changed = true; continue; }
+      p.low.minutes += minutes;
+      p.low.dist = Math.max(p.low.dist, dist);
+      p.low.speed = Math.max(p.low.speed, item.speed ?? 0);
+      p.low.points++;
+    }
+    // Høyt nok igjen: det som ventet, var en del av turen.
+    const back = isLow ? null : p.low;
+    if (!isLow) p.low = null;
+    const flown = isLow ? 0 : minutes + (back?.minutes ?? 0);
+    const reach = isLow ? 0 : Math.max(dist, back?.dist ?? 0);
     if (site && p.track) {
       const tr = p.track;
       tr.points.push([item.time, Number(item.lat.toFixed(5)), Number(item.lon.toFixed(5)), isNum(item.alt) ? Math.round(item.alt) : null, isNum(item.speed) ? item.speed : null, isNum(item.climb) ? item.climb : null]);
-      tr.minutes += minutes;
-      tr.maxDist = Math.max(tr.maxDist, round1(distanceKm(site, item)));
+      tr.minutes += flown;
+      tr.maxDist = Math.max(tr.maxDist, reach);
       if (isNum(item.alt)) tr.maxAlt = Math.max(tr.maxAlt ?? 0, Math.round(item.alt));
-      if (isNum(item.speed)) tr.maxSpeed = Math.max(tr.maxSpeed, item.speed);
+      if (isNum(item.speed) && !isLow) tr.maxSpeed = Math.max(tr.maxSpeed, item.speed, back?.speed ?? 0);
     }
     if (site) {
       const sums = p.pending ?? { minutes: p.minutes[site.id] ?? 0, dist: p.dist[site.id] ?? 0, alt: p.alt[site.id] ?? null };
-      sums.minutes += minutes;
-      sums.dist = Math.max(sums.dist, round1(distanceKm(site, item)));
+      sums.minutes += flown;
+      sums.dist = Math.max(sums.dist, reach);
       if (isNum(item.alt)) sums.alt = Math.max(sums.alt ?? 0, Math.round(item.alt));
       if (p.pending) {
-        const g = ground[item.key + ":now"];
-        const known = isNum(g) && isNum(item.alt);
         if ((known && item.alt - g >= AIRBORNE_START_M) || (!known && ++p.pending.runs >= PENDING_RUNS)) {
           p.flights[site.id] = (p.flights[site.id] ?? 0) + 1;
           p.minutes[site.id] = (p.minutes[site.id] ?? 0) + sums.minutes;
@@ -215,9 +236,11 @@ export function observe(day, items, sites, now, minutes, ground = {}) {
 }
 
 // Høyden til bakken (m) i hvert punkt ([key, lat, lon]) fra Kartverkets høydemodell, som { key: m }, i én forespørsel.
-// Et punkt uten svar (utenfor Norge, eller Kartverket nede) utelates.
+// Et punkt uten svar (utenfor Norge, eller Kartverket nede) utelates. Kartverket tar høyst 50 punkter om gangen.
+const MAX_POINTS = 50;
 export async function groundAt(points) {
   if (!points.length) return {};
+  if (points.length > MAX_POINTS) return { ...(await groundAt(points.slice(0, MAX_POINTS))), ...(await groundAt(points.slice(MAX_POINTS))) };
   const url = new URL(ELEVATION_API);
   url.searchParams.set("koordsys", "4258");
   url.searchParams.set("geojson", "false");

@@ -855,7 +855,7 @@
       "chartLabel": "Turer per måned, siste 12 måneder",
       "barTitle": "{month}: turer {flights}, dager med flyging {days}",
       "none": "Ingen turer herfra er registrert ennå.",
-      "note": "Telt siden {date} fra Open Glider Network (OGN), et åpent nettverk som samler posisjoner fra flyutstyr. Vi henter bare data fra OGN: bruker du en app som pgpilot, XCTrack eller Flyskyhy, eller en vario, kommer du bare med hvis den deler posisjonen med OGN mens du flyr. En tur telles på stedet nærmest der du startet, og en ny tur når du har landet."
+      "note": "Telt siden {date} fra Open Glider Network (OGN), et åpent nettverk som samler posisjoner fra flyutstyr. Vi henter bare data fra OGN: bruker du en app som pgpilot, XCTrack eller Flyskyhy, eller en vario, kommer du bare med hvis den deler posisjonen med OGN mens du flyr. En tur telles på stedet nærmest der du startet, og en ny tur når du har landet. Bruker du både en app og en vario som deler med OGN, kan turen telles to ganger."
     },
     "activity": {
       "statsLabel": "Flyaktivitet i tall",

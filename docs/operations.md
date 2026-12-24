@@ -324,6 +324,11 @@ lenger peker dit.
   «Datatjenesten: data mangler eller er for gamle» (eller kommenterer på den åpne), og lukker den når alt er i orden
   igjen. GitHub kan kjøre den sent, så et problem kan bruke en time eller to på å vises. Kjør den nå: Actions → «Data
   service health» → «Run workflow».
+- Klubbens værstasjoner står under `stations` i statusen, med når de sist målte og sist målte vind. En stasjon som har
+  vært stille i 3 timer (`SILENT_HOURS` i `sources/holfuy.js`), eller der vindmåleren har stått på 0 m/s i 48 timer
+  (`WIND_HOURS`), får saken «Værstasjonen <nummer> trenger tilsyn», som lukkes når den måler igjen. Den endrer ikke
+  `"ok"` og gjør ikke kjøringen rød, siden selve tjenesten virker. Svarer ikke Holfuy, får ikke stasjonene skylden; det
+  vises som en feil i kilden.
 - Når den melder et problem: loggene ligger i Cloudflare (Workers → data → Observability), og en kilde som feiler,
   beholder feilen i statusen til den lykkes igjen. Vanlige årsaker er en kilde som er nede (MET, Holfuy, Frost,
   Open-Meteo), en utløpt hemmelighet, eller en av gratisplanens daglige grenser (nullstilles kl. 00:00 UTC):
@@ -492,17 +497,20 @@ lenger peker dit.
 - **Flyaktivitet** (`workers/data/src/sources/flights.js`): hvert minutt spør datatjenesten OGN på samme måte og teller
   turene til paraglidere som ses fly (3 m/s over bakken, eller stiger eller synker 0,5 m/s, og aldri over 80 km/t: det
   er en bil med appen på). En tur teller for stedet nærmest der piloten først ble sett i lufta (innen 5 km), men først
-  når piloten er sett 50 m eller mer over bakken (en bil, en sykkel eller en tur til fots med appen på er aldri det;
-  til da venter turen med minuttene sine, og den droppes hvis piloten lander først; uten bakkens høyde teller den etter
-  tre kjøringer). En ny tur begynner når piloten har landet: står stille to kjøringer på rad, eller ikke er hørt på 15
-  minutter, og i begge tilfeller mindre enn 100 m over bakken der den sist ble sett. Bakkens høyde kommer fra
-  Kartverkets høydemodell (`ws.geonorge.no/hoydedata/v1/punkt`, ingen nøkkel), spurt bare for de få pilotene, i én
-  forespørsel per kjøring. Uten svar teller et stopp eller et opphold som landing, og et opphold på mer enn to timer
-  gjør det alltid. Dagens tilstand holder sporet og siste posisjon bare for piloter som er i lufta; de
-  slettes når piloten har landet. Bare summene per sted og dag beholdes (`flight_days` i lageret: turer, piloter, minutter, lengst fra start,
-  høyest). Dagens piloter skilles med en nøkkel laget med et tilfeldig salt for dagen (tilstanden `flights-today`), som
-  byttes ved første kjøring på en ny dag, så ingen enhets-id beholdes. Er noen i lufta ved midnatt, følges den gamle
-  dagen med saltet sitt til de har landet, så turen telles én gang, på dagen den startet. Serveres som `/v1/flights.json`, og vises på
+  når piloten er sett 50 m eller mer over bakken (en bil, en sykkel eller en tur til fots med appen på er aldri det; til
+  da venter turen med minuttene sine, og den droppes hvis piloten lander først; uten bakkens høyde teller den etter tre
+  kjøringer). En ny tur begynner når piloten har landet: står stille to kjøringer på rad, eller ikke er hørt på 15
+  minutter, og i begge tilfeller mindre enn 100 m over bakken der den sist ble sett. Det som ses mindre enn 20 m over
+  bakken (`LOW_M`), telles bare hvis piloten ses høyere igjen, så en gåtur eller kjøretur etter landing ikke gir flytid;
+  etter 15 minutter så lavt er turen slutt. En pilot med to enheter (app og vario) telles som to, fordi OGN ikke viser
+  at de hører sammen. Bakkens høyde kommer fra Kartverkets høydemodell (`ws.geonorge.no/hoydedata/v1/punkt`, ingen
+  nøkkel), spurt bare for pilotene som er på en tur, i én forespørsel per kjøring (høyst 50 punkter i hver). Uten svar
+  teller et stopp eller et opphold som landing, og et opphold på mer enn to timer gjør det alltid. Dagens tilstand
+  holder sporet og siste posisjon bare for piloter som er i lufta; de slettes når piloten har landet. Bare summene per
+  sted og dag beholdes (`flight_days` i lageret: turer, piloter, minutter, lengst fra start, høyest). Dagens piloter
+  skilles med en nøkkel laget med et tilfeldig salt for dagen (tilstanden `flights-today`), som byttes ved første
+  kjøring på en ny dag, så ingen enhets-id beholdes. Er noen i lufta ved midnatt, følges den gamle dagen med saltet sitt
+  til de har landet, så turen telles én gang, på dagen den startet. Serveres som `/v1/flights.json`, og vises på
   stedssiden og på /flyaktivitet/ (`activity.js`). Tellingen begynte da dette ble publisert (`flights-since`).
 - **Turloggen** (`flights` i lageret, `/v1/flight-log.json`): hver tur for seg også, når den er ferdig (landet, et
   opphold, eller oppryddingen etter to timer uten livstegn): stedet, start og slutt, minuttene, høyeste punkt, lengst
@@ -770,6 +778,25 @@ Cloudflare-kontoen; ingenting krever en utviklermaskin, bortsett fra der `npm` e
 sidene viser dem med alderen, og vurderingen slås av når varselet er for gammelt (6 timer). Statusen
 (`/v1/status.json`) viser kildens siste feil; den timevise sjekken åpner en sak bare når kilden har feilet i et døgn,
 eller et datasett er over grensen sin.
+
+**En av klubbens værstasjoner er stille.** Saken «Værstasjonen <nummer> trenger tilsyn» sier når den sist målte. Se først
+på `https://holfuy.com/en/weather/<nummer>`: mangler målingene der også, ligger feilen i stasjonen, ikke i datatjenesten
+eller nøkkelen vår. Stasjonene går på batteri og solcelle. Om vinteren lades de lite, og da går de først i en sparemodus
+med ett livstegn i døgnet, og så i dyp dvale uten å sende noe
+([Holfuys FAQ](https://holfuy.com/en/faq)). De våkner av seg selv etter noen soldager, eller når batteriet lades.
+Logg inn på holfuy.com som eier av stasjonen og se på batterispenningen og de siste statusmeldingene:
+
+- Lav eller fallende spenning før den ble borte: batteriet er tomt. Vent på sola, eller lad det for hånd. Det skal
+  ikke lades når batteriet er kaldere enn 0 °C ([Holfuys håndbok](https://holfuy.com/manual)), så ta det med inn.
+- God spenning: sjekk SIM-kortet og abonnementet, og feilkoden på stasjonen (håndboken, «Error codes»).
+
+Er årsaken kjent, for eksempel lavt batteri i mørketiden eller en stasjon som er tatt ned for vinteren, settes
+`awayUntil: "ÅÅÅÅ-MM-DD"` på stasjonen i `workers/data/src/stations.js`. Da åpnes ingen sak før den datoen, og en stasjon som
+bare sender 0 m/s, vises uten målinger. Målingene kommer tilbake på siden av seg selv når den måler vind igjen. Er den
+fortsatt nede på datoen, åpnes saken som en påminnelse.
+
+Sender stasjonen, men vindmåleren står på 0, er den defekt, løs eller nediset. Siden viser ikke vinden derfra før den
+måler mer enn 0 igjen.
 
 **Tidsplanen har stoppet.** GitHub slår av tidsplanen i et offentlig repo etter 60 dager uten commit, og kjører den sent
 når det er travelt. Tegn: den månedlige luftroms-PR-en kom ikke, eller «Helsesjekk for datatjenesten» har ikke kjørt på
