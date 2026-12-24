@@ -497,14 +497,15 @@ lenger peker dit.
   gjør det alltid. Dagens tilstand holder hver pilots siste posisjon i lufta, og den kastes sammen med nøklene neste
   dag. Bare summene per sted og dag beholdes (`flight_days` i lageret: turer, piloter, minutter, lengst fra start,
   høyest). Dagens piloter skilles med en nøkkel laget med et tilfeldig salt for dagen (tilstanden `flights-today`), som
-  byttes ved første kjøring på en ny dag, så ingen enhets-id beholdes. Serveres som `/v1/flights.json`, og vises på
+  byttes ved første kjøring på en ny dag, så ingen enhets-id beholdes. Er noen i lufta ved midnatt, følges den gamle
+  dagen med saltet sitt til de har landet, så turen telles én gang, på dagen den startet. Serveres som `/v1/flights.json`, og vises på
   stedssiden og på /flyaktivitet/ (`activity.js`). Tellingen begynte da dette ble publisert (`flights-since`).
 - **Turloggen** (`flights` i lageret, `/v1/flight-log.json`): hver tur for seg også, når den er ferdig (landet, et
   opphold, eller oppryddingen etter to timer uten livstegn): stedet, start og slutt, minuttene, høyeste punkt, lengst
   unna, toppfarten og OGNs posisjoner, én per kjøring (ett minutt mellom)
   ([time, lat, lon, alt, speed m/s, climb m/s]). En tilfeldig id, ingen enhet og ingen nøkkel. En tur som aldri ble sett
   50 m over bakken (en bil, en sykkel eller en tur til fots med appen på), beholdes ikke i det hele tatt. Turer beholdes
-  i 120 dager; summene per sted og dag blir stående for alltid. Vises på /flyaktivitet/ under «Siste turer» (den valgte
+  i 120 dager (ryddes hver dag); summene per sted og dag blir stående for alltid. Vises på /flyaktivitet/ under «Siste turer» (den valgte
   turen på et kart, med høydekurven: pek på kurven for å se hvor piloten var; «‹ Forrige» og «Neste ›» går gjennom
   turene i tid, og «Alle turer denne dagen» viser dagens turer på ett kart, hver i sin farge, med høydekurvene mot
   klokka; `#tur-<id>` og `#dag-<YYYY-MM-DD>` åpner dem) og på stedssiden som «Siste turer herfra», der hver lenker til
@@ -835,7 +836,7 @@ time, uten steg som krever en utviklermaskin.
 | Kode, stedsfiler, bilder, arbeidsflyter | GitHub (`hpgt-com/flying-sites`) | En hvilken som helst klone; `git/flying-sites.bundle` i B2-bøtta (`git clone flying-sites.bundle`) | Bunt hver søndag (`backup.yml`); hver vedlikeholders klone |
 | Saker (også «Meld fra») og kommentarer | GitHub | `github/issues.json` og `github/issue-comments.json` i B2-bøtta, slik API-et gir dem | Hver natt |
 | Varsel, høydevind, prognosenett, siste 7 dager med målinger, piloter i lufta | Lageret (Durable Object) | Kildene, innen en time; de siste 7 dagene med målinger bare så langt kildenes egen historikk rekker (Holfuy og Frost gir bare den siste) | Trengs ikke |
-| Flyaktivitet per dag, verifiseringshistorikk | Lageret | `backup/<table>/latest.json` i R2, lest inn av lageret selv innen ett minutt etter at det er tomt (`store.js` `restore`) | Hver natt kl. 02:14 UTC til R2, kl. 03:30 UTC videre til B2 |
+| Flyaktivitet per dag, turene de siste 120 dagene, verifiseringshistorikk | Lageret | `backup/<table>/latest.json` i R2, lest inn av lageret selv innen ett minutt etter at det er tomt (`store.js` `restore`) | Hver natt kl. 02:14 UTC til R2, kl. 03:30 UTC videre til B2 |
 | Værarkivet (CSV per stasjon og døgn) | R2 `hpgt-data-archive` | `archive/` i B2-bøtta `hpgt-flysteder-backup` (`rclone copy b2:… r2:…`) | Hver natt kl. 03:30 UTC |
 | Innstillinger utenfor Git: rulesets, miljøer, Pages, Turnstile, GitHub-appene, DNS | GitHub, Cloudflare | For hånd fra sjekklisten i `SECURITY.md` og tabellen under [Kontoer og hemmeligheter](#kontoer-og-hemmeligheter) | Ingen (det er lite; sjekklisten er kopien) |
 | Hemmeligheter og nøkler | Der tabellen sier; verdiene i klubbens passordhvelv | Byttes, gjenopprettes aldri: nye verdier der de ligger | — |
@@ -852,7 +853,9 @@ time, uten steg som krever en utviklermaskin.
 3. **Cloudflare-kontoen er tapt** (eller bare arkivbøtta og lageret). I denne rekkefølgen, fra sjekklisten under
    [Kontoer og hemmeligheter](#kontoer-og-hemmeligheter) og klubbens passordhvelv:
    1. Ny konto på klubbens adresse, med totrinnsinnlogging. Slå på Workers og R2 (det kan bli bedt om et kort selv
-      innenfor gratisgrensene), og lag bøtta `hpgt-data-archive` (privat).
+      innenfor gratisgrensene), og lag bøttene `hpgt-data-archive` og `hpgt-report-images` (begge private; den siste med
+      sletting etter 90 dager, se [«Meld fra om endring»](#meld-fra-om-endring)). Publiseringen av datatjenesten feiler
+      når en av dem mangler.
    2. To tokener på den nye kontoen: det daglige publiseringstokenet fra Workeren (som under [Runbook](#runbook) «En
       hemmelighet eller et token kan ha lekket») i GitHub-miljøet `cloudflare`, og et gjenopprettingstoken (Manage
       Account → Account API Tokens → Create: Workers Scripts: Edit, Workers R2 Storage: Edit, Account Settings: Read,
@@ -869,10 +872,10 @@ time, uten steg som krever en utviklermaskin.
       egne domenet `data.hpgt.com` på Workeren (sonen `hpgt.com` må da ligge på den nye kontoen) mens kjøringen
       venter, og bruk det som `base_url`.
    5. Workerens hemmeligheter for hånd i Cloudflare → Workers & Pages → data → Settings → Variables and Secrets:
-      `HOLFUY_KEY`, `FROST_CLIENT_ID`, `TURNSTILE_SECRET`, `REPORTS_APP_ID`, `REPORTS_APP_PRIVATE_KEY`. De holdes med
-      vilje utenfor GitHub (SECURITY.md): en ekstra kopi der ville utvidet det en dårlig endring i en arbeidsflyt kunne
-      nå, for et scenario der to av dem uansett må lages på nytt. Til de er satt, er stasjonene, «Meld fra» og METs
-      stasjoner av; resten kjører.
+      `HOLFUY_KEY`, `FROST_CLIENT_ID`, `TURNSTILE_SECRET`, `REPORTS_APP_ID`, `REPORTS_APP_PRIVATE_KEY`,
+      `REPORT_UPLOAD_SECRET`, `REPORT_IMAGE_VIEWERS`. De holdes med vilje utenfor GitHub (SECURITY.md): en ekstra kopi
+      der ville utvidet det en dårlig endring i en arbeidsflyt kunne nå, for et scenario der to av dem uansett må
+      lages på nytt. Til de er satt, er stasjonene, «Meld fra» og METs stasjoner av; resten kjører.
    6. Siden på den nye kontoen: Workeren `flysteder` publiseres av «Bygg og publiser» med et nytt
       `CLOUDFLARE_SITE_TOKEN`, og domenet `flysteder.hpgt.com` legges til på den (se
       [Siden på Cloudflare](#siden-på-cloudflare)); til da kan siden serveres fra GitHub Pages. Får datatjenesten en
