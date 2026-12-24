@@ -731,6 +731,70 @@ test("turer: en kjøring beholder bare døgnets nøkler, laget med et salt som k
   }
 });
 
+// Lageret for flights.run i minnet, og svaret fra OGN for én pilot (null: ingen i lufta).
+function flightStore() {
+  const state = {}, days = new Map(), snaps = {}, tracks = new Map(), pruned = [];
+  return { state, days, snaps, tracks, pruned,
+    getState: async (k) => structuredClone(state[k] ?? null), putState: async (k, v) => { state[k] = structuredClone(v); },
+    putFlightDays: async (rows) => { for (const r of rows) days.set(`${r.day}|${r.site}`, r); }, flightDays: async () => [...days.values()],
+    putSnapshot: async (d, b) => { snaps[d] = JSON.parse(b); }, deleteFlightDay: async () => {}, putFlight: async (f) => { tracks.set(f.id, f); },
+    flightsSince: async (day) => [...tracks.values()].filter((f) => f.day >= day),
+    pruneFlights: async (before) => { pruned.push(before); for (const [id, f] of tracks) if (f.day < before) tracks.delete(id); } };
+}
+async function flightRuns(store, sites, runs) {
+  const realFetch = globalThis.fetch;
+  try {
+    for (const [time, p] of runs) {
+      const xml = p ? `<markers><m a="${p.lat},16.501,P,Pilot,${p.alt},09:00:00,5,90,${p.kmh ?? 30},${p.climb ?? 1.2},7,AVX970,DD1234,dd1234ab"/></markers>` : "<markers></markers>";
+      globalThis.fetch = async (url) => (String(url).includes("geonorge") ? Response.json({ punkter: [{ z: 400 }, { z: 400 }] }) : new Response(xml));
+      await flightsMod.run(store, sites, Date.parse(time), 1);
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+test("turer: en tur over midnatt telles én gang, på dagen og stedet den startet; etter landing er den gamle dagen borte", async () => {
+  // Norsk midnatt i juni er 22:00 UTC. Piloten er nærmere Elgen enn Heia etter midnatt.
+  const sites = [{ id: "heia", lat: 68.80, lon: 16.50 }, { id: "elgen", lat: 68.85, lon: 16.50 }];
+  const store = flightStore();
+  await flightRuns(store, sites, [["2027-06-20T21:57:00Z", { lat: 68.801, alt: 900 }], ["2027-06-20T21:58:00Z", { lat: 68.805, alt: 950 }]]);
+  const salt = store.state["flights-today"].salt;
+  await flightRuns(store, sites, [["2027-06-20T22:01:00Z", { lat: 68.845, alt: 1100 }], ["2027-06-20T22:02:00Z", { lat: 68.846, alt: 1000 }]]);
+  assert.equal(store.state["flights-today"].day, "2027-06-21");
+  assert.equal(store.state["flights-today"].prev.salt, salt, "fortsatt i lufta: den gamle dagen følges");
+  assert.equal(store.tracks.size, 0, "turen er ikke ferdig ved midnatt");
+  const still = { lat: 68.846, alt: 410, kmh: 0, climb: 0 };
+  await flightRuns(store, sites, [["2027-06-20T22:03:00Z", still], ["2027-06-20T22:04:00Z", still]]);
+  assert.deepEqual([...store.days.values()].map((d) => [d.day, d.site, d.flights, d.pilots, d.max_alt]), [["2027-06-20", "heia", 1, 1, 1100]]);
+  assert.deepEqual([...store.tracks.values()].map((f) => [f.day, f.site, f.points.length]), [["2027-06-20", "heia", 4]]);
+  assert.ok(!JSON.stringify(store.state["flights-today"]).includes(salt), "landet: nøklene og saltet fra i går er kastet");
+  // En ny tur etter landingen hører til den nye dagen.
+  await flightRuns(store, sites, [["2027-06-20T22:30:00Z", { lat: 68.849, alt: 900 }], ["2027-06-20T22:31:00Z", { lat: 68.849, alt: 900 }]]);
+  assert.equal(store.days.get("2027-06-21|elgen").flights, 1);
+});
+
+test("turer: en pilot som ikke høres igjen etter midnatt, holder ikke den gamle dagen åpen lenger enn to timer", async () => {
+  const sites = [{ id: "heia", lat: 68.80, lon: 16.50 }], store = flightStore();
+  await flightRuns(store, sites, [["2027-06-20T21:57:00Z", { lat: 68.801, alt: 900 }], ["2027-06-20T21:58:00Z", { lat: 68.805, alt: 950 }], ["2027-06-20T22:00:00Z", null]]);
+  assert.ok(store.state["flights-today"].prev);
+  await flightRuns(store, sites, [["2027-06-21T00:01:00Z", null]]);
+  assert.equal(store.state["flights-today"].prev, undefined);
+  assert.equal(store.tracks.size, 1);
+});
+
+test("turer: gamle turer ryddes hver dag, også når ingen flyr, og loggen lages på nytt", async () => {
+  const store = flightStore();
+  const old = { id: "a1", day: "2026-11-01", site: "heia", start: "2026-11-01T10:00:00Z", end: "2026-11-01T10:10:00Z", minutes: 10, counted: 1, points: [] };
+  store.tracks.set("a1", old);
+  await flightRuns(store, [{ id: "heia", lat: 68.80, lon: 16.50 }], [["2026-11-20T09:00:00Z", null]]);
+  assert.equal(store.snaps["flight-log"].flights.length, 1);
+  await flightRuns(store, [{ id: "heia", lat: 68.80, lon: 16.50 }], [["2026-12-20T09:00:00Z", null]]);
+  assert.equal(store.snaps["flight-log"].flights.length, 0, "eldre enn 31 dager vises ikke lenger");
+  await flightRuns(store, [{ id: "heia", lat: 68.80, lon: 16.50 }], [["2027-03-20T09:00:00Z", null]]);
+  assert.equal(store.tracks.size, 0, "eldre enn 120 dager slettes");
+});
+
 test("turer: en bil med appen på er ikke en tur; en pilot lavt over bakken venter til den er i lufta", () => {
   const sites = [{ id: "haugfjellet", lat: 68.562, lon: 17.503 }];
   const at = (s) => new Date(NOW + s * 1000).toISOString();
