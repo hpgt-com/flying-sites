@@ -745,7 +745,7 @@ test("turer: en kjøring beholder bare døgnets nøkler, laget med et salt som k
     putFlightDays: async (rows) => { for (const r of rows) days.set(`${r.day}|${r.site}`, r); },
     flightDays: async () => [...days.values()], putSnapshot: async (d, b) => { snaps[d] = JSON.parse(b); },
     deleteFlightDay: async (day, site) => { days.delete(`${day}|${site}`); },
-    putFlight: async (f) => { tracks.set(f.id, f); }, flightsSince: async (since) => [...tracks.values()].filter((f) => f.start >= since), pruneFlights: async () => 0,
+    putFlight: async (f) => { tracks.set(f.id, f); }, latestFlights: async () => [...tracks.values()].sort((a, b) => (a.start < b.start ? 1 : -1)), recoverFlights: async () => null,
   };
   const tracks = new Map();
   const realFetch = globalThis.fetch;
@@ -765,7 +765,7 @@ test("turer: en kjøring beholder bare døgnets nøkler, laget med et salt som k
     assert.equal(snaps.flights.sites.heia.minutes, 4);
     assert.equal(tracks.size, 0, "fortsatt i lufta: ikke skrevet ennå");
     globalThis.fetch = async () => new Response("<markers></markers>");
-    await flightsMod.run(store, sites, NOW + 20 * 3600000, 2);
+    await flightsMod.run(store, sites, NOW + 86400000, 2);
     assert.notEqual(state["flights-today"].salt, today.salt, "et nytt salt hver dag");
     assert.equal(tracks.size, 1, "dagen er over: den åpne turen skrives med den gamle dagens dato");
     const written = [...tracks.values()][0];
@@ -782,13 +782,12 @@ test("turer: en kjøring beholder bare døgnets nøkler, laget med et salt som k
 
 // Lageret for flights.run i minnet, og svaret fra OGN for én pilot (null: ingen i lufta).
 function flightStore() {
-  const state = {}, days = new Map(), snaps = {}, tracks = new Map(), pruned = [];
-  return { state, days, snaps, tracks, pruned,
+  const state = {}, days = new Map(), snaps = {}, tracks = new Map();
+  return { state, days, snaps, tracks,
     getState: async (k) => structuredClone(state[k] ?? null), putState: async (k, v) => { state[k] = structuredClone(v); },
     putFlightDays: async (rows) => { for (const r of rows) days.set(`${r.day}|${r.site}`, r); }, flightDays: async () => [...days.values()],
     putSnapshot: async (d, b) => { snaps[d] = JSON.parse(b); }, deleteFlightDay: async () => {}, putFlight: async (f) => { tracks.set(f.id, f); },
-    flightsSince: async (since) => [...tracks.values()].filter((f) => f.start >= since),
-    pruneFlights: async (before) => { pruned.push(before); let n = 0; for (const [id, f] of tracks) if (f.start < before) { tracks.delete(id); n++; } return n; } };
+    latestFlights: async () => [...tracks.values()].sort((a, b) => (a.start < b.start ? 1 : -1)), recoverFlights: async () => null };
 }
 async function flightRuns(store, sites, runs) {
   const realFetch = globalThis.fetch;
@@ -832,25 +831,6 @@ test("turer: en pilot som ikke høres igjen etter midnatt, holder ikke den gamle
   assert.equal(store.tracks.size, 1);
 });
 
-// En tur fra Heia: i lufta i to minutter, så landet.
-const shortFlight = [["2026-11-20T09:00:00Z", { lat: 68.801, alt: 900 }], ["2026-11-20T09:01:00Z", { lat: 68.802, alt: 950 }],
-  ["2026-11-20T09:02:00Z", { lat: 68.803, alt: 410, kmh: 0, climb: 0 }], ["2026-11-20T09:03:00Z", { lat: 68.803, alt: 410, kmh: 0, climb: 0 }]];
-
-test("turer: en tur slettes før den er 24 timer gammel, og summene blir stående", async () => {
-  const sites = [{ id: "heia", lat: 68.80, lon: 16.50 }], store = flightStore();
-  await flightRuns(store, sites, shortFlight);
-  assert.equal(store.tracks.size, 1);
-  assert.equal(store.snaps["flight-log"].flights.length, 1);
-  assert.equal(Object.values(store.state["flights-today"].pilots)[0].pos, null, "landet: ingen posisjon i dagens tilstand");
-  await flightRuns(store, sites, [["2026-11-21T08:54:00Z", null]]);
-  assert.equal(store.snaps["flight-log"].flights.length, 1, "vises til fem minutter før 24 timer");
-  await flightRuns(store, sites, [["2026-11-21T08:56:00Z", null]]);
-  assert.equal(store.tracks.size, 0);
-  assert.equal(store.snaps["flight-log"].flights.length, 0);
-  assert.deepEqual([...store.days.values()].map((d) => [d.day, d.site, d.flights, d.minutes]), [["2026-11-20", "heia", 1, 2]]);
-  assert.equal(store.snaps.flights.sites.heia.flights, 1);
-});
-
 test("turer: lavt over bakken etter landing telles ikke, men lav flyging midt i turen gjør det", () => {
   const sites = [{ id: "heia", lat: 68.80, lon: 16.50 }];
   const fly = (heights) => {
@@ -880,32 +860,6 @@ test("turer: høyden til bakken hentes for høyst 50 punkter om gangen", async (
   } finally {
     globalThis.fetch = realFetch;
   }
-});
-
-test("turer: posisjonene forsvinner etter 24 timer også når OGN er nede, også for en tur som ikke ble avsluttet", async () => {
-  const sites = [{ id: "heia", lat: 68.80, lon: 16.50 }], store = flightStore();
-  await flightRuns(store, sites, shortFlight);
-  await flightRuns(store, sites, [["2026-11-20T10:00:00Z", { lat: 68.804, alt: 900 }], ["2026-11-20T10:01:00Z", { lat: 68.805, alt: 950 }]]);
-  const realFetch = globalThis.fetch, warn = console.warn;
-  globalThis.fetch = async () => { throw new Error("nede"); };
-  console.warn = () => {};
-  try {
-    await assert.rejects(flightsMod.run(store, sites, Date.parse("2026-11-21T10:30:00Z"), 1));
-  } finally {
-    globalThis.fetch = realFetch;
-    console.warn = warn;
-  }
-  assert.equal(store.tracks.size, 0);
-  assert.equal(store.snaps["flight-log"].flights.length, 0);
-  assert.ok(!JSON.stringify(store.state["flights-today"]).includes("68.80"), "ingen posisjoner igjen i dagens tilstand");
-  await flightRuns(store, sites, [["2026-11-21T11:00:00Z", null]]);
-  assert.equal(store.tracks.size, 0, "den avbrutte turen skrives ikke");
-  assert.equal(store.days.get("2026-11-20|heia").flights, 2, "begge turene er med i summene");
-});
-
-test("turer: datasettet sendes ut uten turer som er blitt for gamle siden det ble laget", () => {
-  const text = JSON.stringify({ dataset: "flight-log", flights: [{ id: "ny", start: "2026-11-20T09:00:00.000Z" }, { id: "gammel", start: "2026-11-19T09:00:00.000Z" }] });
-  assert.deepEqual(JSON.parse(flightsMod.currentFlightLog(text, Date.parse("2026-11-20T10:00:00Z"))).flights.map((f) => f.id), ["ny"]);
 });
 
 test("turer: en bil med appen på er ikke en tur; en pilot lavt over bakken venter til den er i lufta", () => {
@@ -985,7 +939,7 @@ test("turer: hver tur beholder posisjonene; landing, opphold eller feiingen avsl
   const log = flightsMod.buildFlightLog(day.finished.map((x) => ({ ...x, counted: x.counted, points: JSON.stringify(x.points) })), NOW);
   assert.equal(log.dataset, "flight-log");
   assert.deepEqual(log.flights.map((x) => x.id), [day.finished[1].id, day.finished[0].id]);
-  assert.deepEqual([log.hours, log.flights[1].maxAlt, log.flights[1].points[0][3]], [24, 800, 600]);
+  assert.deepEqual([log.flights[1].counted, log.flights[1].maxAlt, log.flights[1].points[0][3]], [true, 800, 600]);
 });
 
 test("turer: engangsryddingen fjerner bilens dag på Haugfjellet fra lageret og fra dagen, én gang", async () => {
@@ -995,7 +949,7 @@ test("turer: engangsryddingen fjerner bilens dag på Haugfjellet fra lageret og 
     getState: async (k) => state[k] ?? null, putState: async (k, v) => { state[k] = structuredClone(v); },
     putFlightDays: async (rows) => { for (const r of rows) days.set(`${r.day}|${r.site}`, r); }, flightDays: async () => [...days.values()],
     putSnapshot: async () => {}, deleteFlightDay: async (day, site) => { deleted.push([day, site]); days.delete(`${day}|${site}`); },
-    putFlight: async () => {}, flightsSince: async () => [], pruneFlights: async () => 0,
+    putFlight: async () => {}, latestFlights: async () => [], recoverFlights: async () => null,
   };
   const realFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("<markers></markers>");
@@ -1196,6 +1150,45 @@ test("aprs: enhetene som ikke skal spores, fra OGNs enhetsdatabase som CSV (elle
   await assert.rejects(() => aprsMod.fetchNoTrack(async () => Response.json({ devices: devices.slice(0, 10) })), /uventet svar/);
   await assert.rejects(() => aprsMod.fetchNoTrack(async () => new Response("<html>down</html>")), /uventet svar/);
   await assert.rejects(() => aprsMod.fetchNoTrack(async () => new Response("", { status: 502 })), /svarte 502/);
+});
+
+test("turer: turene blir liggende og vises, uansett alder, og de som ble slettet 24. desember, hentes tilbake én gang", async () => {
+  const sites = [{ id: "heia", lat: 68.80, lon: 16.50 }], store = flightStore(), asked = [];
+  const old = (id, day) => ({ id, day, site: "heia", start: `${day}T10:00:00.000Z`, end: `${day}T10:10:00.000Z`, minutes: 10, counted: 1, points: "[]" });
+  let archive = "nede";
+  store.recoverFlights = async (day) => {
+    asked.push(day);
+    if (archive === "nede") throw new Error("arkivet svarte ikke");
+    store.tracks.set("a1", old("a1", "2026-10-19"));
+    return 1;
+  };
+  store.tracks.set("b2", old("b2", "2026-10-25"));
+  const warn = console.warn, log = console.log;
+  console.warn = console.log = () => {};
+  try {
+    await flightRuns(store, sites, [["2027-06-20T10:00:00Z", null]]);
+    assert.deepEqual(store.snaps["flight-log"].flights.map((f) => f.id), ["b2"], "arkivet nede: resten går som før");
+    archive = "oppe";
+    await flightRuns(store, sites, [["2027-06-20T10:01:00Z", null]]);
+    assert.deepEqual(store.snaps["flight-log"].flights.map((f) => f.id), ["b2", "a1"], "hentet uten å vente på at noen flyr");
+    await flightRuns(store, sites, [["2027-06-20T10:02:00Z", null], ["2027-06-21T10:00:00Z", null]]);
+  } finally {
+    console.warn = warn;
+    console.log = log;
+  }
+  assert.deepEqual(asked, ["2026-12-24", "2026-12-24"], "ikke igjen etter at det lyktes");
+  assert.equal(store.tracks.size, 2, "en ny dag sletter ingen turer");
+  assert.equal(store.snaps["flight-log"].flights.length, 2);
+});
+
+test("turer: loggen tar de nyeste hele dagene som får plass", () => {
+  const rows = ["3", "2", "2", "2", "1"].map((d, i) => ({ id: i, day: d, points: "x".repeat(700) }));
+  const days = (limit, bytes) => flightsMod.wholeDays(rows, limit, bytes).map((r) => r.day).join("");
+  assert.equal(days(10, 1e6), "32221");
+  assert.equal(days(10, 3500), "3", "dag 2 er ikke hel");
+  assert.equal(days(10, 4500), "3222");
+  assert.equal(flightsMod.wholeDays(rows.slice(0, 4), 4, 1e6).length, 1, "grensen for antall er nådd: den siste dagen kan ha flere");
+  assert.equal(flightsMod.wholeDays(rows.slice(1, 4), 10, 1500).length, 1, "én dag som er for stor, vises delvis");
 });
 
 // --- Bilder til «Meld fra» (report-images.js) ---
