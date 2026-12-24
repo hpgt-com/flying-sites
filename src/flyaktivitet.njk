@@ -32,7 +32,7 @@ eleventyComputed:
   <section class="activity" id="activity" data-url="{{ site.flightsUrl }}" aria-live="polite">
     <p class="muted activity-loading">{{ t.activity.loading }}</p>
   </section>
-  {#- «Siste turer»: hver tur de siste 30 dagene fra datatjenesten (/v1/flight-log.json), med posisjonene fra OGN,
+  {#- «Siste turer»: de siste turene fra datatjenesten (/v1/flight-log.json), med posisjonene fra OGN,
       tegnet på et kart når den velges (activity.js). Skjult til dataene har kommet. -#}
   <section class="activity activity-log" id="activity-log" data-url="{{ site.flightLogUrl }}" aria-labelledby="h-log" hidden>
     <h2 id="h-log">{{ t.activity.logTitle }}</h2>

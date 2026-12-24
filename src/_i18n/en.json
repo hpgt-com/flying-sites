@@ -336,7 +336,7 @@
     "loading": "Fetching the numbers …",
     "noScript": "The numbers are fetched with JavaScript. Turn it on to see them.",
     "logTitle": "Latest flights",
-    "logIntro": "Every flight OGN has seen in the last 30 days, with the positions heard (one a minute). Choose a flight to see it on the map. Flights that were never in the air, such as a car or a walk with the app on, are left out. No device or pilot is stored."
+    "logIntro": "The latest flights OGN has seen, newest first, with the positions heard (one a minute). Choose a flight to see it on the map. Flights that were never in the air, such as a car or a walk with the app on, are left out. No device or pilot is stored."
   },
   "news": {
     "title": "What's new",
@@ -690,7 +690,7 @@
       "metTime": "Measured",
       "speed": "{speed} m/s",
       "gust": ", gust {gust}",
-      "noData": "No measurement yet",
+      "noData": "No data from the station",
       "old": "Old measurement, {time} ({ago})",
       "justNow": "Just now",
       "minutesAgo": "{n} min ago",
@@ -850,7 +850,7 @@
       "logTitle": "Latest flights",
       "colStart": "Start",
       "colMinutes": "Min",
-      "logNone": "No flights in the last 30 days.",
+      "logNone": "No flights have been recorded yet.",
       "logDetail": "{site} {date} at {time}: {minutes} min, highest {alt} m a.s.l., {km} km from launch, top speed {kmh} km/h, {n} positions.",
       "logOpen": "{site}, {date} at {time}: show the flight on the map",
       "logClose": "Close",
