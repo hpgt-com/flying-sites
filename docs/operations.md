@@ -104,7 +104,10 @@ Endringer som ikke er sendt, lagres i nettleseren mens man skriver og hentes fra
 for å forkaste dem. Er stedet endret på `main` i mellomtiden, hentes de ikke fram. Vindrosen er det forsiden vurderer
 etter; retningene til hver start vises på stedssiden, og appen varsler når en start passer for en retning rosen ikke
 har. Appen viser lenken til pull requesten. En med skrivetilgang
-til repoet leser den (gjerne en godkjenner som kjenner stedet), og fletter når sjekkene er grønne. PR-en merkes når
+til repoet leser den (gjerne en godkjenner som kjenner stedet), godkjenner den med «Files changed → Review changes →
+Approve», og fletter når sjekkene er grønne. Sjekken `proposal-approval` (`approval.yml`) er rød til noen har godkjent,
+så appen ikke kan flette sine egne forslag, heller ikke med en lekket nøkkel. Godkjenningen starter sjekken på nytt av
+seg selv, og «Update branch» beholder den. Blir den stående rød, kjør «Godkjenning av forslag» på nytt under Actions. PR-en merkes når
 den endrer vind, farer, landinger, posisjoner eller nivå. Har noen endret stedet på `main` etter at det ble åpnet,
 avvises forslaget, og det må lastes inn på nytt.
 
@@ -154,7 +157,8 @@ hver publisering. Endrer du fargene på nettstedet, følger appen etter av seg s
 5. **Cloudflare Access:** Zero Trust → Access → Applications → Self-hosted, navn «Flysteder: redigering», domenet
    `flysteder-admin.hpgt.com` (hele), innlogging med Google, Microsoft og engangskode på e-post (se «Innlogging med
    Google og Microsoft»), og en Allow-policy for alle med en
-   e-postadresse. Appen avgjør selv hvem som slipper inn (listen under «Personer»). Legg AUD-taggen i `ACCESS_AUD` i
+   e-postadresse. Sett SameSite Attribute til Lax og HTTP Only på under innstillingene for informasjonskapslene (satt
+   24.12.2026, også for bildene fra «Meld fra»). Appen avgjør selv hvem som slipper inn (listen under «Personer»). Legg AUD-taggen i `ACCESS_AUD` i
    `wrangler.toml` i en pull request. Tom `ACCESS_AUD` betyr at ingen slipper inn.
 6. **Publisering fra GitHub:** lag et token fra Workeren (Settings → Builds → «API token for external CI/CD»), med
    utløpsdato, og legg det som `CLOUDFLARE_EDITOR_TOKEN` i miljøet `cloudflare`. Lag så en pull request i

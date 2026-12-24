@@ -150,13 +150,18 @@ jobs:
         # npm-registeret svarer av og til «OK» i stedet for JSON på attestasjonene (FETCH_ERROR) i noen minutter.
         # Skriptet prøver igjen med økende ventetid. En ugyldig eller manglende signatur stopper med en gang.
         run: node ../../scripts/audit-signatures.mjs
-      - run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+      # Pakket, og så den ferdige filen uten å pakke på nytt, slik data-worker.yml publiserer den.
+      - run: |
+          npx wrangler deploy --dry-run --outdir dist
+          npx wrangler deploy dist/index.js --no-bundle --config wrangler.toml --dry-run
         working-directory: workers/data
         env:
           WRANGLER_SEND_METRICS: "false"
       # Redigeringsappen (workers/editor) på samme måte, med Wrangler fra workers/data.
       - run: node scripts/build-editor.mjs
-      - run: ../data/node_modules/.bin/wrangler deploy --dry-run --outdir "$RUNNER_TEMP/editor"
+      - run: |
+          ../data/node_modules/.bin/wrangler deploy --dry-run --outdir dist
+          ../data/node_modules/.bin/wrangler deploy dist/index.js --no-bundle --config wrangler.toml --dry-run
         working-directory: workers/editor
         env:
           WRANGLER_SEND_METRICS: "false"

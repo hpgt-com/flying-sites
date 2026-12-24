@@ -3,6 +3,8 @@ name: Redigeringsappen
 # Publiserer redigeringsappen (workers/editor, beslutning 0009) til Cloudflare Workers når appen, reglene for
 # stedsfilene eller stedene endres på main. Kjører bare når repovariabelen EDITOR_ENABLED er «true», det vil si etter at
 # D1-databasen, Access-appen og GitHub-appen er satt opp (docs/operations.md «Redigeringsappen»).
+# To jobber, som for datatjenesten: build installerer npm-pakkene, tester og pakker uten hemmeligheter, og deploy har
+# tokenet, men installerer bare Wrangler og laster opp de ferdige filene.
 # Etter publisering sjekkes det at appen ikke svarer uten innlogging; ellers rulles den tilbake.
 on:
   push:
@@ -27,8 +29,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     if: vars.EDITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # Stedslisten, Leaflet og Trusted Types-policyene til public/, og testene én gang til før publisering.
+      - run: npm ci --ignore-scripts
+      - run: node scripts/build-editor.mjs
+      - run: npm test
+
+      # Wrangler, i versjonen i workers/data/package-lock.json, pakker Workeren til én fil.
+      - run: npm ci --ignore-scripts
+        working-directory: workers/data
+      - run: ../data/node_modules/.bin/wrangler deploy --dry-run --outdir dist
+        working-directory: workers/editor
+
+      # Workeren (dist/) og de statiske filene (public/).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editor
+          path: |
+            workers/editor/dist/index.js
+            workers/editor/public
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Tokenet CLOUDFLARE_EDITOR_TOKEN i miljøet «cloudflare» kan bare publisere Workeren flysteder-editor (SECURITY.md).
@@ -44,14 +83,14 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # Stedslisten, Leaflet og Trusted Types-policyene til public/, og testene én gang til før publisering.
-      - run: npm ci --ignore-scripts
-      - run: node scripts/build-editor.mjs
-      - run: npm test
-
-      # Wrangler, i versjonen i workers/data/package-lock.json.
+      # Bare Wrangler, i versjonen i workers/data/package-lock.json. Pakkene i roten installeres ikke her.
       - run: npm ci --ignore-scripts
         working-directory: workers/data
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: editor
+          path: workers/editor
 
       - name: Versjonen som kjører nå
         id: before
@@ -69,7 +108,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_EDITOR_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: ../data/node_modules/.bin/wrangler deploy
+        run: ../data/node_modules/.bin/wrangler deploy dist/index.js --no-bundle --config wrangler.toml
 
       # Appen skal aldri svare uten innlogging: Access sender videre til innloggingen (302), eller Workeren svarer 403.
       - name: Sjekk at appen er stengt uten innlogging
@@ -93,7 +132,7 @@ jobs:
 
   # En sak når kjøringen feiler, som for datatjenesten. Kjører ingen kode fra prosjektet.
   alert:
-    needs: [deploy]
+    needs: [build, deploy]
     if: failure()
     runs-on: ubuntu-latest
     timeout-minutes: 5
