@@ -104,6 +104,9 @@
 
   function render() {
     widget = window.turnstile.render(checkEl, {
+      // Vanlig størrelse er 300 px bred. Er det ikke plass (320 px brede telefoner), brukes den smale.
+      // Målt på skjemaet, for feltet er skjult til det har innhold.
+      size: checkEl.parentElement.clientWidth < 300 ? "compact" : "normal",
       sitekey: box.getAttribute("data-sitekey"),
       language: document.documentElement.lang || "auto",
       theme: document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light",

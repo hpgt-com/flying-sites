@@ -190,6 +190,7 @@
       // parts: [class, text] per symbol.
       return FS.divIcon({
         className: "map-combo-anchor",
+        label: title,
         content: function () {
           return FS.h("span", { class: "map-combo", title: title }, parts.map(function (part) { return FS.h("span", { class: part[0] }, part[1]); }));
         },
@@ -464,6 +465,7 @@
       readouts.distance.textContent = FS.formatNumber(q[0] / 1000, 2) + " km";
       readouts.elevation.textContent = Math.round(q[1]) + " " + FS.t("site.masl");
       readouts.grade.textContent = q[4] + " %";
+      slider.setAttribute("aria-valuetext", [readouts.distance, readouts.elevation, readouts.grade].map(function (el) { return el.textContent; }).join(", "));
       positionMarker.setLatLng([q[2], q[3]]);
       if (!map.hasLayer(positionMarker)) positionMarker.addTo(map);
     }

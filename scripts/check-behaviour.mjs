@@ -597,6 +597,67 @@ const scenarios = {
     return [...problems, ...errors];
   },
 
+  async "Telefon: siden ruller når fingeren starter på en kurve, og handlingsfeltet dekker ikke en liggende skjerm (24.12.2026)"(browser, origin) {
+    const context = await browser.newContext(MOBILE);
+    await answer(context, origin);
+    const page = await context.newPage();
+    const errors = [], problems = [];
+    watchErrors(page, errors);
+    const cdp = await context.newCDPSession(page);
+    // Et drag nedover med ekte berøring fra midten av elementet. Gir hvor langt siden rullet opp (kurven på Flyaktivitet
+    // ligger nederst, så den andre veien er det ikke mer å rulle).
+    async function dragDown(locator) {
+      await locator.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForTimeout(300);
+      const box = await locator.boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const before = await page.evaluate(() => window.scrollY);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + i * 20 }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(500);
+      return before - (await page.evaluate(() => window.scrollY));
+    }
+    await page.goto(`${origin}/flysteder/heia/`, { waitUntil: "load" });
+    await page.locator("#elevation-profile").evaluate((el) => { el.closest("details").open = true; });
+    // Kartet og kurven settes opp når de nærmer seg skjermen.
+    await page.locator(".profile__graph").scrollIntoViewIfNeeded();
+    await page.locator(".profile__graph .profile__cursor").waitFor({ state: "attached", timeout: 5000 }).catch(() => problems.push("høydeprofilen ble ikke tegnet"));
+    if ((await dragDown(page.locator(".profile__graph"))) < 50) problems.push("siden ruller ikke når fingeren starter på høydeprofilen");
+    const slider = page.locator(".profile__slider");
+    if (!/km.*moh.*%/.test((await slider.getAttribute("aria-valuetext")) ?? "")) problems.push("glideren for ruten sier ikke avstand, høyde og stigning");
+    if (!(await page.locator(".action-bar").isVisible())) problems.push("handlingsfeltet mangler på en stående skjerm");
+    await page.setViewportSize({ width: 844, height: 390 });
+    if (await page.locator(".action-bar").isVisible()) problems.push("handlingsfeltet dekker en liggende skjerm");
+    await page.setViewportSize(MOBILE.viewport);
+    await page.goto(`${origin}/flyaktivitet/`, { waitUntil: "load" });
+    await page.locator("#activity-log tbody tr").first().click();
+    await page.locator("svg.activity-curve").waitFor({ timeout: 5000 }).catch(() => problems.push("dagen fikk ikke høydekurver"));
+    if ((await dragDown(page.locator("svg.activity-curve"))) < 50) problems.push("siden ruller ikke når fingeren starter på høydekurven");
+    await context.close();
+    return [...problems, ...errors];
+  },
+
+  async "Skjermleser: knappene på kartet har navn, ikke bare et tall eller engelsk tekst (24.12.2026)"(browser, origin) {
+    const context = await browser.newContext(MOBILE);
+    await answer(context, origin, { forecast: true });
+    const page = await context.newPage();
+    const errors = [], problems = [];
+    watchErrors(page, errors);
+    await page.goto(`${origin}/`, { waitUntil: "load" });
+    await page.locator(".station-marker").first().waitFor({ state: "attached", timeout: 15000 });
+    const markers = page.locator("#home-map .leaflet-marker-icon");
+    const names = await markers.evaluateAll((els) => els.map((el) => el.querySelector(".visually-hidden")?.textContent || el.title || el.textContent.trim()));
+    const bare = names.filter((n) => !/\p{L}{3}/u.test(n));
+    if (bare.length) problems.push(`${bare.length} av ${names.length} markører har bare et tall som navn: ${bare.slice(0, 5).join(" | ")}`);
+    if (!(await page.locator("#home-map .site-cluster .visually-hidden", { hasText: /\d+ flysteder/ }).count())) problems.push("ingen klynge sier hvor mange flysteder den har");
+    for (const name of ["Zoom inn", "Zoom ut", "Kartlag"]) {
+      if (!(await page.locator("#home-map").getByRole("button", { name, exact: true }).count())) problems.push(`knappen «${name}» mangler`);
+    }
+    if (!/\d/.test((await page.locator("#timeline-range").getAttribute("aria-valuetext")) ?? "")) problems.push("tidslinjen sier ikke tidspunktet");
+    await context.close();
+    return [...problems, ...errors];
+  },
+
   async "Sidene virker når datatjenesten er nede"(browser, origin) {
     const context = await browser.newContext(MOBILE);
     await answer(context, origin, { down: true });

@@ -1,6 +1,6 @@
 // Stasjonene som kartlag.
 import { isNum, make, text } from "./base.js";
-import { isHolfuy, isOld, value } from "./data.js";
+import { dirText, isHolfuy, isOld, value } from "./data.js";
 import { position } from "./compass.js";
 import { showsWind } from "./rows.js";
 import { card } from "./card.js";
@@ -40,6 +40,17 @@ export function markerContent(item, now, mode) {
   else label.append(value(w.speed) + " ", make("small", null, "(" + value(w.gust) + ")"));
   out.append(make("span", "station-marker__dial", hasW ? String(Math.round(w.speed)) : "–"), label);
   return out;
+}
+// Det en skjermleser får lest opp: navnet og det markøren viser («HPGT Heia: SV 225° 5 m/s, kast 7»).
+export function markerLabel(item, now, mode) {
+  var w = item.wind || {}, shows = showsWind(item, now), out = "";
+  if (mode === "temp") {
+    if ((shows || !isOld(item, now)) && isNum(item.temperature)) out = value(item.temperature) + " °C";
+  } else if (shows && isNum(w.speed)) {
+    out = [dirText(w.dir), text("stations.speed", { speed: value(w.speed) })].filter(Boolean).join(" ") +
+      (isNum(w.gust) ? text("stations.gust", { gust: value(w.gust) }) : "");
+  }
+  return item.name + ": " + (out || text("stations.noData"));
 }
 function markerClass(item, now, mode) {
   var cold = mode === "temp" && !isOld(item, now) && isNum(item.temperature) && item.temperature <= 0;
@@ -92,7 +103,7 @@ export function addMapLayer(map, url, onData) {
   function icon(item, now, atLaunch) {
     var met = !isHolfuy(item), size = met ? 26 : 30;
     var shown = mode;
-    return FS.divIcon({ className: markerClass(item, now, shown), content: function () { return markerContent(item, now, shown); },
+    return FS.divIcon({ className: markerClass(item, now, shown), label: markerLabel(item, now, shown), content: function () { return markerContent(item, now, shown); },
       iconSize: [size, size], iconAnchor: atLaunch ? [-12, size + 12] : [size / 2, size / 2], popupAnchor: atLaunch ? [12 + size / 2, -size - 12] : [0, -size / 2] });
   }
   function thin() {

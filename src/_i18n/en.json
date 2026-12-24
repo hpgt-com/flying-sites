@@ -132,6 +132,7 @@
     "directionHelp": "Tap the directions the wind comes from. You can choose several.",
     "tapAgain": "Tap again to open the site ›",
     "now": "Now",
+    "timelineLabel": "Time for the wind",
     "timelineLegend": "The timeline: the colour is the best rating among the sites in the list, hour by hour. Striped part: forecast only every 6 hours, without gusts.",
     "mapLegendLabel": "Map legend",
     "mapLegendSite": "Flying site, the ring in the rating's colour",
@@ -533,6 +534,10 @@
       "statusDark": "Dark"
     },
     "map": {
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "layers": "Map layers",
+      "closePopup": "Close",
       "fullscreenOpen": "Show the map in full screen",
       "fullscreenClose": "Close full screen",
       "layerTopo": "Topographic (Kartverket)",
@@ -885,6 +890,7 @@
       "curveNote": "Height against time since takeoff, from the positions OGN heard. Point or drag on the curve to see where you were.",
       "mapLabel": "The flight on the map",
       "pointTitle": "at {time}, {alt} m a.s.l., {kmh} km/h",
+      "kmh": "{kmh} km/h",
       "today": { "one": "flight today", "other": "flights today" },
       "recent": { "one": "flight in the last 30 days", "other": "flights in the last 30 days" },
       "recentSites": { "one": "site used in the last 30 days", "other": "sites used in the last 30 days" },

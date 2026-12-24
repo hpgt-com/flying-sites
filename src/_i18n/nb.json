@@ -132,6 +132,7 @@
     "directionHelp": "Trykk på retningene vinden kommer fra. Du kan velge flere.",
     "tapAgain": "Trykk igjen for å åpne flystedet ›",
     "now": "Nå",
+    "timelineLabel": "Tidspunkt for vinden",
     "timelineLegend": "Tidslinjen: fargen er beste vurdering blant stedene i lista, time for time. Stripet del: varsel bare hver 6. time, uten kast.",
     "mapLegendLabel": "Forklaring til kartet",
     "mapLegendSite": "Flysted, ringen i vurderingens farge",
@@ -533,6 +534,10 @@
       "statusDark": "Mørkt"
     },
     "map": {
+      "zoomIn": "Zoom inn",
+      "zoomOut": "Zoom ut",
+      "layers": "Kartlag",
+      "closePopup": "Lukk",
       "fullscreenOpen": "Vis kartet i fullskjerm",
       "fullscreenClose": "Lukk fullskjerm",
       "layerTopo": "Topografisk (Kartverket)",
@@ -885,6 +890,7 @@
       "curveNote": "Høyde mot tid siden start, fra posisjonene OGN hørte. Pek eller dra på kurven for å se hvor du var.",
       "mapLabel": "Turen på kartet",
       "pointTitle": "kl. {time}, {alt} moh, {kmh} km/t",
+      "kmh": "{kmh} km/t",
       "today": { "one": "tur i dag", "other": "turer i dag" },
       "recent": { "one": "tur siste 30 dager", "other": "turer siste 30 dager" },
       "recentSites": { "one": "sted brukt siste 30 dager", "other": "steder brukt siste 30 dager" },
