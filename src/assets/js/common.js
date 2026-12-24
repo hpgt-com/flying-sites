@@ -23,6 +23,12 @@
     return fill(n === 1 ? forms.one : forms.other, v);
   }
 
+  // Klokkeslettet i norsk tid med språkets skilletegn, «14.05» eller «14:05», for en ISO-tid eller millisekunder.
+  var osloClock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Europe/Oslo" });
+  function clockText(time) {
+    return osloClock.format(new Date(time)).replace(":", (I18N.meta && I18N.meta.clockSep) || ".");
+  }
+
   // --- Bygge elementer ---
   // h("p", { class: "muted" }, "tekst", node): et element bygget med DOM-metoder, så ingen tekst tolkes som markup
   // (klart for Trusted Types). svg() er det samme i SVG-navnerommet, frag() et fragment.
@@ -633,7 +639,6 @@
   // tiden i en liten boks under lagvelgeren. METs radarkart er forbeholdt Yr, så det kan vi ikke bruke.
   var RADAR_INDEX = "https://api.rainviewer.com/public/weather-maps.json";
   var RADAR_FRAMES = 6, RADAR_STEP_MS = 700, RADAR_HOLD_STEPS = 4;
-  var osloClock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Europe/Oslo" });
   function addRadarLayer(map) {
     if (!map.layersControl) return;
     var group = L.layerGroup();
@@ -662,7 +667,7 @@
 
     function show(i) {
       layers.forEach(function (layer, j) { layer.setOpacity(j === i ? 0.7 : 0); });
-      var clock = osloClock.format(new Date(times[i] * 1000)).replace(":", (I18N.meta && I18N.meta.clockSep) || ".");
+      var clock = clockText(times[i] * 1000);
       setStatus("frame", t("map.radarTime", { time: clock }));
     }
     function play() {
@@ -1071,6 +1076,7 @@
   window.FlyingSites = {
     t: t,
     tn: tn,
+    clockText: clockText,
     lang: I18N.lang || "nb",
     meta: I18N.meta,
     track: track,

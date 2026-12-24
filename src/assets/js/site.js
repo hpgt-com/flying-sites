@@ -28,20 +28,22 @@
     var links = Array.prototype.slice.call(nav.querySelectorAll('a[href^="#"]'));
     var targets = links.map(function (a) { return document.getElementById(a.getAttribute("href").slice(1)); });
     var current = null, queued = false;
+    // En del som er skjult (Flyaktivitet før turene har kommet), har ingen plass på siden og regnes ikke med.
+    var topOf = function (el) { return el && el.getClientRects().length ? el.getBoundingClientRect().top : Infinity; };
     var mark = function () {
       queued = false;
       // Delen med overskriften nærmest over linjen. Ikke bare den siste i lista: på desktop går høyre
       // kolonne («Før du starter», Bilder, Lenker) ved siden av den venstre, så rekkefølgen på skjermen er ikke listas.
       var line = nav.getBoundingClientRect().bottom + 24, on = -1, best = -Infinity;
       targets.forEach(function (el, i) {
-        var top = el ? el.getBoundingClientRect().top : Infinity;
+        var top = topOf(el);
         if (top <= line && top > best) { best = top; on = i; }
       });
       // Nederst på siden kan de siste delene være for korte til å nå linjen. Da gjelder den laveste overskriften.
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
         best = -Infinity;
         targets.forEach(function (el, i) {
-          var top = el ? el.getBoundingClientRect().top : Infinity;
+          var top = topOf(el);
           if (top < window.innerHeight && top > best) { best = top; on = i; }
         });
       }
