@@ -86,13 +86,13 @@ jobs:
             rclone copy "b2:$B2_BUCKET/archive" copy/archive --transfers 8 --checkers 16 --fast-list --stats-one-line --stats 0 -v 2>&1 | tail -3
             echo "filer i arkivet: $(find copy/archive -type f | wc -l)"
           else
-            for t in flight_days verify_hours; do rclone copyto "b2:$B2_BUCKET/archive/backup/$t/latest.json" "copy/archive/backup/$t/latest.json"; done
+            for t in flight_days verify_hours flights; do rclone copyto "b2:$B2_BUCKET/archive/backup/$t/latest.json" "copy/archive/backup/$t/latest.json"; done
           fi
       - name: Tell radene i kopien
         id: expected
         run: |
           mkdir -p files
-          for t in flight_days verify_hours; do cp "copy/archive/backup/$t/latest.json" "files/$t.json"; done
+          for t in flight_days verify_hours flights; do cp "copy/archive/backup/$t/latest.json" "files/$t.json"; done
           expected=$(node scripts/restore-drill.mjs expected files)
           echo "Forventet etter innlesing: $expected"
           echo "expected=$expected" >> "$GITHUB_OUTPUT"
