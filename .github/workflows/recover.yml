@@ -3,12 +3,13 @@ name: Gjenoppretting
 # Scenario 3 i docs/operations.md «Katastrofegjenoppretting», en tapt Cloudflare-konto (eller en tapt arkivbøtte,
 # eller bare et tapt lager): alt som kan gjøres herfra, i én kjøring, for hånd fra Actions → «Gjenoppretting» →
 # «Run workflow». Før den: et gjenopprettingstoken og konto-id-en i miljøet «recovery» (se nedenfor), bøtta
-# hpgt-data-archive opprettet, og Workerens egne hemmeligheter (HOLFUY_KEY, FROST_CLIENT_ID, TURNSTILE_SECRET,
-# REPORTS_APP_ID, REPORTS_APP_PRIVATE_KEY) satt i Cloudflare fra passordhåndtereren: de ligger med vilje ikke i
-# GitHub (SECURITY.md). Deretter gjør denne kjøringen dette: henter kopien fra B2 (miljøet «backup-read», en nøkkel
-# med bare lesetilgang), skriver arkivet tilbake til R2 når det er bedt om (restore_archive), publiserer
-# datatjenesten fra main, venter til den kjører, og når lageret er nytt (lost_store), sjekker den at det leste
-# historikken inn igjen med nøyaktig radene i kopien. Ingenting her endrer innstillinger i GitHub eller siden; siden
+# hpgt-data-archive og hpgt-report-images opprettet (publiseringen feiler uten dem), og Workerens egne hemmeligheter
+# (HOLFUY_KEY, FROST_CLIENT_ID, TURNSTILE_SECRET, REPORTS_APP_ID, REPORTS_APP_PRIVATE_KEY, REPORT_UPLOAD_SECRET,
+# REPORT_IMAGE_VIEWERS) satt i Cloudflare fra passordhåndtereren: de ligger med vilje ikke i GitHub (SECURITY.md).
+# Deretter gjør denne kjøringen dette: henter kopien fra B2 (miljøet «backup-read», en nøkkel med bare lesetilgang),
+# skriver arkivet tilbake til R2 når det er bedt om (restore_archive), publiserer datatjenesten fra main, venter til
+# den kjører, og når lageret er nytt (lost_store), sjekker den at det leste historikken inn igjen med nøyaktig radene
+# i kopien. Ingenting her endrer innstillinger i GitHub eller siden; siden
 # publiseres på nytt av «Bygg og publiser».
 #
 # Gjenopprettingstokenet er ikke det vanlige tokenet for publisering. «cloudflare» har et token som bare kan
