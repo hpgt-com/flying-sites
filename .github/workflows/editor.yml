@@ -10,6 +10,7 @@ on:
     paths:
       - "workers/editor/**"
       - "lib/site-rules.js"
+      - "lib/jpeg.js"
       - "lib/site-yaml.js"
       - "lib/site-constants.js"
       - "lib/site-files.js"

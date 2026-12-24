@@ -380,6 +380,20 @@ test("bilder: metadataene, også GPS, fjernes, og fotografen og lisensen skrives
   assert.throws(() => cleanJpeg(Buffer.from("GIF89a"), uploadCredit("X Y")), /ikke en JPEG/);
 });
 
+test("bilder: metadata mellom skanningene og etter slutten av bildet fjernes", async () => {
+  const raw = await sharp({ create: { width: 400, height: 300, channels: 3, background: "#4a7" } }).jpeg({ progressive: true }).toBuffer();
+  const text = Buffer.from("GPSLatitude 68.79");
+  const comment = Buffer.concat([Buffer.from([0xff, 0xfe, 0, text.length + 2]), text]);
+  // En kommentar rett før den siste skanningen, og data etter EOI (som videoen i et levende bilde).
+  const at = raw.lastIndexOf(Buffer.from([0xff, 0xda]));
+  const dirty = Buffer.concat([raw.subarray(0, at), comment, raw.subarray(at), Buffer.from("MotionPhoto "), text]);
+  const { bytes, width, height } = cleanJpeg(dirty, uploadCredit("X Y"));
+  assert.deepEqual([width, height], [400, 300]);
+  assert.doesNotMatch(Buffer.from(bytes).toString("latin1"), /GPS|MotionPhoto/);
+  assert.deepEqual([...bytes.slice(-2)], [0xff, 0xd9]);
+  assert.equal((await sharp(Buffer.from(bytes)).raw().toBuffer()).length, 400 * 300 * 3);
+});
+
 test("bilder: for store bilder avvises", async () => {
   assert.throws(() => cleanJpeg(Buffer.alloc(0)), /ikke en JPEG/);
   const big = await sharp({ create: { width: 3000, height: 200, channels: 3, background: "#000" } }).jpeg().toBuffer();
