@@ -158,9 +158,9 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   bildet, leser innholdet med en grense, og `REPORT_LIMIT` begrenser forespørsler per adresse (et /64 for IPv6) før
   Turnstile. Tjenesten serverer bare offentlige data: varsel, målt vind, høydevind, hvor godt varselet traff,
   flyaktivitet som summer per sted og dag, turloggen (hver tur med tider og posisjoner under en tilfeldig id, uten enhet
-  eller navn, lagret i 120 dager), og piloter i lufta fra Open Glider Network (sporene deres de siste 10 minuttene bare
+  eller navn, slettet etter 24 timer og ikke i sikkerhetskopien), og piloter i lufta fra Open Glider Network (sporene deres de siste 10 minuttene bare
   i minnet). For å telle dagens flyturer tar den vare på, til neste dag, et tilfeldig salt, en hash
-  per enhet og hver pilots siste posisjon i lufta, og spør Kartverket om terrenghøyden der; ingenting som navngir en
+  per enhet (og sporet til de som er i lufta, til de har landet), og spør Kartverket om terrenghøyden der; ingenting som navngir en
   enhet eller pilot, lagres lenger. Værarkivet er en privat bøtte i R2 (`hpgt-data-archive`), som bare tjenesten
   skriver til; lesetilgang for rapporter er et eget R2-token med bare lesetilgang.
 - Redigeringsappen (`workers/editor`, `flysteder-admin.hpgt.com`) ligger bak Cloudflare Access med Google, Microsoft
