@@ -137,7 +137,7 @@
       var a = li.appendChild(linkTemplate.content.firstElementChild.cloneNode(true));
       a.textContent = text("flights.recentRow", {
         date: new Intl.DateTimeFormat(lang, { day: "numeric", month: "short", timeZone: "Europe/Oslo" }).format(new Date(f.start)),
-        time: new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" }).format(new Date(f.start)),
+        time: FS.clockText(f.start),
         minutes: f.minutes, alt: f.maxAlt != null ? number(f.maxAlt) : "?", km: f.maxDist != null ? number(f.maxDist, 1) : "?",
       });
       a.hash = "tur-" + f.id;
@@ -155,6 +155,8 @@
         if (!isFlightsData(d)) return;
         render(d, box.getAttribute("data-site"), Date.now()).forEach(function (n) { body.appendChild(n); });
         box.hidden = false;
+        var navLink = document.getElementById("nav-flights");
+        if (navLink) navLink.hidden = false;
         var logUrl = box.getAttribute("data-log-url"), linkTemplate = document.getElementById("flights-recent-link");
         if (!logUrl || !linkTemplate || !linkTemplate.content) return;
         return fetch(logUrl, { credentials: "omit" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (log) {

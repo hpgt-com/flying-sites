@@ -21,6 +21,16 @@ const origin = server.origin;
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 let failures = 0;
+async function check(page, name) {
+  await page.evaluate(axeSource);
+  const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ["violations"] }));
+  for (const v of violations) {
+    const fail = FAIL_ON.has(v.impact);
+    if (fail) failures++;
+    console[fail ? "error" : "log"](`${fail ? "FEIL" : "info"} ${name} ${v.impact} ${v.id}: ${v.help} (${v.nodes.length} element)`);
+    if (fail) for (const n of v.nodes.slice(0, 5)) console.error(`    ${n.target.join(" ")}`);
+  }
+}
 try {
   for (const colorScheme of ["light", "dark"]) {
     // bypassCSP: sidene tillater bare sine egne skript, og axe sprøytes inn utenfra.
@@ -29,15 +39,19 @@ try {
     const page = await context.newPage();
     for (const url of PAGES) {
       await page.goto(origin + url, { waitUntil: "load" });
-      await page.evaluate(axeSource);
-      const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ["violations"] }));
-      for (const v of violations) {
-        const fail = FAIL_ON.has(v.impact);
-        if (fail) failures++;
-        console[fail ? "error" : "log"](`${fail ? "FEIL" : "info"} ${url} (${colorScheme}) ${v.impact} ${v.id}: ${v.help} (${v.nodes.length} element)`);
-        if (fail) for (const n of v.nodes.slice(0, 5)) console.error(`    ${n.target.join(" ")}`);
-      }
+      await check(page, `${url} (${colorScheme})`);
     }
+    // Det som bare finnes på mobil eller er lukket når siden åpnes: handlingsfeltet nederst, «Meld fra» med
+    // bildefeltet og de andre foldede delene på en stedsside, og filterpanelet på forsiden.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(origin + "/flysteder/sollifjellet/", { waitUntil: "load" });
+    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    await page.waitForTimeout(500);
+    await check(page, `/flysteder/sollifjellet/ mobil, alt åpnet (${colorScheme})`);
+    await page.goto(origin + "/", { waitUntil: "load" });
+    await page.locator("#filters-toggle").click();
+    await page.waitForTimeout(500);
+    await check(page, `/ mobil, filteret åpent (${colorScheme})`);
     await context.close();
   }
 } finally {

@@ -1194,7 +1194,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
   flex: 1; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px;
   font-weight: 700; text-decoration: none; color: var(--text); background: var(--card); border: 1px solid var(--rose-border);
 }
-.action-bar .action-bar__primary { flex: 1.4; color: var(--on-color); background: var(--text); border-color: var(--text); }
+.action-bar .action-bar__primary { flex: 1.4; color: var(--inverse-text); background: var(--inverse-bg); border-color: var(--inverse-bg); }
 @media (min-width: 800px) {
   .hero { margin: 0; border-radius: 22px; min-height: 380px; }
   .hero h1 { font-size: 64px; }
@@ -1957,7 +1957,8 @@ body.sheet-open { overflow: hidden; }
 .activity-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
 /* «Siste turer»: radene åpner turen. Den valgte tegnes på et kart under tabellen. */
 .activity-log-row { cursor: pointer; }
-.activity-log-row:hover, .activity-log-row:focus-visible { background: var(--surface); }
+.activity-log-row:hover, .activity-log-row:focus-within { background: var(--surface); }
+.activity-log-open { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: var(--link, var(--fjord)); text-decoration: underline; text-align: left; cursor: pointer; }
 .activity-log-detail { display: grid; gap: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); padding: 12px 14px; }
 .activity-log-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; justify-content: space-between; }
 .activity-log-head h3 { margin: 0; font-size: 17px; }
@@ -1996,6 +1997,15 @@ body.sheet-open { overflow: hidden; }
 .activity-table thead th { border-top: none; font-size: 13px; color: var(--muted); font-weight: 600; }
 .activity-table th:first-child { text-align: left; }
 .activity-table tbody th { font-weight: 600; }
+/* Mobil: overskriftene kan gå over to linjer og cellene er tettere, så kolonnene får plass uten å rulle sidelengs. */
+@media (max-width: 600px) {
+  .activity-table { font-size: 14px; }
+  .activity-table th, .activity-table td { padding: 9px 6px; }
+  .activity-table th:first-child, .activity-table td:first-child { padding-left: 10px; }
+  .activity-table th:last-child, .activity-table td:last-child { padding-right: 10px; }
+  .activity-table thead th { font-size: 12px; white-space: normal; vertical-align: bottom; }
+  .activity-table tbody th { white-space: normal; }
+}
 
 /* «Flyaktivitet» på stedssiden (flights.js): summene som i Adkomst (.access-stats), så pilotene per måned som
    søyler i én farge med runde topper og mellomrom, den høyeste med tall. Månedene under. */
