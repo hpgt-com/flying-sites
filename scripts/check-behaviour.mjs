@@ -615,7 +615,8 @@ async function offline(browser, server) {
   await page.reload({ waitUntil: "load" });
   await page.waitForFunction(async () => (await caches.keys()).length > 0 && (await Promise.all((await caches.keys()).map(async (k) => (await caches.open(k)).match(location.href)))).some(Boolean), null, { timeout: 15000 })
     .catch(() => problems.push("stedssiden ble ikke lagret"));
-  await server.stop();
+  if (server.live) await context.setOffline(true);
+  else await server.stop();
   await page.reload({ waitUntil: "load" }).catch((e) => problems.push(`siden lastet ikke uten nett: ${e.message.split("\n")[0]}`));
   if (!(await page.locator("#site-name").isVisible().catch(() => false))) problems.push("ingen overskrift uten nett");
   await page.locator("#offline-saved:not([hidden])").waitFor({ timeout: 6000 }).catch(() => problems.push("«Lagret på enheten» vises ikke uten nett"));

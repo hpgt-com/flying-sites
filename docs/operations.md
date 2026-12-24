@@ -283,8 +283,13 @@ lenger peker dit.
 
 - **Tokenet** er `CLOUDFLARE_SITE_TOKEN` i miljøet `cloudflare`, laget under Workers & Pages → flysteder → Settings →
   Builds → «API token for external CI/CD», så det bare kan publisere denne Workeren. Det utløper 19.11.2027. Lag et
-  nytt på samme måte et par uker før, bytt hemmeligheten og kjør «Bygg og publiser». Uten tokenet sier jobben at den
-  ble hoppet over, og siden blir som den var.
+  nytt på samme måte et par uker før, bytt hemmeligheten og kjør «Bygg og publiser». Uten tokenet
+  feiler jobben, og siden blir som den var.
+- **Kontroll etter publisering:** `scripts/site-smoke.mjs` sammenligner noen sider, 404-siden, service workeren og alle
+  skript og stilark på forsiden med bygget, byte for byte, og sjekker sikkerhetshodene. Er noe fortsatt galt etter 3
+  minutter, ruller jobben tilbake til versjonen som kjørte før (`wrangler rollback`) og feiler, så det åpnes en sak.
+  GitHub Pages har da fortsatt det nye bygget. Tilbakerulling for hånd: Cloudflare → Workers & Pages → flysteder →
+  Deployments.
 - **Domenet** flysteder.hpgt.com er et eget domene på Workeren (Settings → Domains & Routes), lagt til for hånd.
   Cloudflare lager DNS-posten, og sertifikatet er Cloudflares eget for hpgt.com. Sjekk med
   `curl -I https://flysteder.hpgt.com/` (`server: cloudflare`, `strict-transport-security`).
@@ -817,7 +822,8 @@ nullstilles kl. 00:00 UTC; Cloudflare sender e-post ved 90 %). En dårlig versjo
 [Helsesjekk for datatjenesten](#helsesjekk-for-datatjenesten). Publisere på nytt fra koden: Actions → «Datatjenesten» →
 «Run workflow».
 
-**En publisering av siden gikk galt.** Actions → «Bygg og publiser» → en tidligere grønn kjøring → «Re-run all jobs»
+**En publisering av siden gikk galt.** Serverer Cloudflare ikke det nye bygget riktig, ruller jobben tilbake av seg selv
+(se [Siden på Cloudflare](#siden-på-cloudflare)). Er innholdet i bygget feil: Actions → «Bygg og publiser» → en tidligere grønn kjøring → «Re-run all jobs»
 publiserer den commiten igjen, med et ferskt varsel. Varig: `git revert` av mergen på `main` gjennom en PR. Ingenting
 går tapt: hver publisering bygges fra Git.
 
@@ -937,7 +943,9 @@ avhengig av det.
 røre produksjon. Datatjenestens egen kode kjører på runneren (`wrangler dev`, lokal workerd, med eget tomt lager og
 lokal R2), den siste sikkerhetskopien av hver tabell hentes fra kopien i B2 og legges i den lokale R2-en, tidsplanen
 utløses én gang, og lageret må lese hver rad inn igjen, sammenlignet med radene i filene (`scripts/restore-drill.mjs`,
-`lib/restore-drill.js`). En øvelse som feiler, åpner saken «Gjenopprettingsøvelsen feilet»; Actions-historikken for
+`lib/restore-drill.js`). Hentingen (`.github/actions/backup-copy`), skrivingen til R2 (`scripts/restore-archive.sh`) og
+kontrollene er de samme som i «Gjenoppretting», og publiseringen tørrkjøres, så en feil i de stegene gjør øvelsen rød.
+Det øvelsen ikke prøver, er gjenopprettingstokenet og selve opplastingen til Cloudflare. En øvelse som feiler, åpner saken «Gjenopprettingsøvelsen feilet»; Actions-historikken for
 arbeidsflyten er loggen over øvelsene.
 
 **Ikke dekket.** Det finnes ingen kopi av repoet hos en annen Git-tjeneste; en slik kopi ville gjort scenario 4 til en
@@ -956,7 +964,8 @@ trengs bare hvis migreringer av lageret må prøves mot ekte Cloudflare før `ma
 | `index.en.md: ukjente nøkler …` | Skrivefeil i oversettelsen. Se [Oversettelse](site-files.md#oversettelse). |
 | Vindvurderingen mangler på siden | Varselet er for gammelt, eller MET svarte ikke. Sjekk `https://data.hpgt.com/v1/forecast.json`, og kjør «Bygg og publiser» for hånd. |
 | En sak «Datatjenesten: data mangler eller er for gamle» | Se [Helsesjekk for datatjenesten](#helsesjekk-for-datatjenesten). Den lukkes av seg selv når statusen er i orden igjen. |
-| En sak «Jobben «…» feilet» | En kjøring feilet (jobben `alert` åpner den, eller kommenterer på den åpne). Åpne kjøringen fra lenken, rett årsaken, kjør arbeidsflyten igjen, og lukk saken. |
+| En sak «Jobben «…» feilet» | En kjøring feilet (jobben `alert` åpner den, eller kommenterer på den åpne). Åpne kjøringen fra lenken, rett årsaken og kjør arbeidsflyten igjen. Saken lukkes av seg selv når en kjøring går bra. |
+| En sak «Den ukentlige kontrollen av siden fant et avvik» | Se jobbene `tests` og `links` i kjøringen (`live-check.yml`). En død ekstern lenke rettes i stedsfilen eller malen. En test som feiler uten at koden er endret, peker på en innstilling i Cloudflare eller en ny nettleser. |
 | «Datatjenesten» feiler med en autentiseringsfeil | Cloudflare-tokenet har utløpt eller er endret. Lag et nytt (se [Runbook](#runbook)) og oppdater `CLOUDFLARE_API_TOKEN` i miljøet `cloudflare`. |
 | Luftromslaget sier «Kunne ikke hente luftrom» | `assets/airspace.geojson` mangler i bygget. Sjekk at `src/_data/cache/airspace/region.geojson` finnes. |
 

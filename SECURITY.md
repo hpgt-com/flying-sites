@@ -123,8 +123,8 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   publisering; den får kjøringen til å feile og åpner en sak (se nedenfor). Se
   [Verifisere en publisering](#verifisere-en-publisering).
 - En kjøring som feiler i «Bygg og publiser», publiseringen av datatjenesten, «Oppdater luftrom» eller «Oppdater
-  kraftlinjer og hindringer», åpner en sak merket `bug` (eller kommenterer på den åpne), fra jobben `alert`, som bare
-  har `issues: write` og ikke kjører kode fra prosjektet. Planlagte kjøringer på GitHub kan komme timer for sent, og
+  kraftlinjer og hindringer», åpner en sak merket `bug` (eller kommenterer på den åpne), fra jobben `alert`
+  (`report.yml`), som bare har `issues: write` og ikke kjører kode fra prosjektet. Saken lukkes når en kjøring går bra. Planlagte kjøringer på GitHub kan komme timer for sent, og
   GitHub slår av tidsplanen for et offentlig repo etter 60 dager uten aktivitet, så en månedlig PR som mangler, er et
   tegn på at Actions bør sjekkes.
 - «Helsesjekk for datatjenesten» (`health.yml`) sjekker `/v1/status.json` hver time og åpner en sak når et datasett

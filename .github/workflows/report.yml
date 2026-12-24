@@ -1,0 +1,55 @@
+name: Meld utfallet
+
+# Brukes av de andre arbeidsflytene (workflow_call), i en siste jobb med if: always(). Når en av jobbene feilet, åpnes en
+# sak, eller den åpne får en kommentar. Når kjøringen går bra igjen, lukkes saken. En kjøring som ble avbrutt, eller der
+# alt ble hoppet over, sier ingenting om tilstanden og endrer ikke saken. Kjører ingen kode fra prosjektet.
+
+on:
+  workflow_call:
+    inputs:
+      results:
+        description: "Resultatene fra jobbene: join(needs.*.result, ' ')"
+        type: string
+        required: true
+      title:
+        description: "Tittelen på saken (ellers «Jobben «<arbeidsflyten>» feilet»)"
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  issue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Åpne eller lukk saken
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          WORKFLOW: ${{ github.workflow }}
+          RESULTS: ${{ inputs.results }}
+          TITLE: ${{ inputs.title }}
+        run: |
+          title="${TITLE:-Jobben «$WORKFLOW» feilet}"
+          echo "Resultatene: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*) state=failure ;;
+            *" cancelled "*) state=unknown ;;
+            *" success "*) state=success ;;
+            *) state=unknown ;;
+          esac
+          if [ "$state" = unknown ]; then echo "Avbrutt eller hoppet over: saken endres ikke."; exit 0; fi
+          n=$(gh issue list --state open --label bug --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ "$state" = success ]; then
+            if [ -n "$n" ]; then gh issue close "$n" --comment "I orden igjen: $RUN_URL"; fi
+          elif [ -n "$n" ]; then
+            gh issue comment "$n" --body "Feilet igjen: $RUN_URL"
+          else
+            gh issue create --title "$title" --label bug --body "Kjøringen feilet: $RUN_URL
+
+          Se loggen, rett feilen og kjør jobben på nytt (Actions → «$WORKFLOW» → «Run workflow»). Saken lukkes av seg selv når en kjøring går bra igjen."
+          fi
