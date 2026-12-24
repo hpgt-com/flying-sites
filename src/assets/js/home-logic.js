@@ -213,6 +213,61 @@
     if (state.site) params.set("site", state.site);
     return params.toString();
   }
+  // --- Listen, tidslinjen og dagsplanen ---
+  // Stedene som vises, i rekkefølgen i listen. Steder uten prognose og uten nivå kommer sist. Med vind på sorteres hver
+  // gruppe etter vurdering, ellers som fra bygget (alfabetisk). Ved lik vurdering kommer hjemmeregionen først, det
+  // området kartet åpner over, og steder i mørket sorteres etter når de neste gang kan passe (nextFor).
+  var GROUP_ORDER = { match: 0, nowind: 1, unknown: 2 };
+  function sortSites(sites, o) {
+    var order = {};
+    sites.forEach(function (s, i) { order[s.id] = i; });
+    var group = function (s) { return GROUP_ORDER[o.matchById[s.id]] || 0; };
+    return sites.filter(function (s) { return o.matchById[s.id] !== "no"; }).sort(function (a, b) {
+      var ra = o.assessments && o.assessments[a.id], rb = o.assessments && o.assessments[b.id];
+      return group(a) - group(b) ||
+        (ra ? W.RATINGS[ra.rating].order : 9) - (rb ? W.RATINGS[rb.rating].order : 9) ||
+        (a.region === o.homeRegion ? 0 : 1) - (b.region === o.homeRegion ? 0 : 1) ||
+        (ra && rb && ra.rating === "dark" && rb.rating === "dark" ? compareWindows(o.nextFor(a), o.nextFor(b)) : 0) ||
+        order[a.id] - order[b.id];
+    });
+  }
+
+  // Sporet på tidslinjen, i timer fra nå: { total, steps: [{ from, to, rating }], coarse, midnights: [{ hours, ms }] }.
+  // rating er den beste vurderingen blant stedene (null uten varsel), coarse der varselet går over til et tidspunkt hver
+  // 6. time (null når det ikke gjør det), og midnights hver midnatt i Norge, uansett hvor den faller mellom tidspunktene.
+  function timeline(forecast, ahead, sites, rules) {
+    var stepHours = function (a) { return W.stepAt(forecast.times, a.index) / HOUR; };
+    var last = ahead[ahead.length - 1], coarse = null, midnights = [];
+    var steps = ahead.map(function (a) {
+      var best = null, ms = Date.parse(forecast.times[a.index]), step = stepHours(a);
+      sites.forEach(function (site) {
+        var wind = W.windAt(forecast, site.id, a.index);
+        if (!wind) return;
+        var r = W.rateAt(site, wind, rules, ms, step * HOUR).rating;
+        if (!best || W.RATINGS[r].order < W.RATINGS[best].order) best = r;
+      });
+      if (step > 1 && coarse === null) coarse = a.hours;
+      return { from: a.hours, to: a.hours + step, rating: best };
+    });
+    var start = Date.parse(forecast.times[ahead[0].index]);
+    for (var h = 1; h <= last.hours; h++) {
+      if (W.osloParts(start + h * HOUR).hour === 0) midnights.push({ hours: h, ms: start + h * HOUR });
+    }
+    return { total: last.hours + stepHours(last), steps: steps, coarse: coarse, midnights: midnights };
+  }
+
+  // Stedene med et vindu igjen på en dag, de med flest timer som passer først: good har minst ett vindu som kan passe,
+  // unsure bare usikre. perSite: [{ site, days: { dato: vinduer } }].
+  function dayPlan(perSite, date, now) {
+    var entries = perSite.map(function (e) {
+      var windows = (e.days[date] || []).filter(function (w) { return w.end > now; });
+      var hours = function (rating) { return windows.reduce(function (n, w) { return n + (w.rating === rating ? (w.end - w.start) / HOUR : 0); }, 0); };
+      return { site: e.site, windows: windows, ok: hours("ok"), maybe: hours("maybe") };
+    }).filter(function (e) { return e.windows.length; });
+    entries.sort(function (a, b) { return b.ok - a.ok || b.maybe - a.maybe || a.site.name.localeCompare(b.site.name); });
+    return { good: entries.filter(function (e) { return e.ok; }), unsure: entries.filter(function (e) { return !e.ok; }) };
+  }
+
   // Hashen lest tilbake: { directions (bare kjente koder), level, category, wind, suggest, q, site }. Ukjente nivåer,
   // kategorier og steder må kalleren sjekke mot siden.
   function parseHash(hash) {
@@ -230,6 +285,6 @@
     summarize: summarize, noneReason: noneReason, windText: windText,
     whenText: whenText, whenLabel: whenLabel, stripDate: stripDate, hourLabel: hourLabel, windowHours: windowHours, windowText: windowText,
     mostlyDark: mostlyDark, compareWindows: compareWindows, nextWindow: nextWindow, nextWindowText: nextWindowText,
-    nextWindowShort: nextWindowShort, nextWindowDay: nextWindowDay, hashFor: hashFor, parseHash: parseHash, useText: useText,
+    nextWindowShort: nextWindowShort, nextWindowDay: nextWindowDay, sortSites: sortSites, timeline: timeline, dayPlan: dayPlan, hashFor: hashFor, parseHash: parseHash, useText: useText,
   };
 })();

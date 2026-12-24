@@ -8,6 +8,7 @@ import {
 import { validateSite } from "./lib/validation.js";
 import { statusSummary } from "./lib/status.js";
 import { assetUrl } from "./lib/assets.js";
+import { writeAssets } from "./lib/scripts.js";
 import { airspaceProfile } from "./lib/airspace-profile.js";
 import { fmt, localeUrl } from "./lib/i18n.js";
 import { regionForecast } from "./lib/region-forecast.js";
@@ -23,7 +24,10 @@ export default function (eleventyConfig) {
   // metadata i _site/img/, så originalene (med EXIF) aldri publiseres.
   // Gangveiene ligger ved siden av flystedssidene: src/sites/<id>/*.gpx blir /flysteder/<id>/*.gpx.
   eleventyConfig.addPassthroughCopy({ "src/sites": "flysteder" }, { filter: ["**/*.gpx"] });
-  eleventyConfig.addPassthroughCopy("src/assets");
+  eleventyConfig.addPassthroughCopy({ "src/assets/img": "assets/img" });
+  // Skriptene settes sammen av modulene sine, og skript og stilark krympes (lib/scripts.js).
+  eleventyConfig.on("eleventy.before", ({ directories }) => writeAssets(directories.output));
+  eleventyConfig.addWatchTarget("./src/assets/");
   // Svarhoder for nettstedet på Cloudflare (workers/site); GitHub Pages ser bort fra filen.
   // Bare det sidene laster: leaflet-src.js og leaflet-src.esm.js (omtrent 0,9 MB med kildekartene) utelates.
   eleventyConfig.addPassthroughCopy({

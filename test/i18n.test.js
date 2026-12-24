@@ -40,8 +40,10 @@ test("alle t.-oppslag i malene og FS.t-oppslag i skriptene finnes i nb.json", ()
       if (!has(nb, m[1])) missing.push(`${f}: t.${m[1]}`);
     }
   }
-  for (const f of dir("src/assets/js").filter((f) => f.endsWith(".js"))) {
-    for (const m of fs.readFileSync(f, "utf8").matchAll(/FS\.tn?\("([\w.]+)"/g)) {
+  for (const f of fs.readdirSync("src/assets/js", { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => path.join("src/assets/js", f))) {
+    // I modulene til common.js heter funksjonene bare t og tn.
+    const call = f.includes(`${path.sep}common${path.sep}`) ? /(?<![\w.])tn?\("([\w.]+)"/g : /FS\.tn?\("([\w.]+)"/g;
+    for (const m of fs.readFileSync(f, "utf8").matchAll(call)) {
       // «"wind.slots." + slot» er et oppslag med variabel slutt. Det sjekkes ved å se at gruppen finnes.
       const key = m[1].endsWith(".") ? m[1].slice(0, -1) : m[1];
       if (!has(nb.js, key)) missing.push(`${f}: ${m[1]}`);
