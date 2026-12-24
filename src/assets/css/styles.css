@@ -524,6 +524,8 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
    ikke må tegne det på nytt, noe som hakket på eldre mobiler. Knappene øverst flyttes ned igjen like mye.
    Kartet er --map-full minus kredittlinjen (19 px) under det. */
 .map--home { flex: none; height: calc(var(--map-full) - 19px); border-radius: 0; border: 0; transform: translateY(calc((var(--map-h) - var(--map-full)) / 2)); }
+/* Det første kartbildet (lib/home-map.js) midt i kartet, der Leaflet legger de samme flisene, og under dem. */
+.first-map img { position: absolute; left: 50%; top: 50%; max-width: none; transform: translate(-50%, -50%); }
 .map--home .leaflet-top { transform: translateY(calc((var(--map-full) - var(--map-h)) / 2)); }
 .map--home.map--fullscreen, .map--home.map--fullscreen .leaflet-top { transform: none; }
 
@@ -802,6 +804,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
   .home-pane[hidden] { display: none; }
   .home__map { position: relative; height: 100vh; margin: 0; order: 0; }
   .map--home { flex: 1; height: auto; min-height: 0; border: none; transform: none; }
+  .first-map { display: none; }
   .map--home .leaflet-top { transform: none; }
   /* Søk og «Filter» blir stående øverst i venstre kolonne mens lista ruller, som på mobil. */
   .searchbar { top: 0; margin: -8px -24px 0; padding: 8px 24px; }

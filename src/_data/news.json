@@ -2,6 +2,19 @@
   "entries": [
     {
       "date": "2026-12-24",
+      "title": { "nb": "Forsiden åpner raskere på mobil", "en": "The home page opens faster on phones" },
+      "what": {
+        "nb": "Kartet vises med en gang, også når dekningen er dårlig. Flystedene og vinden kommer oppå når de er lastet.",
+        "en": "The map appears straight away, even with poor coverage. The flying sites and the wind appear on top once they have loaded."
+      },
+      "where": { "nb": "Kartet på forsiden, på mobil.", "en": "The map on the home page, on phones." },
+      "read": {
+        "nb": "Vent til vindrosene er på plass før du vurderer vinden. Kartet alene sier ikke noe om forholdene.",
+        "en": "Wait for the wind roses to appear before you assess the wind. The map alone says nothing about the conditions."
+      }
+    },
+    {
+      "date": "2026-12-24",
       "title": { "nb": "Når kan det passe neste gang?", "en": "When might it work next?" },
       "what": {
         "nb": "Når det er mørkt, viser forsiden og stedssidene det neste tidsrommet i vindvarselet som kan passe. Dagslinjen i listen har fått klokkeslett.",

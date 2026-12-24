@@ -11,9 +11,14 @@
 
 import fs from "node:fs";
 import { chromium, devices } from "playwright";
+import { firstView } from "../lib/home-map.js";
+import { readSites } from "../lib/site-files.js";
+import siteData from "../src/_data/site.js";
 import { serveSite } from "./site-server.mjs";
 
 const DATA = "https://data.hpgt.com";
+// Startene i hjemmeregionen, som kartet på forsiden åpner over.
+const HOME_POINTS = readSites().filter((s) => s.data.region === siteData.homeRegion).map((s) => s.data.launch);
 const MOBILE = { ...devices["Pixel 7"], colorScheme: "light" };
 
 // Stasjonene slik datatjenesten ga dem, flyttet til nå så ingen er for gamle til å vises.
@@ -181,6 +186,63 @@ function darkEvening() {
 }
 
 const scenarios = {
+  async "Forsiden på mobil: det første kartbildet fra bygget ligger der flisene kommer, og er borte når de er lastet"(browser, origin) {
+    const context = await browser.newContext(MOBILE);
+    await answer(context, origin, { forecast: true });
+    // Flisene kommer først når de slippes fram, som på et tregt nett.
+    let release;
+    const slow = new Promise((resolve) => { release = resolve; });
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+    const wanted = [];
+    await context.route("https://cache.kartverket.no/**", async (route) => {
+      wanted.push(route.request().url());
+      await slow;
+      await route.fulfill({ contentType: "image/png", body: png }).catch(() => {});
+    });
+    const page = await context.newPage();
+    const errors = [], problems = [];
+    watchErrors(page, errors);
+    await page.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
+    await page.locator("#home-map .leaflet-tile").first().waitFor({ state: "attached", timeout: 15000 });
+    const first = await page.evaluate(async () => {
+      const img = document.querySelector(".first-map img");
+      if (!img) return null;
+      await img.decode().catch(() => {});
+      const box = img.getBoundingClientRect(), map = document.getElementById("home-map").getBoundingClientRect();
+      // Flisen og pikselen i den midt i kartet, fra Leaflets egne fliser.
+      const x = map.left + map.width / 2, y = map.top + map.height / 2;
+      const tile = [...document.querySelectorAll("#home-map .leaflet-tile")].find((t) => { const b = t.getBoundingClientRect(); return b.left <= x && b.right > x && b.top <= y && b.bottom > y; });
+      const b = tile.getBoundingClientRect(), m = tile.src.match(/webmercator\/(\d+)\/(\d+)\/(\d+)/);
+      return { loaded: img.naturalWidth > 0, dx: box.left + box.width / 2 - x, dy: box.top + box.height / 2 - y, zoom: Number(m[1]),
+        shown: Number(document.querySelector(".first-map").dataset.zoom), covers: box.left <= map.left && box.right >= map.right,
+        x: Number(m[3]) * 256 + x - b.left, y: Number(m[2]) * 256 + y - b.top };
+    });
+    if (!first) problems.push("ikke noe kartbilde mens flisene lastes");
+    else {
+      if (!first.loaded) problems.push("kartbildet ble ikke lastet");
+      if (!first.covers) problems.push("kartbildet dekker ikke bredden");
+      if (Math.abs(first.dx) > 1 || Math.abs(first.dy) > 1) problems.push(`kartbildet ligger ikke midt i kartet (${first.dx}, ${first.dy})`);
+      const view = firstView(HOME_POINTS);
+      if (first.zoom !== view.zoom || first.shown !== view.zoom) problems.push(`kartet er på zoom ${first.zoom}, bildet på ${first.shown}`);
+      if (Math.abs(first.x - view.x) > 1.5 || Math.abs(first.y - view.y) > 1.5) problems.push(`Leaflet viser et annet utsnitt enn bildet (${Math.round(first.x - view.x)}, ${Math.round(first.y - view.y)} px)`);
+    }
+    release();
+    await page.locator(".first-map").waitFor({ state: "detached", timeout: 10000 }).catch(() => problems.push("kartbildet ble liggende etter at flisene var lastet"));
+    if (!wanted.length) problems.push("ingen fliser ble hentet");
+    await context.close();
+
+    // Forstørres kartet før flisene er kommet, er bildet på feil sted og skal bort.
+    const zoomed = await browser.newContext(MOBILE);
+    await answer(zoomed, origin);
+    await zoomed.route("https://cache.kartverket.no/**", () => {});
+    const other = await zoomed.newPage();
+    watchErrors(other, errors);
+    await other.goto(`${origin}/`, { waitUntil: "domcontentloaded" });
+    await other.locator(".leaflet-control-zoom-in").first().click();
+    await other.locator(".first-map").waitFor({ state: "detached", timeout: 5000 }).catch(() => problems.push("kartbildet ble liggende da kartet ble zoomet"));
+    await zoomed.close();
+    return [...problems, ...errors];
+  },
   async "Når det er mørkt: forsiden og stedssiden sier når det neste gang kan passe, og knappen flytter tidslinjen dit"(browser, origin) {
     const at = darkEvening();
     const context = await browser.newContext(MOBILE);

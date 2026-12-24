@@ -91,6 +91,7 @@ Andre kommandoer:
 | `npm run images -- <filer eller mappe>` | Importerer bilder navngitt etter konvensjonen, f.eks. `Storlitinden_Takeoff_SE_1_DSC04968.jpg` (se [SPEC.md](SPEC.md#innhold)). Alle bildene importeres, og bygget finner dem på filnavnet. |
 | `npm run images -- <id> <felt> <fil>` | Importerer ett bilde for et flysted med riktig navn og størrelse. |
 | `npm run airspace` | Henter luftrom fra openAIP (krever `OPENAIP_API_KEY`). |
+| `npm run home-map` | Henter kildebildet til det første kartbildet på forsiden fra Kartverket. Trengs når bygget sier at det ikke dekker startene i hjemmeregionen. |
 | `npm run obstacles` | Henter kraftlinjer og hindre fra NVE og OpenStreetMap (`-- --no-osm` for bare NVE). |
 | `npm run check:links` | Etter bygget: sjekker at hver intern lenke og hvert bilde i `_site/` peker på en fil som finnes. |
 | `npm run check:html` | Etter bygget: validerer HTML-en på hver side (`.htmlvalidate.mjs`). |

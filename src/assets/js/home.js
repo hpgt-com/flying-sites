@@ -394,7 +394,19 @@
   FS.fitWhenVisible(map, mapEl, function () {
     if (restoredView) map.setView([restoredView.lat, restoredView.lng], restoredView.zoom, { animate: false });
     else fitAllSites();
+    releaseFirstMap();
   });
+  // Det første kartbildet fra bygget (index.njk, lib/home-map.js) ligger under Leaflets fliser til de er lastet. Viser
+  // kartet noe annet (en tidligere visning, et annet zoomnivå), eller flyttes det først, tas bildet bort med en gang.
+  function releaseFirstMap() {
+    var first = mapEl.querySelector(".first-map");
+    if (!first) return;
+    var remove = function () { first.remove(); };
+    if (restoredView || map.getZoom() !== Number(first.getAttribute("data-zoom"))) { remove(); return; }
+    map.once("movestart zoomstart baselayerchange", remove);
+    // Flisene tones inn over 0,2 s.
+    map.eachLayer(function (layer) { if (layer instanceof L.TileLayer) layer.once("load", function () { setTimeout(remove, 300); }); });
+  }
   // «Vis flysteder i Harstad og Kvæfjord» og fullskjerm under zoomknappene, som på stedssiden.
   FS.addViewControls(map, mapEl, fitAllSites, FS.t("home.showSitesIn", { region: homeRegion }));
   // «Piloter i lufta» (live.js) og «Prognose» (forecast-layer.js): av til de slås på i lagvelgeren, og skriptene

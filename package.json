@@ -11,6 +11,7 @@
     "images": "node scripts/optimize-images.mjs",
     "airspace": "node scripts/update-airspace.mjs",
     "obstacles": "node scripts/update-obstacles.mjs",
+    "home-map": "node scripts/home-map.mjs",
     "weather": "node scripts/fetch-weather.mjs",
     "logbook": "node scripts/logbook.mjs",
     "test": "node --test",
