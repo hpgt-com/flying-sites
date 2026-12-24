@@ -787,6 +787,11 @@ Logg inn på holfuy.com som eier av stasjonen og se på batterispenningen og de 
   ikke lades når batteriet er kaldere enn 0 °C ([Holfuys håndbok](https://holfuy.com/manual)), så ta det med inn.
 - God spenning: sjekk SIM-kortet og abonnementet, og feilkoden på stasjonen (håndboken, «Error codes»).
 
+Er årsaken kjent, for eksempel lavt batteri i mørketiden eller en stasjon som er tatt ned for vinteren, settes
+`awayUntil: "ÅÅÅÅ-MM-DD"` på stasjonen i `workers/data/src/stations.js`. Da åpnes ingen sak før den datoen, og en stasjon som
+bare sender 0 m/s, vises uten målinger. Målingene kommer tilbake på siden av seg selv når den måler vind igjen. Er den
+fortsatt nede på datoen, åpnes saken som en påminnelse.
+
 Sender stasjonen, men vindmåleren står på 0, er den defekt, løs eller nediset. Siden viser ikke vinden derfra før den
 måler mer enn 0 igjen.
 

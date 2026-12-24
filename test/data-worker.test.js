@@ -149,7 +149,7 @@ test("Holfuy: en stasjon som blir stille, og en vindmåler som står på 0, meld
   assert.deepEqual(updateMeta(meta, m(0.1, 5)), meta, "ingen ny skriving før det har gått ti minutter");
   meta = updateMeta(meta, m(1, 5));
   assert.equal(health(meta, 3.9).problem, null, "hull på noen timer er vanlig");
-  assert.deepEqual(health(meta, 5), { id: 490, name: "Heia", lastMeasured: at(1), lastWind: at(1), ok: false, problem: "silent" });
+  assert.deepEqual(health(meta, 5), { id: 490, name: "Heia", lastMeasured: at(1), lastWind: at(1), awayUntil: null, ok: false, problem: "silent" });
   assert.equal(health(undefined, 5).problem, "silent", "en stasjon som aldri er sett, er stille");
   assert.equal(stationHealth(stations, { 490: meta }, null)[0].problem, null, "Holfuy har aldri svart: vet ikke");
 
@@ -171,6 +171,20 @@ test("Holfuy: en stasjon som blir stille, og en vindmåler som står på 0, meld
   const { buildStatus } = await import("../workers/data/src/health.js");
   const s = buildStatus({ runs: {}, snapshots: {}, expected: {}, archive: {}, stations: [health(meta, 49)], now: NOW });
   assert.deepEqual([s.ok, s.stations[0].problem], [true, "wind"], "stasjonen endrer ikke om tjenesten er i orden");
+});
+
+test("Holfuy: en stasjon ute av drift varsles ikke før datoen, og vises så snart den måler vind igjen", () => {
+  const stations = [{ id: 820, awayUntil: "2026-11-01" }];
+  const row = (min, speed) => ({ station: 820, time: ago(min), dir: 348, speed, gust: speed, min: 0, temperature: -1 });
+  const item = (rows, now) => buildStations(stations, rows, {}, now).items[0];
+  const down = item([row(4, 0), row(2, 0)], NOW);
+  assert.deepEqual([down.time, down.wind, down.temperature, down.history], [null, null, null, []], "bare nuller: ingen målinger");
+  assert.equal(item([row(4, 0), row(2, 3)], NOW).wind.speed, 3, "i gang igjen før datoen");
+  const after = Date.parse("2026-11-01T00:00:00Z");
+  assert.equal(item([row(2, 0)], after).wind.speed, 0, "etter datoen gjelder de vanlige reglene");
+  const health = (now) => stationHealth(stations, {}, new Date(now).toISOString())[0];
+  assert.deepEqual([health(NOW).problem, health(NOW).awayUntil], [null, "2026-11-01"]);
+  assert.deepEqual([health(after).problem, health(after).awayUntil], ["silent", null]);
 });
 
 test("én tidsplan hvert minutt: stasjonene hvert minutt, varselet hvert femte", () => {

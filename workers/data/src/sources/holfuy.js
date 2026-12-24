@@ -87,24 +87,30 @@ export function updateMeta(prev, m) {
 // wind og regnes ikke som defekt.
 export const windDead = (meta) => Boolean(meta?.seen && meta.wind && Date.parse(meta.seen) - Date.parse(meta.wind) >= WIND_HOURS * HOUR_MS);
 
+// Om stasjonen er ute av drift av en kjent grunn (awayUntil i stations.js).
+export const isAway = (station, now) => Boolean(station.awayUntil) && now < Date.parse(station.awayUntil);
+
 // Tilstanden til hver stasjon, for /v1/status.json: problem er "silent" (sender ikke), "wind" (vindmåleren står på 0)
-// eller null. lastRun: når Holfuy sist svarte. Stillheten måles mot den, så stasjonene ikke får skylden når det er Holfuy
+// eller null, også mens den er ute av drift av en kjent grunn (awayUntil). lastRun: når Holfuy sist svarte. Stillheten måles mot den, så stasjonene ikke får skylden når det er Holfuy
 // eller nøkkelen som svikter; det vises som en feil i kilden.
 export function stationHealth(stations, meta, lastRun) {
   return stations.map((s) => {
     const m = meta?.[s.id];
     const silent = Boolean(lastRun) && (!m?.seen || Date.parse(lastRun) - Date.parse(m.seen) > SILENT_HOURS * HOUR_MS);
-    const problem = silent ? "silent" : windDead(m) ? "wind" : null;
-    return { id: s.id, name: s.name ?? m?.name ?? String(s.id), lastMeasured: m?.seen ?? null, lastWind: m?.wind ?? null, ok: !problem, problem };
+    const away = isAway(s, Date.parse(lastRun));
+    const problem = away ? null : silent ? "silent" : windDead(m) ? "wind" : null;
+    return { id: s.id, name: s.name ?? m?.name ?? String(s.id), lastMeasured: m?.seen ?? null, lastWind: m?.wind ?? null, awayUntil: away ? s.awayUntil : null, ok: !problem, problem };
   });
 }
 
 // Datasettet: ett element per stasjon i stations.js, i den rekkefølgen, med den siste målingen og historikken som rader
 // [time, dir, speed, gust, min, temperature]. meta: navn og posisjon per stasjon fra svarene fra Holfuy. En stasjon
 // uten målinger har time null. Når vindmåleren er defekt (windDead), utelates vinden, så ingen leser 0 m/s som vindstille.
+// En stasjon som er ute av drift (isAway) og bare har målt 0 m/s i hele historikken, har ingen målinger å vise.
 export function buildStations(stations, rows, meta, now = Date.now()) {
   const items = stations.map((s) => {
-    const own = rows.filter((r) => String(r.station) === String(s.id)).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+    const measured = rows.filter((r) => String(r.station) === String(s.id)).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+    const own = isAway(s, now) && !measured.some((r) => r.speed > 0 || r.gust > 0) ? [] : measured;
     const last = own[own.length - 1];
     const m = meta[s.id] ?? {};
     const dead = windDead(m);
