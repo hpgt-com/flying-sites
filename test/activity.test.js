@@ -40,12 +40,19 @@ test("dagen etter er i dag tom, og vinduet flytter seg", () => {
 
 test("flyloggen: bare forventet form brukes, og radene har stedets navn", () => {
   const log = { dataset: "flight-log", flights: [
-    { id: "ab12cd34ef56", day: "2026-10-19", site: "heia", start: "2026-10-19T10:04:00.000Z", end: "2026-10-19T10:22:00.000Z", minutes: 18, maxAlt: 1200, maxDist: 5.3, maxSpeed: 12.5, points: [["2026-10-19T10:04:00.000Z", 68.8, 16.5, 500, 8, 1]] },
-    { id: "0123456789ab", day: "2026-10-18", site: "ukjent", start: "2026-10-18T09:00:00.000Z", end: "2026-10-18T09:10:00.000Z", minutes: 10, maxAlt: 70, maxDist: 27.4, maxSpeed: 25, points: [] },
+    { id: "ab12cd34ef56", day: "2026-10-19", site: "heia", start: "2026-10-19T10:04:00.000Z", end: "2026-10-19T10:22:00.000Z", minutes: 18, maxAlt: 1200, maxDist: 5.3, maxSpeed: 12.5, counted: true, points: [["2026-10-19T10:04:00.000Z", 68.8, 16.5, 500, 8, 1]] },
+    { id: "0123456789ab", day: "2026-10-18", site: "ukjent", start: "2026-10-18T09:00:00.000Z", end: "2026-10-18T09:10:00.000Z", minutes: 10, maxAlt: 70, maxDist: 27.4, maxSpeed: 25, counted: false, points: [] },
   ] };
   assert.equal(AC.isFlightLog(log), true);
   assert.equal(AC.isFlightLog({ dataset: "flight-log", flights: [{ id: "<script>", site: "heia", start: "x", minutes: 1, points: [] }] }), false, "en id som ikke er heks, avvises");
   assert.equal(AC.isFlightLog({ dataset: "flights", flights: [] }), false);
-  const rows = AC.logRows(log, sites, Date.parse("2026-10-20T10:00:00Z"));
-  assert.deepEqual(rows.map((r) => [r.id, r.name, r.day, r.minutes]), [["ab12cd34ef56", "Heia", "2026-10-19", 18]], "en tur eldre enn 24 timer utelates");
+  const rows = AC.logRows(log, sites);
+  assert.deepEqual(rows.map((r) => [r.id, r.name, r.day, r.minutes]), [["ab12cd34ef56", "Heia", "2026-10-19", 18]], "en tur som ikke er telt (fra før), utelates");
+});
+
+test("flyloggen: turene samles per dag, nyeste dag først, med turene i tid og summene for dagen", () => {
+  const row = (id, day, name, start, minutes, maxAlt) => ({ id, day, name, start, minutes, maxAlt });
+  const days = AC.logDays([row("c", "2026-10-19", "Heia", "11", 20, null), row("b", "2026-10-19", "Elgen", "10", 5, 700), row("a", "2026-10-19", "Heia", "09", 10, 900), row("x", "2026-10-01", "Heia", "09", 7, null)]);
+  assert.deepEqual(days.map((d) => [d.day, d.flights.map((f) => f.id), d.names, d.minutes, d.maxAlt]),
+    [["2026-10-19", ["a", "b", "c"], ["Heia", "Elgen"], 35, 900], ["2026-10-01", ["x"], ["Heia"], 7, null]]);
 });
