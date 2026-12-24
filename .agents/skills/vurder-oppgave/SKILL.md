@@ -1,6 +1,6 @@
 ---
 name: vurder-oppgave
-description: Vurder en ny oppgave, idé, sak eller feilmelding fra flere perspektiver (flydata, brukeropplevelse, sikkerhet og personvern, arkitektur, drift og GitOps) som utfordrer hverandre, og kom fram til én anbefaling med prioritet. Bruk før arbeidet begynner på noe som ikke er en ren rettelse, når flere oppgaver skal prioriteres, eller når brukeren spør om noe bør gjøres.
+description: Vurder en ny oppgave, idé, sak eller feilmelding fra flere perspektiver (brukeropplevelse, innhold og data, sikkerhet og personvern, arkitektur, drift og GitOps) som utfordrer hverandre, og kom fram til én anbefaling med prioritet. Bruk før arbeidet begynner på noe som ikke er en ren rettelse, når flere oppgaver skal prioriteres, eller når brukeren spør om noe bør gjøres.
 ---
 
 # Vurder en oppgave
@@ -12,9 +12,8 @@ involveres når valget er deres (se [Når eieren må spørres](#når-eieren-må-
 
 1. **Trygt.** Siden skal ikke være sårbar, og den skal ikke få en pilot til å fly på feil grunnlag. Dette er et krav,
    ikke noe som veies mot nytte.
-2. **Mest mulig data om flyturer som er gjennomført,** med god nok kvalitet til å bygge videre på.
-3. **God brukeropplevelse,** først på mobil ute med dårlig dekning.
-4. **Lite drift.** Frivillige driver siden, på gratisplaner.
+2. **God brukeropplevelse,** først på mobil ute med dårlig dekning.
+3. **God forvaltning.** Frivillige driver siden, så den skal ha lite drift, lav kostnad og riktig dokumentasjon.
 
 Prinsippene i [CONTRIBUTING.md](../../../CONTRIBUTING.md#prinsipper) gjelder alltid. Følger svaret av dem, stopp der og
 vis til prinsippet.
@@ -46,15 +45,6 @@ vis til prinsippet.
 Ta ett perspektiv om gangen, og skriv konklusjonen før du går til neste, så det første ikke farger resten. Hvert
 perspektiv gir: **for, mot eller for med et vilkår**, den viktigste grunnen, og hva som ville endret konklusjonen.
 
-**Flydata**
-- Gir det flere turer, flere piloter eller bedre opplysninger om hver tur? Anslå omtrent hvor mye, og si hva anslaget
-  bygger på.
-- Går data tapt mens vi venter? Turer som ikke samles inn, kan sjelden hentes senere. Det trekker opp.
-- Er kilden lovlig å bruke: vilkår, lisens, kreditering, hvor lenge data kan lagres og vises? Ingen skraping av
-  kilder som sperrer for det.
-- Kan turen kobles til riktig start, og kan den samme turen komme fra to kilder uten å telles to ganger?
-- Blir tallene misvisende? Hver kilde ser bare noen av pilotene, og det må stå ved tallene.
-
 **Brukeropplevelse og funksjon**
 - Hvem bruker det: lokal pilot, nyutdannet, tilreisende eller den som vedlikeholder? Hva gjør de lettere enn før?
 - Virker det på en telefon i sollys, med tastatur og skjermleser, på norsk og engelsk, uten dekning og når
@@ -62,12 +52,20 @@ perspektiv gir: **for, mot eller for med et vilkår**, den viktigste grunnen, og
 - Holder det ytelsesbudsjettet, og tar det plass fra noe viktigere på siden?
 - Kan det leses som at det er trygt å fly? Siden sier aldri det.
 
+**Innhold og data**
+- Er opplysningen riktig, og hvor kommer den fra? Uten kilde vises den som «Ikke registrert ennå».
+- Er kilden lovlig å bruke: vilkår, lisens, kreditering, hvor lenge data kan lagres og vises? Ingen skraping av
+  kilder som sperrer for det.
+- Blir tallene misvisende? Flyaktiviteten ser for eksempel bare pilotene som deler posisjon, og det må stå ved tallene.
+- Trengs dataene til noe brukeren ser? Data samles ikke inn for sikkerhets skyld.
+
 **Sikkerhet og personvern**
 - Hva kan en angriper sende inn, lese eller bruke opp? Gå gjennom
   [web-security.md](https://github.com/hpgt-com/guidelines/blob/main/web-security.md) for nye endepunkter, skjemaer og
   kilder, og [SECURITY.md](../../../SECURITY.md) for det som er på plass.
 - Kan noen kjennes igjen? Et spor med tid og sted kan peke på en person også uten navn, særlig på et lite sted. Hva
-  lagres, hvor lenge, hvem ser det, og hvordan får piloten det slettet?
+  lagres, hvor lenge, hvem ser det, og hvordan får piloten det slettet? Stemmer det med Om-siden, også i
+  sikkerhetskopiene?
 - Trengs en ny hemmelighet, tilgang eller avhengighet, og er det den smaleste som virker?
 
 **Arkitektur**
@@ -94,15 +92,14 @@ perspektiv gir: **for, mot eller for med et vilkår**, den viktigste grunnen, og
 - Er alle enige med en gang, let etter den beste grunnen til å la være, og til å gjøre noe enklere.
 - Gjenstår uenigheten, avgjøres den i denne rekkefølgen:
   1. Flysikkerhet, sårbarheter, personvern, lov og vilkår hos kildene. Et nei her står til vilkåret er oppfylt.
-  2. Data som går tapt for alltid, foran noe som like gjerne kan gjøres senere.
-  3. Nytte for pilotene, foran det som er lettest å bygge.
-  4. Den enkleste løsningen å drifte, når nytten er omtrent lik.
+  2. Nytte for pilotene, foran det som er lettest å bygge.
+  3. Den enkleste løsningen å drifte, når nytten er omtrent lik.
 
 ### 4. Gi én anbefaling
 
 | Anbefaling | Når |
 |---|---|
-| **Gjør nå** | En sårbarhet eller feil som rammer brukerne, data som går tapt, eller stor nytte for liten innsats |
+| **Gjør nå** | En sårbarhet eller feil som rammer brukerne, et løfte eller vilkår som brytes, eller stor nytte for liten innsats |
 | **Planlegg** | Verdt å gjøre, men avhenger av noe annet eller er større |
 | **Utred** | Et bestemt spørsmål må besvares først. Si hvilket, og hvordan. |
 | **Vent** | Noe utenfor repoet må skje først (etiketten `blocked`). Si hva, og hvem som kan løse det. |
