@@ -94,6 +94,10 @@ Endringer i pakker og Actions kommer fra Dependabot og merges av seg selv når d
 Har du en idé eller ser noe som bør gjøres, lag en sak med malen «Oppgave eller idé», så den ikke bare finnes i hodet
 til noen.
 
+En ny oppgave vurderes fra flere sider (flydata, brukeropplevelse, sikkerhet, arkitektur og drift) før den prioriteres.
+Fremgangsmåten står i skillen [`vurder-oppgave`](.agents/skills/vurder-oppgave/SKILL.md), og kan følges av både mennesker
+og kodeagenter.
+
 ## Står du fast?
 
 Lag en sak merket `question`. Finner du et svar som burde stått i dokumentasjonen, legg det inn der i samme slengen.
