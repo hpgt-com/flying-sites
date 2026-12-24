@@ -120,13 +120,13 @@
     return out;
   }
 
-  // «Siste turer herfra»: de siste turene fra dette stedet i turloggen (/v1/flight-log.json), hver med lenke til
-  // turen på /flyaktivitet/ (#tur-<id>), der den tegnes på et kart. Bare talte turer, høyst RECENT_SHOWN.
+  // «Turer herfra siste 24 timer»: turene fra dette stedet i turloggen (/v1/flight-log.json), hver med lenke til turen
+  // på /flyaktivitet/ (#tur-<id>), der den tegnes på et kart. Høyst RECENT_SHOWN. Eldre turer slettes i datatjenesten.
   // Lenken kommer fra siden (#flights-recent-link). Bare hashen settes, fra en id som er sjekket å være hex.
-  var RECENT_SHOWN = 8;
-  function recentList(log, siteId, linkTemplate) {
+  var RECENT_SHOWN = 8, RECENT_HOURS = 24;
+  function recentList(log, siteId, linkTemplate, now) {
     var FS = globalThis.FlyingSites;
-    var mine = (log.flights || []).filter(function (f) { return f.site === siteId && f.counted !== false && typeof f.id === "string" && /^[0-9a-f]{6,16}$/.test(f.id); }).slice(0, RECENT_SHOWN);
+    var mine = (log.flights || []).filter(function (f) { return f.site === siteId && Date.parse(f.start) >= now - RECENT_HOURS * 3600000 && typeof f.id === "string" && /^[0-9a-f]{6,16}$/.test(f.id); }).slice(0, RECENT_SHOWN);
     if (!mine.length) return null;
     var lang = FS.lang === "en" ? "en-GB" : "nb-NO";
     var wrap = make("div", "flights-recent");
@@ -161,7 +161,7 @@
         if (!logUrl || !linkTemplate || !linkTemplate.content) return;
         return fetch(logUrl, { credentials: "omit" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (log) {
           if (!log || log.dataset !== "flight-log" || !Array.isArray(log.flights)) return;
-          var list = recentList(log, box.getAttribute("data-site"), linkTemplate);
+          var list = recentList(log, box.getAttribute("data-site"), linkTemplate, Date.now());
           var help = body.querySelector(".help-fold");
           if (list) body.insertBefore(list, help || null);
         });
