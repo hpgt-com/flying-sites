@@ -104,7 +104,10 @@ Endringer som ikke er sendt, lagres i nettleseren mens man skriver og hentes fra
 for å forkaste dem. Er stedet endret på `main` i mellomtiden, hentes de ikke fram. Vindrosen er det forsiden vurderer
 etter; retningene til hver start vises på stedssiden, og appen varsler når en start passer for en retning rosen ikke
 har. Appen viser lenken til pull requesten. En med skrivetilgang
-til repoet leser den (gjerne en godkjenner som kjenner stedet), og fletter når sjekkene er grønne. PR-en merkes når
+til repoet leser den (gjerne en godkjenner som kjenner stedet), godkjenner den med «Files changed → Review changes →
+Approve», og fletter når sjekkene er grønne. Sjekken `proposal-approval` (`approval.yml`) er rød til noen har godkjent,
+så appen ikke kan flette sine egne forslag, heller ikke med en lekket nøkkel. Godkjenningen starter sjekken på nytt av
+seg selv, og «Update branch» beholder den. Blir den stående rød, kjør «Godkjenning av forslag» på nytt under Actions. PR-en merkes når
 den endrer vind, farer, landinger, posisjoner eller nivå. Har noen endret stedet på `main` etter at det ble åpnet,
 avvises forslaget, og det må lastes inn på nytt.
 
@@ -154,7 +157,8 @@ hver publisering. Endrer du fargene på nettstedet, følger appen etter av seg s
 5. **Cloudflare Access:** Zero Trust → Access → Applications → Self-hosted, navn «Flysteder: redigering», domenet
    `flysteder-admin.hpgt.com` (hele), innlogging med Google, Microsoft og engangskode på e-post (se «Innlogging med
    Google og Microsoft»), og en Allow-policy for alle med en
-   e-postadresse. Appen avgjør selv hvem som slipper inn (listen under «Personer»). Legg AUD-taggen i `ACCESS_AUD` i
+   e-postadresse. Sett SameSite Attribute til Lax og HTTP Only på under innstillingene for informasjonskapslene (satt
+   24.12.2026, også for bildene fra «Meld fra»). Appen avgjør selv hvem som slipper inn (listen under «Personer»). Legg AUD-taggen i `ACCESS_AUD` i
    `wrangler.toml` i en pull request. Tom `ACCESS_AUD` betyr at ingen slipper inn.
 6. **Publisering fra GitHub:** lag et token fra Workeren (Settings → Builds → «API token for external CI/CD»), med
    utløpsdato, og legg det som `CLOUDFLARE_EDITOR_TOKEN` i miljøet `cloudflare`. Lag så en pull request i
@@ -494,8 +498,8 @@ lenger peker dit.
   minutter, og i begge tilfeller mindre enn 100 m over bakken der den sist ble sett. Bakkens høyde kommer fra
   Kartverkets høydemodell (`ws.geonorge.no/hoydedata/v1/punkt`, ingen nøkkel), spurt bare for de få pilotene, i én
   forespørsel per kjøring. Uten svar teller et stopp eller et opphold som landing, og et opphold på mer enn to timer
-  gjør det alltid. Dagens tilstand holder hver pilots siste posisjon i lufta, og den kastes sammen med nøklene neste
-  dag. Bare summene per sted og dag beholdes (`flight_days` i lageret: turer, piloter, minutter, lengst fra start,
+  gjør det alltid. Dagens tilstand holder sporet og siste posisjon bare for piloter som er i lufta; de
+  slettes når piloten har landet. Bare summene per sted og dag beholdes (`flight_days` i lageret: turer, piloter, minutter, lengst fra start,
   høyest). Dagens piloter skilles med en nøkkel laget med et tilfeldig salt for dagen (tilstanden `flights-today`), som
   byttes ved første kjøring på en ny dag, så ingen enhets-id beholdes. Er noen i lufta ved midnatt, følges den gamle
   dagen med saltet sitt til de har landet, så turen telles én gang, på dagen den startet. Serveres som `/v1/flights.json`, og vises på
@@ -504,12 +508,15 @@ lenger peker dit.
   opphold, eller oppryddingen etter to timer uten livstegn): stedet, start og slutt, minuttene, høyeste punkt, lengst
   unna, toppfarten og OGNs posisjoner, én per kjøring (ett minutt mellom)
   ([time, lat, lon, alt, speed m/s, climb m/s]). En tilfeldig id, ingen enhet og ingen nøkkel. En tur som aldri ble sett
-  50 m over bakken (en bil, en sykkel eller en tur til fots med appen på), beholdes ikke i det hele tatt. Turer beholdes
-  i 120 dager (ryddes hver dag); summene per sted og dag blir stående for alltid. Vises på /flyaktivitet/ under «Siste turer» (den valgte
-  turen på et kart, med høydekurven: pek på kurven for å se hvor piloten var; «‹ Forrige» og «Neste ›» går gjennom
-  turene i tid, og «Alle turer denne dagen» viser dagens turer på ett kart, hver i sin farge, med høydekurvene mot
-  klokka; `#tur-<id>` og `#dag-<YYYY-MM-DD>` åpner dem) og på stedssiden som «Siste turer herfra», der hver lenker til
-  `/flyaktivitet/#tur-<id>`. Sikkerhetskopieres sammen med de andre tabellene.
+  50 m over bakken (en bil, en sykkel eller en tur til fots med appen på), beholdes ikke i det hele tatt.
+  **En tur slettes høyst 24 timer etter at den startet** (`TRACK_HOURS`, med fem minutters margin), fordi OGNs regler
+  ikke tillater at eldre data sendes videre. Det skjer hvert minutt, også når OGN er nede, og en for gammel tur tas ut av
+  svaret selv om timeplanen har stoppet. Bare summene per sted og dag (`flight_days`) blir stående. Turene
+  sikkerhetskopieres ikke, og `Store.backup` sletter `backup/flights/` i R2, der de lå til 24.12.2026. Cloudflare kan
+  gjenskape lageret slik det var inntil 30 dager tilbake (point-in-time recovery). Gjøres det, slettes gamle turer igjen
+  ved neste kjøring. Vises på /flyaktivitet/ under «Turer siste 24 timer» (den valgte turen på et kart, med høydekurven:
+  pek på kurven for å se hvor piloten var; `#tur-<id>` åpner den) og på stedssiden som «Turer herfra siste 24 timer», der
+  hver lenker til `/flyaktivitet/#tur-<id>`.
 - OGNs regler (`https://www.glidernet.org/ogn-data-usage/`): ODbL med kreditering, følg eiernes personvernvalg, og send
   ikke videre noe som er eldre enn 24 timer. OGNs livedata holder allerede utenfor enheter som ikke skal spores, og gir
   de uidentifiserte et tilfeldig navn, som vises her som «Ukjent».
@@ -835,8 +842,8 @@ time, uten steg som krever en utviklermaskin.
 |---|---|---|---|
 | Kode, stedsfiler, bilder, arbeidsflyter | GitHub (`hpgt-com/flying-sites`) | En hvilken som helst klone; `git/flying-sites.bundle` i B2-bøtta (`git clone flying-sites.bundle`) | Bunt hver søndag (`backup.yml`); hver vedlikeholders klone |
 | Saker (også «Meld fra») og kommentarer | GitHub | `github/issues.json` og `github/issue-comments.json` i B2-bøtta, slik API-et gir dem | Hver natt |
-| Varsel, høydevind, prognosenett, siste 7 dager med målinger, piloter i lufta | Lageret (Durable Object) | Kildene, innen en time; de siste 7 dagene med målinger bare så langt kildenes egen historikk rekker (Holfuy og Frost gir bare den siste) | Trengs ikke |
-| Flyaktivitet per dag, turene de siste 120 dagene, verifiseringshistorikk | Lageret | `backup/<table>/latest.json` i R2, lest inn av lageret selv innen ett minutt etter at det er tomt (`store.js` `restore`) | Hver natt kl. 02:14 UTC til R2, kl. 03:30 UTC videre til B2 |
+| Varsel, høydevind, prognosenett, siste 7 dager med målinger, piloter i lufta, turene siste 24 timer | Lageret (Durable Object) | Kildene, innen en time; de siste 7 dagene med målinger bare så langt kildenes egen historikk rekker (Holfuy og Frost gir bare den siste) | Trengs ikke |
+| Flyaktivitet per dag, verifiseringshistorikk | Lageret | `backup/<table>/latest.json` i R2, lest inn av lageret selv innen ett minutt etter at det er tomt (`store.js` `restore`) | Hver natt kl. 02:14 UTC til R2, kl. 03:30 UTC videre til B2 |
 | Værarkivet (CSV per stasjon og døgn) | R2 `hpgt-data-archive` | `archive/` i B2-bøtta `hpgt-flysteder-backup` (`rclone copy b2:… r2:…`) | Hver natt kl. 03:30 UTC |
 | Innstillinger utenfor Git: rulesets, miljøer, Pages, Turnstile, GitHub-appene, DNS | GitHub, Cloudflare | For hånd fra sjekklisten i `SECURITY.md` og tabellen under [Kontoer og hemmeligheter](#kontoer-og-hemmeligheter) | Ingen (det er lite; sjekklisten er kopien) |
 | Hemmeligheter og nøkler | Der tabellen sier; verdiene i klubbens passordhvelv | Byttes, gjenopprettes aldri: nye verdier der de ligger | — |

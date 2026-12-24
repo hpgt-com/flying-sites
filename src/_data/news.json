@@ -17,6 +17,22 @@
       }
     },
     {
+      "date": "2026-12-24",
+      "title": { "nb": "Turer med spor vises i 24 timer", "en": "Flights with tracks are shown for 24 hours" },
+      "what": {
+        "nb": "Kart og høydekurve for en tur slettes nå etter 24 timer, slik Open Glider Network krever. Antall turer, dager og timer per sted beholdes.",
+        "en": "The map and height curve for a flight are now deleted after 24 hours, as the Open Glider Network requires. The number of flights, days and hours per site are kept."
+      },
+      "where": {
+        "nb": "Menyen → «Flyaktivitet» → «Turer siste 24 timer», og på stedssidene når noen nettopp har fløyet derfra.",
+        "en": "The menu → «Flying activity» → «Flights in the last 24 hours», and on the site pages when someone has just flown from there."
+      },
+      "read": {
+        "nb": "Trykk på en tur for å se den på kartet. En lenke til en tur virker bare til turen er slettet.",
+        "en": "Choose a flight to see it on the map. A link to a flight only works until the flight is deleted."
+      }
+    },
+    {
       "date": "2026-10-19",
       "title": { "nb": "Kraftlinjer og hindre i kartet", "en": "Power lines and obstacles on the map" },
       "what": {

@@ -1,0 +1,91 @@
+name: Godkjenning av forslag
+
+# Den påkrevde sjekken «proposal-approval»: en pull request som en GitHub-app har laget eller pushet til, er rød til en
+# vedlikeholder (en person med skrivetilgang) har godkjent den med «Review changes → Approve». Slik kan
+# redigeringsappen ikke slå sammen sine egne forslag, heller ikke med en lekket nøkkel. Pull requests fra personer, Dependabot og automatiseringen («HPGT Automation», luftrom og hindringer) er
+# grønne med en gang når ingen andre apper har pushet til grenen.
+#
+# Hvem som pushet, leses fra aktivitetsloggen til repoet, ikke fra navnet i committene, som kan være hva som helst.
+# Godkjenningen må gjelde den siste pushen fra en app eller en senere. «Update branch» fra en person beholder den.
+#
+# Skriptet står her og ikke i en egen fil: redigeringsappen har ikke rettigheten Workflows, så den kan ikke endre det.
+# Kodeagentene har den rettigheten. For dem stopper sjekken en vanlig pull request, men ikke en som endrer arbeidsflytene
+# for å komme forbi, så agenter som ikke er i bruk, bør ikke ha tilgang. Ingen kode sjekkes ut. approval-rerun.yml kjører sjekken på nytt når noen godkjenner. Testet i
+# test/approval.test.js.
+on:
+  pull_request:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  proposal-approval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # aktivitetsloggen
+      pull-requests: read # godkjenningene
+    steps:
+      - name: Er forslaget godkjent?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Apper som får slå sammen uten godkjenning. Alle andre apper, også nye, trenger den.
+          TRUSTED_APPS: dependabot[bot],hpgt-automation[bot]
+        shell: node {0}
+        run: |
+          const fs = require("node:fs");
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GH_TOKEN } = process.env;
+          const trustedApps = process.env.TRUSTED_APPS.split(",");
+          const waitMs = Number(process.env.WAIT_MS || 5000);
+          const pr = JSON.parse(fs.readFileSync(GITHUB_EVENT_PATH, "utf8")).pull_request;
+          const head = pr.head.sha;
+
+          // Alle sidene av en liste (Link: rel="next"), høyst 20.
+          async function list(path) {
+            const out = [];
+            let url = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}${path}`;
+            for (let page = 0; url; page++) {
+              if (page === 20) throw new Error(`for mange sider: ${path}`);
+              const res = await fetch(url, { headers: { accept: "application/vnd.github+json", authorization: `Bearer ${GH_TOKEN}` } });
+              if (!res.ok) throw new Error(`GitHub svarte ${res.status} på ${path}`);
+              const body = await res.json();
+              if (!Array.isArray(body)) return body;
+              out.push(...body);
+              url = /<([^>]+)>;\s*rel="next"/.exec(res.headers.get("link") || "")?.[1];
+            }
+            return out;
+          }
+          const trusted = (user) => user?.type === "User" || trustedApps.includes(user?.login);
+
+          async function main() {
+            // En app kan ikke pushe til en fork, og den som laget forken, kan ikke slå sammen selv.
+            const fork = pr.head.repo?.full_name !== GITHUB_REPOSITORY;
+            let pushes = [];
+            if (!fork) {
+              // Nyeste først, fra commiten sjekken gjelder. Loggen kan henge noen sekunder etter pushen.
+              for (let i = 0; ; i++) {
+                const all = await list(`/activity?per_page=100&ref=${encodeURIComponent(`refs/heads/${pr.head.ref}`)}`);
+                const at = all.findIndex((a) => a.after === head);
+                if (at >= 0) { pushes = all.slice(at); break; }
+                if (i === 12) throw new Error(`fant ikke pushen av ${head} i aktivitetsloggen. Kjør sjekken på nytt`);
+                await new Promise((resolve) => setTimeout(resolve, waitMs));
+              }
+            }
+            const lastApp = pushes.findIndex((a) => !trusted(a.actor));
+            if (trusted(pr.user) && lastApp < 0) return "Laget av en person eller klubbens automatisering. Trenger ingen godkjenning.";
+
+            const app = lastApp >= 0 ? pushes[lastApp].actor?.login ?? "ukjent" : pr.user?.login ?? "ukjent";
+            // Det som kan godkjennes: den siste pushen fra appen og alt etter den.
+            const valid = new Set((lastApp >= 0 ? pushes.slice(0, lastApp + 1) : pushes).map((a) => a.after).concat(head));
+            const latest = new Map();
+            for (const r of await list(`/pulls/${pr.number}/reviews?per_page=100`)) {
+              if (r.user?.type === "User" && ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].includes(r.state)) latest.set(r.user.login, r);
+            }
+            for (const [login, r] of latest) {
+              if (r.state !== "APPROVED" || !valid.has(r.commit_id)) continue;
+              const { permission } = await list(`/collaborators/${encodeURIComponent(login)}/permission`);
+              if (["admin", "write"].includes(permission)) return `Endringen fra ${app} er godkjent av ${login}.`;
+            }
+            throw new Error(`Endringen kommer fra appen ${app} og må godkjennes av en vedlikeholder. Les den, og velg «Files changed → Review changes → Approve». Sjekken kjører så på nytt av seg selv`);
+          }
+          main().then((m) => console.log(m), (err) => { console.log(`::error title=Venter på godkjenning::${err.message}`); process.exitCode = 1; });

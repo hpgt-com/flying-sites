@@ -336,8 +336,8 @@
     "menuSub": "Turer per sted",
     "loading": "Henter tallene …",
     "noScript": "Tallene hentes med JavaScript. Slå det på for å se dem.",
-    "logTitle": "Siste turer",
-    "logIntro": "De siste turene OGN har sett, nyeste først, med posisjonene som ble hørt (én i minuttet). Trykk på en tur for å se den på kartet. Turer som aldri var i lufta, som en bil eller en gåtur med appen på, tas ikke med. Ingen enhet eller pilot lagres."
+    "logTitle": "Turer siste 24 timer",
+    "logIntro": "Turene OGN har sett, med posisjonene som ble hørt (én i minuttet). Trykk på en tur for å se den på kartet. Turene slettes etter 24 timer, og bare tallene over beholdes."
   },
   "news": {
     "title": "Nytt på siden",
@@ -837,7 +837,7 @@
     },
     "flights": {
       "statsLabel": "Flyaktivitet i tall",
-      "recentTitle": "Siste turer herfra",
+      "recentTitle": "Turer herfra siste 24 timer",
       "recentRow": "{date} kl. {time}: {minutes} min, {alt} moh, {km} km fra start",
       "flights": {
         "one": "tur",
@@ -859,24 +859,13 @@
     },
     "activity": {
       "statsLabel": "Flyaktivitet i tall",
-      "logTitle": "Siste turer",
+      "logTitle": "Turer siste 24 timer",
       "colStart": "Start",
       "colMinutes": "Min",
-      "logNone": "Ingen turer er registrert ennå.",
+      "logNone": "Ingen turer siste 24 timer.",
       "logDetail": "{site} {date} kl. {time}: {minutes} min, høyest {alt} moh, {km} km fra start, toppfart {kmh} km/t, {n} posisjoner.",
       "logOpen": "{site}, {date} kl. {time}: vis turen på kartet",
       "logClose": "Lukk",
-      "logPrev": "‹ Forrige",
-      "logNext": "Neste ›",
-      "logDay": "Alle {n} turer denne dagen",
-      "dayTitle": { "one": "{date}: {n} tur", "other": "{date}: {n} turer" },
-      "dayPrev": "‹ Dagen før",
-      "dayNext": "Dagen etter ›",
-      "dayRow": "{site} kl. {time}: {minutes} min, høyest {alt} moh",
-      "dayMapLabel": "{n} turer på kartet, hver i sin farge",
-      "dayCurveLabel": "Høyden gjennom dagen for hver tur",
-      "dayCurveNote": "Høyde mot klokkeslett for hver tur, i samme farge som på kartet. Pek eller dra på kurven for å se hvor hver av dem var da.",
-      "dayInAir": "{n} i lufta",
       "curveLabel": "Høyde gjennom turen",
       "curveNote": "Høyde mot tid siden start, fra posisjonene OGN hørte. Pek eller dra på kurven for å se hvor du var.",
       "mapLabel": "Turen på kartet",
@@ -946,9 +935,9 @@
     "dataTitle": "Åpne data",
     "changesTitle": "Feil eller nye opplysninger?",
     "changes": "Bruk skjemaet nederst på stedets side, eller {form} i menyen for det som ikke gjelder ett sted. Det blir en sak for klubben, uten at du trenger noen konto. Du kan også si fra til noen i klubben, eller lage en sak selv på {github}.",
-    "sourceOgn": "et åpent nettverk som samler posisjoner fra flyutstyr (ODbL). Kartlaget «Piloter i lufta» viser paraglider- og speedflypiloter som deler posisjonen sin med OGN fra appen eller varioen mens de flyr. Vi henter bare data fra OGN: bruker du en app som pgpilot, XCTrack eller Flyskyhy, eller en vario, kommer du bare med hvis den deler posisjonen med OGN. Piloter som har reservert seg i OGN, vises ikke, og de som ikke vil bli gjenkjent, vises som «Ukjent». Sporet de siste 10 minuttene holdes bare i minnet. For «Flyaktivitet» telles turene fra hvert sted og lagres slik det står under Personvern nedenfor. For å skille dagens piloter fra hverandre holdes en tilfeldig kode per enhet og den siste posisjonen i lufta til neste dag, og da slettes de. For å se om en pilot fortsatt er i lufta, spørres Kartverket om terrenghøyden der piloten sist ble sett.",
+    "sourceOgn": "et åpent nettverk som samler posisjoner fra flyutstyr (ODbL). Kartlaget «Piloter i lufta» viser paraglider- og speedflypiloter som deler posisjonen sin med OGN fra appen eller varioen mens de flyr. Vi henter bare data fra OGN: bruker du en app som pgpilot, XCTrack eller Flyskyhy, eller en vario, kommer du bare med hvis den deler posisjonen med OGN. Piloter som har reservert seg i OGN, vises ikke, og de som ikke vil bli gjenkjent, vises som «Ukjent». Sporet de siste 10 minuttene holdes bare i minnet. For «Flyaktivitet» telles turene fra hvert sted og lagres slik det står under Personvern nedenfor. For å skille dagens piloter fra hverandre holdes en tilfeldig kode per enhet til neste dag, og da slettes den. For å se om en pilot fortsatt er i lufta, spørres Kartverket om terrenghøyden der piloten sist ble sett.",
     "news": "Se {link} for hva som er nytt, hvordan du bruker det, og hva som er planlagt.",
-    "privacyFlights": "Flyaktivitet bygger på posisjonene Open Glider Network (OGN) viser åpent. Datatjenesten lagrer hver tur fra flystedene våre med sted, tid, høyde og posisjonene som ble hørt (én i minuttet) i 120 dager, og summene per sted og dag. Den lagrer ingen enhets-id, navn eller annet som sier hvem som fløy, og turer som aldri kom 50 m over bakken (bil, sykkel, gåtur) lagres ikke. Vil du ikke være med, kan du slå av deling med OGN i appen eller varioen, eller merke enheten med «ikke spor» i {ddb}. Det følger vi, som {rules} krever.",
+    "privacyFlights": "Flyaktivitet bygger på posisjonene Open Glider Network (OGN) viser åpent. Hver tur fra flystedene våre vises med sted, tid, høyde og posisjonene som ble hørt (én i minuttet) i høyst 24 timer, og slettes så. Etterpå har vi bare summer per sted og dag, som antall turer og minutter i lufta. Turene er ikke med i sikkerhetskopien vår, men Cloudflare, som drifter databasen, kan gjenskape den slik den var inntil 30 dager tilbake. Vi lagrer ikke enhets-id eller navn, og turer som aldri kom 50 m over bakken (bil, sykkel, gåtur) lagres ikke. Vil du ikke være med, kan du slå av deling med OGN i appen eller varioen, eller merke enheten med «ikke spor» i {ddb}. Det følger vi, som {rules} krever.",
     "ognDdb": "OGNs enhetsregister",
     "ognRules": "OGNs regler for bruk av data"
   },

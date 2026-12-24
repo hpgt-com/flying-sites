@@ -108,6 +108,9 @@ function branchName(id, now) {
 
 const KIND_TITLES = { overview: "oversiktsbilde", takeoff: "start", landing: "landing", "landing-spg": "landing for SPG" };
 
+// Sjekken «proposal-approval» (.github/workflows/approval.yml) er rød til noen har godkjent.
+const APPROVAL_NOTE = "**For å publisere:** les endringen, velg «Files changed → Review changes → Approve», og slå sammen når sjekkene er grønne.";
+
 function prBody({ who, action, id, name, keys, enKeys, summary, source, images = [], nbChanged = true }) {
   const author = plain(who.name, 80) || "en redaktør";
   const safety = keys.filter((k) => SAFETY_KEYS.includes(k));
@@ -130,6 +133,8 @@ function prBody({ who, action, id, name, keys, enKeys, summary, source, images =
     "## Berører vind, luftrom eller sikkerhet?",
     "",
     action === "remove" ? "Ja: stedet forsvinner fra siden." : safety.length ? `Ja: ${safety.map((k) => `\`${k}\``).join(", ")}. Les endringen nøye før fletting.` : "Nei, ifølge feltene som er endret.",
+    "",
+    APPROVAL_NOTE,
   ];
   return lines.filter((l) => l !== null).join("\n");
 }
@@ -308,6 +313,8 @@ export async function proposeBulk(env, gh, who, input, now = Date.now()) {
     "## Berører vind, luftrom eller sikkerhet?",
     "",
     safety ? "Ja: `level` (nivået som kreves). Les endringen nøye før fletting." : "Nei, ifølge feltene som er endret.",
+    "",
+    APPROVAL_NOTE,
   ].filter((l) => l !== null).join("\n");
   const s = plain(summary.split("\n")[0], 60);
   const pr = await createPullRequest(gh, {

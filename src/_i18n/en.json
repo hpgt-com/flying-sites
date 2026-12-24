@@ -336,8 +336,8 @@
     "menuSub": "Flights per site",
     "loading": "Fetching the numbers …",
     "noScript": "The numbers are fetched with JavaScript. Turn it on to see them.",
-    "logTitle": "Latest flights",
-    "logIntro": "The latest flights OGN has seen, newest first, with the positions heard (one a minute). Choose a flight to see it on the map. Flights that were never in the air, such as a car or a walk with the app on, are left out. No device or pilot is stored."
+    "logTitle": "Flights in the last 24 hours",
+    "logIntro": "The flights OGN has seen, with the positions heard (one a minute). Choose a flight to see it on the map. The flights are deleted after 24 hours, and only the numbers above are kept."
   },
   "news": {
     "title": "What's new",
@@ -837,7 +837,7 @@
     },
     "flights": {
       "statsLabel": "Flying activity in numbers",
-      "recentTitle": "Latest flights from here",
+      "recentTitle": "Flights from here in the last 24 hours",
       "recentRow": "{date} at {time}: {minutes} min, {alt} m a.s.l., {km} km from launch",
       "flights": {
         "one": "flight",
@@ -859,24 +859,13 @@
     },
     "activity": {
       "statsLabel": "Flying activity in numbers",
-      "logTitle": "Latest flights",
+      "logTitle": "Flights in the last 24 hours",
       "colStart": "Start",
       "colMinutes": "Min",
-      "logNone": "No flights have been recorded yet.",
+      "logNone": "No flights in the last 24 hours.",
       "logDetail": "{site} {date} at {time}: {minutes} min, highest {alt} m a.s.l., {km} km from launch, top speed {kmh} km/h, {n} positions.",
       "logOpen": "{site}, {date} at {time}: show the flight on the map",
       "logClose": "Close",
-      "logPrev": "‹ Previous",
-      "logNext": "Next ›",
-      "logDay": "All {n} flights that day",
-      "dayTitle": { "one": "{date}: {n} flight", "other": "{date}: {n} flights" },
-      "dayPrev": "‹ Day before",
-      "dayNext": "Day after ›",
-      "dayRow": "{site} at {time}: {minutes} min, highest {alt} m a.s.l.",
-      "dayMapLabel": "{n} flights on the map, each in its own colour",
-      "dayCurveLabel": "The height through the day for each flight",
-      "dayCurveNote": "Height against the clock for each flight, in the same colour as on the map. Point or drag on the curves to see where each one was then.",
-      "dayInAir": "{n} in the air",
       "curveLabel": "Height through the flight",
       "curveNote": "Height against time since takeoff, from the positions OGN heard. Point or drag on the curve to see where you were.",
       "mapLabel": "The flight on the map",
@@ -946,9 +935,9 @@
     "dataTitle": "Open data",
     "changesTitle": "Errors or new information?",
     "changes": "Use the form at the bottom of the site's page, or {form} in the menu for what does not concern one site. It becomes an issue for the club, without you needing an account. You can also tell someone in the club, or open an issue yourself on {github}.",
-    "sourceOgn": "an open network that collects positions from flying equipment (ODbL). The map layer «Pilots in the air» shows paraglider and speed-flying pilots who share their position with OGN from their app or vario while they fly. We only fetch data from OGN: if you use an app such as pgpilot, XCTrack or Flyskyhy, or a vario, you are only included if it shares your position with OGN. Pilots who have opted out in OGN are not shown, and those who do not want to be identified are shown as «Unknown». The track over the last 10 minutes is only held in memory. For «Flying activity», the flights from each site are counted and kept as described under Privacy below. To tell the day's pilots apart, a random code per device and the last position in the air are kept until the next day, and then deleted. To see whether a pilot is still in the air, Kartverket is asked for the terrain height where the pilot was last seen.",
+    "sourceOgn": "an open network that collects positions from flying equipment (ODbL). The map layer «Pilots in the air» shows paraglider and speed-flying pilots who share their position with OGN from their app or vario while they fly. We only fetch data from OGN: if you use an app such as pgpilot, XCTrack or Flyskyhy, or a vario, you are only included if it shares your position with OGN. Pilots who have opted out in OGN are not shown, and those who do not want to be identified are shown as «Unknown». The track over the last 10 minutes is only held in memory. For «Flying activity», the flights from each site are counted and kept as described under Privacy below. To tell the day's pilots apart, a random code per device is kept until the next day, and then deleted. To see whether a pilot is still in the air, Kartverket is asked for the terrain height where the pilot was last seen.",
     "news": "See {link} for what is new, how to use it, and what is planned.",
-    "privacyFlights": "Flying activity is built on the positions the Open Glider Network (OGN) shows openly. The data service keeps each flight from our flying sites with the site, time, height and the positions heard (one a minute) for 120 days, and the sums per site and day. It keeps no device id, name or anything else that says who flew, and trips that never got 50 m above the ground (a car, a bike, a walk) are not kept. If you do not want to be included, turn off sharing with OGN in your app or vario, or mark your device «no tracking» in {ddb}. We follow that, as {rules} require.",
+    "privacyFlights": "Flying activity is built on the positions the Open Glider Network (OGN) shows openly. Each flight from our flying sites is shown with the site, time, height and the positions heard (one a minute) for at most 24 hours, and then deleted. After that we only have sums per site and day, such as the number of flights and minutes in the air. The flights are not in our backup, but Cloudflare, which runs the database, can recreate it as it was up to 30 days back. We store no device id or name, and trips that never got 50 m above the ground (a car, a bike, a walk) are not stored. If you do not want to be included, turn off sharing with OGN in your app or vario, or mark your device «no tracking» in {ddb}. We follow that, as {rules} require.",
     "ognDdb": "OGN's device database",
     "ognRules": "OGN's data usage rules"
   },

@@ -196,7 +196,9 @@ async function handle(request, env, ctx) {
     return new Response(request.method === "HEAD" ? null : res.body, { status: res.status, headers });
   }
   if (pathname !== "/v1/status.json" && !DATASETS[pathname]) return new Response("Not found", { status: 404, headers: HEADERS });
-  const res = await cached(globalThis.caches?.default, request, ctx, () => (pathname === "/v1/status.json" ? status(env) : dataset(env, DATASETS[pathname])));
+  const res = await cached(globalThis.caches?.default, request, ctx, () => (pathname === "/v1/status.json" ? status(env) : dataset(env, DATASETS[pathname])),
+    // Turene med posisjoner skal ikke sendes ut etter 24 timer, så de har ingen reserve som kan bli for gammel.
+    { reserve: DATASETS[pathname] !== flights.LOG_DATASET });
   return request.method === "HEAD" ? new Response(null, { status: res.status, headers: res.headers }) : res;
 }
 
@@ -230,5 +232,5 @@ async function dataset(env, name) {
     ? mergeStations(...(await Promise.all([s.getSnapshot(holfuy.DATASET), s.getSnapshot(frost.DATASET)])))
     : await s.getSnapshot(name);
   if (!body) return Response.json({ dataset: name, error: "no data yet" }, { status: 503, headers: { ...HEADERS, "cache-control": "no-store" } });
-  return new Response(body, { headers: JSON_HEADERS });
+  return new Response(name === flights.LOG_DATASET ? flights.currentFlightLog(body, Date.now()) : body, { headers: JSON_HEADERS });
 }
