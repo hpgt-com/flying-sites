@@ -222,7 +222,9 @@ GoatCounter, og service workeren gjør sidene tilgjengelige offline.
   lavere, så Leaflet ikke tegner det på nytt. Skriptene lastes med `defer` (i rekkefølge, etter at siden er lest inn),
   og OpenTopoMap under Kartverkets kart (for verden utenfor Norge) legges til først når Kartverkets første fliser er
   lastet, så de tregere flisene ikke holder igjen den første visningen (`withUnderlay` i `common.js`). Tre
-  fontfiler, alle forhåndslastet. Forsiden åpner forbindelsene til flisserverne tidlig (`preconnect` i front matter).
+  fontfiler, alle forhåndslastet. På mobil ligger det første kartbildet på forsiden i siden fra bygget
+  (`lib/home-map.js`, `src/_data/homeMap.js`): det samme utsnittet som Leaflet viser først, som ett bilde på 27 KB, så
+  kartet synes før skriptene og flisene er lastet. Flisene legger seg oppå, og `home.js` tar bildet bort. Forsiden åpner forbindelsene til flisserverne tidlig (`preconnect` i front matter).
   Stedssiden holder av plass til «Vinden nå – kan det passe?» til `site-wind.js` har fylt den ut, så boksene under
   ikke hopper.
 - **Sikkerhet:** Content-Security-Policy i `base.njk` tillater skript bare fra siden selv (og Cloudflare Turnstile for
@@ -328,6 +330,7 @@ merker det.
 | Datatjenesten: METs stasjoner | MET Frost (klient-ID `FROST_CLIENT_ID` i Cloudflare): stasjonene innenfor 50 km fra en start (Lofoten til Bardu), funnet én gang i døgnet | `workers/data/src/sources/frost.js` | Hvert 10. minutt | Som Holfuy-stasjonene (kilde `met`), servert i `/v1/stations.json` sammen med dem (`merge.js`) | Som Holfuy-stasjonene |
 | Kraftlinjer og hindre | NVE Nettanlegg og Vindkraft (`kart.nve.no`, NLOD), OpenStreetMap via Overpass (ODbL) | `lib/obstacles.js`, `scripts/update-obstacles.mjs` (`npm run obstacles`) | `obstacles.yml`, den 2. hver måned, som PR som merges av seg selv | `src/_data/cache/obstacles/` (`index.json` og `tiles/<row>_<column>.geojson`, committet, ett objekt per linje) | Kartlaget «Kraftlinjer og hindre» (`addObstacleLayer` i `common.js`) |
 | Høyder | Kartverkets høydedata | `lib/gpx.js` | I bygget, bare for nye eller endrede GPX-filer | `src/_data/cache/elevations/` (committet) | `sites.11tydata.js` |
+| Det første kartbildet på forsiden | Kartverkets topografiske kart (CC BY 4.0) | `lib/home-map.js`, `scripts/home-map.mjs` (`npm run home-map`) | For hånd, når bygget sier at kildebildet ikke dekker startene i hjemmeregionen (siden bygges da uten bildet) | `src/_data/cache/home-map/` (committet) | `src/_data/homeMap.js`, klippet ut i bygget |
 | Bilder | Stedsmappene | `lib/images.js`, `lib/site-images.js` | I bygget | `_site/img/` (mellomlagret i CI) | Stedssidene |
 
 - **Committet eller ikke:** data som endres sjelden og bør gjennomgås (luftrom, kraftlinjer), committes og kommer som

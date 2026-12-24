@@ -58,7 +58,9 @@
 <link rel="preload" href="/assets/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/barlow-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{ "/assets/css/fonts.css" | asset }}">
+{#- Forsiden på mobil: det første kartbildet (lib/home-map.js), som er det største på skjermen, hentes før skriptene. -#}
+{% if firstMap and homeMap %}<link rel="preload" href="{{ homeMap.url | url }}" as="image" type="image/webp" media="(max-width: 1099px)" fetchpriority="high">
+{% endif %}<link rel="stylesheet" href="{{ "/assets/css/fonts.css" | asset }}">
 {#- Tidlige tilkoblinger til servere siden bruker med en gang (kartflisene på forsiden: preconnect i front matter).
     Stedssidene starter kartet først når det rulles fram, så de trenger det ikke. -#}
 {% for origin in preconnect %}<link rel="preconnect" href="{{ origin }}">
