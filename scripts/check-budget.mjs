@@ -8,8 +8,8 @@
 // skrifter, bilder, data), antall forespørsler, antall DOM-noder og layoutforskyvningen (CLS) de første sekundene.
 // Hvert tall måles mot BUDGET, satt litt over det nettstedet bruker i dag, så en endring som gjør en side mye tyngre
 // eller mer urolig, stopper sjekken av PR-en i stedet for å nå de besøkende. Hev et budsjett med vilje, i samme PR
-// som endringen som trenger det, og si hvorfor. Bytene er ukomprimerte (den lokale serveren komprimerer ikke);
-// GitHub Pages sender gzip, så besøkende får omtrent en tredjedel over nettet.
+// som endringen som trenger det, og si hvorfor. Skript og CSS er minifisert av bygget (lib/scripts.js), men ikke
+// komprimert (den lokale serveren gjør ikke det); besøkende får omtrent en tredjedel over nettet.
 // CHROMIUM_PATH: en Chromium som alt er installert (ellers den fra `npx playwright install chromium`).
 
 import { chromium, devices } from "playwright";
@@ -20,10 +20,10 @@ const PAGES = ["/", "/flysteder/sollifjellet/", "/vaer/", "/en/"];
 // varsel (en stripe med flyvinduer per flysted som har vinduer), så budsjettet der har rom for det. Et slag som mangler
 // i budsjettet for en side, sjekkes ikke for den. Bildene på forsiden har med det første kartbildet (lib/home-map.js, 27 KB).
 const BUDGET = {
-  "/": { html: 140, css: 165, js: 440, font: 80, image: 50, data: 10, requests: 30, nodes: 2300, cls: 0.05 },
-  "/flysteder/sollifjellet/": { html: 100, css: 165, js: 440, font: 80, image: 140, data: 10, requests: 32, nodes: 3400, cls: 0.1 },
-  "/vaer/": { html: 50, css: 150, js: 170, font: 80, image: 10, data: 10, requests: 20, nodes: 300, cls: 0.05 },
-  "/en/": { html: 140, css: 165, js: 440, font: 80, image: 50, data: 10, requests: 30, nodes: 2300, cls: 0.05 },
+  "/": { html: 140, css: 135, js: 325, font: 80, image: 50, data: 10, requests: 30, nodes: 2300, cls: 0.05 },
+  "/flysteder/sollifjellet/": { html: 100, css: 135, js: 325, font: 80, image: 140, data: 10, requests: 32, nodes: 3400, cls: 0.1 },
+  "/vaer/": { html: 50, css: 118, js: 90, font: 80, image: 10, data: 10, requests: 20, nodes: 300, cls: 0.05 },
+  "/en/": { html: 140, css: 135, js: 325, font: 80, image: 50, data: 10, requests: 30, nodes: 2300, cls: 0.05 },
 };
 const KINDS = { document: "html", stylesheet: "css", script: "js", font: "font", image: "image", fetch: "data", xhr: "data", manifest: "data", other: "data" };
 

@@ -35,6 +35,11 @@ allerede er installert, settes `CHROMIUM_PATH` i stedet for å kjøre `playwrigh
 datatjenesten og Turnstile (stasjoner fra `test/fixtures/stations.json`, flyttet til nå) og uten nett. Når noe i
 nettleseren slutter å virke, legges det til et scenario der.
 
+**Testdekning:** PR-sjekken kjører `npm run test:coverage`, som feiler når dekningen av linjer, grener eller funksjoner
+faller under grensen i `package.json`. Grensen ligger rett under dagens dekning, og heves når den har økt. Node teller
+bare filer som en test laster. Moduler som bare tegner på siden (det meste av `src/assets/js/home/`, kartet og
+kontrollene i `common/`, `site.js`), er ikke med i tallet; dem dekker `check:behaviour`.
+
 ## Arbeidsflyt
 
 1. Lag en gren og gjør endringen.
@@ -383,7 +388,7 @@ lenger peker dit.
 - Hvor de vises: laget «Klubbens værstasjoner» (METs i eget lag, «METs værstasjoner») på forsidekartet og stedskartene
   (på Holfuys posisjon, eller ved stedets start når Holfuy ikke oppgir noen), korte rader i Vær-fanen, værsiden
   `/vaer/`, og «Målt nå» på stasjonens stedsside. Vurderingen av den målte vinden, endringen over en periode og hvor
-  jevn vinden er, regnes ut i nettleseren (`src/assets/js/stations.js`), med grensene i `src/_data/windRules.json`.
+  jevn vinden er, regnes ut i nettleseren (`src/assets/js/stations/data.js`), med grensene i `src/_data/windRules.json`.
 - Vurderingen for timen nå (stedssiden og «Nå» på forsiden) bruker en måling som er høyst 15 minutter gammel: en
   strengere måling teller alltid, en bedre bare når vinden den siste halvtimen er jevn. Regelen endres i `rateNow`
   (`src/assets/js/wind.js`), og jevnheten i `measurement` (`stations.js`).

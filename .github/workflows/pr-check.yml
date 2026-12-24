@@ -35,7 +35,9 @@ jobs:
       # --ignore-scripts: ingen pakkers installasjonsskript kjører (ingen av avhengighetene trenger det).
       - run: npm ci --ignore-scripts
 
-      - run: npm test
+      # Testene, med en nedre grense for testdekningen (test:coverage i package.json). Hev grensen når dekningen har økt;
+      # ikke senk den for å få en PR gjennom.
+      - run: npm run test:coverage
 
       # ESLint, bare de anbefalte reglene (eslint.config.js): et navn som ikke er definert, eller en ubrukt variabel
       # testene ikke når.

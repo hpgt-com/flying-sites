@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 
 const css = fs.readFileSync(new URL("../src/assets/css/styles.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-const js = ["home.js", "site.js", "stations.js", "live.js", "common.js"].map((f) => fs.readFileSync(new URL(`../src/assets/js/${f}`, import.meta.url), "utf8")).join("\n");
+const js = fs.readdirSync("src/assets/js", { recursive: true }).filter((f) => f.endsWith(".js")).map((f) => fs.readFileSync(`src/assets/js/${f}`, "utf8")).join("\n");
 
 test("ingen markørklasse setter sin egen position", () => {
   // Det første klassenavnet gitt til hver L.divIcon.

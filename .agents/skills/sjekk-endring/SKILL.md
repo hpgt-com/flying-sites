@@ -11,7 +11,7 @@ Det samme som PR-sjekken (`.github/workflows/pr-check.yml`) kjører, så feil ko
 
 ```bash
 npm ci --ignore-scripts      # bare etter kloning eller endringer i package-lock.json
-npm test
+npm run test:coverage        # testene, med den nedre grensen for testdekning
 npm run lint
 npm run build
 npm run check:links
@@ -37,7 +37,7 @@ cd workers/data && npm ci --ignore-scripts && npx wrangler deploy --dry-run --ou
 ```
 
 Stopp ved første feil, rett den og kjør fra den sjekken igjen. Ikke slå av, hopp over eller svekk en test eller sjekk
-for å få grønt. Rapporter det som feilet, med utdataene.
+for å få grønt, og ikke senk grensen for testdekning: skriv testen som mangler. Rapporter det som feilet, med utdataene.
 
 ## Før PR
 

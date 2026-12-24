@@ -142,3 +142,38 @@ test("mørkt er hovedgrunnen når ingen steder passer og flest er i mørket", ()
   assert.equal(dark({ dark: 5, maybe: 1 }), false, "et sted kan passe");
   assert.equal(dark({}), false);
 });
+
+test("listen: grupper, vurdering, hjemmeregionen og når mørke steder neste gang kan passe", () => {
+  const s = (id, region) => ({ id, region });
+  const sites = [s("a", "Lofoten"), s("b", "Harstad"), s("c", "Harstad"), s("d", "Harstad"), s("e", "Harstad"), s("f", "Harstad")];
+  const matchById = { a: "match", b: "match", c: "nowind", d: "unknown", e: "no", f: "match" };
+  const ids = (o) => H.sortSites(sites, { matchById, homeRegion: "Harstad", ...o }).map((x) => x.id);
+  assert.deepEqual(ids({ assessments: null }), ["b", "f", "a", "c", "d"]);
+  assert.deepEqual(ids({ assessments: { a: { rating: "ok" }, b: { rating: "no" }, f: { rating: "maybe" } } }), ["a", "f", "b", "c", "d"]);
+  const next = { a: null, b: { start: Date.parse("2026-12-26T09:00:00Z"), rating: "ok" }, f: { start: Date.parse("2026-12-25T09:00:00Z"), rating: "ok" } };
+  const dark = { rating: "dark" };
+  assert.deepEqual(ids({ assessments: { a: dark, b: dark, f: dark }, nextFor: (x) => next[x.id] }), ["f", "b", "a", "c", "d"]);
+});
+
+test("tidslinjen: den beste vurderingen i hver time, midnatt i Norge, og der varselet blir grovt", () => {
+  const times = ["2026-07-01T20:00:00Z", "2026-07-01T21:00:00Z", "2026-07-01T22:00:00Z", "2026-07-02T00:00:00Z", "2026-07-02T06:00:00Z"];
+  const forecast = { times, sites: { x: times.map(() => [180, 4, 6, 0]), y: times.map(() => [0, 4, 6, 0]) } };
+  const at = { lat: 68.8, lon: 16.5 }, x = site({ id: "x", ...at }), y = site({ id: "y", ...at });
+  const ahead = times.map((t, index) => ({ index, hours: (Date.parse(t) - Date.parse(times[0])) / 3600000 }));
+  const track = H.timeline(forecast, ahead, [y, x], rules);
+  assert.deepEqual(track.steps.map((q) => [q.from, q.to, q.rating]), [[0, 1, "ok"], [1, 2, "ok"], [2, 4, "ok"], [4, 10, "ok"], [10, 16, "ok"]], "sola er oppe hele døgnet, og sør passer for x");
+  assert.equal(track.total, 16);
+  assert.equal(track.coarse, 2);
+  assert.deepEqual(track.midnights, [{ hours: 2, ms: Date.parse("2026-07-01T22:00:00Z") }]);
+  assert.deepEqual(H.timeline(forecast, ahead, [y], rules).steps.map((q) => q.rating), ["no", "no", "no", "no", "no"]);
+  assert.equal(H.timeline(forecast, ahead, [site({ id: "z", ...at })], rules).steps[0].rating, null, "uten varsel");
+});
+
+test("dagsplanen: flest timer som passer først, bare usikre for seg, og det som er forbi, utelates", () => {
+  const h = (hour) => Date.parse("2026-10-09T00:00:00Z") + hour * 3600000;
+  const w = (from, to, rating) => ({ start: h(from), end: h(to), rating });
+  const e = (name, ...windows) => ({ site: { name }, days: { "2026-10-09": windows } });
+  const plan = H.dayPlan([e("Elgen", w(12, 14, "ok")), e("Dale", w(12, 16, "maybe")), e("Heia", w(6, 8, "ok"), w(12, 15, "ok")), e("Borte", w(6, 8, "ok")), { site: { name: "Tom" }, days: {} }], "2026-10-09", h(10));
+  assert.deepEqual(plan.good.map((q) => [q.site.name, q.ok, q.windows.length]), [["Heia", 3, 1], ["Elgen", 2, 1]]);
+  assert.deepEqual(plan.unsure.map((q) => q.site.name), ["Dale"]);
+});

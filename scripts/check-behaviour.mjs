@@ -335,6 +335,32 @@ const scenarios = {
     return [...problems, ...errors];
   },
 
+  async "Kartlagene: luftrom og kraftlinjer tegnes når de slås på, og radaren sier fra når den ikke svarer"(browser, origin) {
+    const context = await browser.newContext(MOBILE);
+    await answer(context, origin);
+    const page = await context.newPage();
+    const errors = [], problems = [];
+    watchErrors(page, errors);
+    await page.goto(`${origin}/`, { waitUntil: "load" });
+    const paths = () => page.locator("#home-map .leaflet-overlay-pane path").count();
+    const { map: texts } = JSON.parse(fs.readFileSync("src/_i18n/nb.json", "utf8")).js;
+    await layerOn(page, texts.airspaceTma);
+    await page.waitForFunction(() => document.querySelector("#home-map .leaflet-overlay-pane path"), null, { timeout: 10000 }).catch(() => problems.push("luftrommet ble ikke tegnet"));
+    if (!/openAIP/.test(await page.locator(".map-attribution").textContent())) problems.push("luftrommet er ikke kreditert");
+    await layerBox(page, texts.airspaceTma).evaluate((el) => el.click());
+    if (await paths()) problems.push("luftrommet ble stående da laget ble slått av");
+
+    await layerOn(page, texts.layerObstacles);
+    await page.getByText(texts.obstaclesZoom, { exact: true }).waitFor({ timeout: 5000 }).catch(() => problems.push("ingen beskjed om å zoome inn for kraftlinjene"));
+    for (let i = 0; i < 3; i++) await zoom(page, 1);
+    await page.waitForFunction(() => document.querySelector("#home-map .leaflet-overlay-pane path"), null, { timeout: 10000 }).catch(() => problems.push("kraftlinjene ble ikke tegnet"));
+
+    await layerOn(page, texts.layerRadar);
+    const radar = page.locator(".radar-status");
+    await radar.getByRole("button", { name: texts.retry }).waitFor({ timeout: 10000 }).catch(() => problems.push("radaren sier ikke fra når den ikke svarer"));
+    await context.close();
+    return [...problems, ...errors];
+  },
   async "Forsiden: kartet og filtrene er som før når man kommer tilbake fra en stedsside"(browser, origin) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await answer(context, origin);

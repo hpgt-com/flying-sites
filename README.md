@@ -87,6 +87,7 @@ Andre kommandoer:
 | `npm run build` | Bygger siden til `_site/`. |
 | `npm run lint` | ESLint med de anbefalte reglene (`eslint.config.js`): udefinerte navn, ubrukte variabler. Kjører også i PR-sjekken. |
 | `npm test` | Tester vindvurderingen, valideringen, tegningene, bildene, statussiden, språkstøtten, eksporten, værstasjonene, høydevinden, OGN, turloggene og kraftlinjene. |
+| `npm run test:coverage` | Testene med testdekningen for koden, og en nedre grense for den (`package.json`). Det er denne PR-sjekken kjører. |
 | `npm run images` | Sjekker alle bilder (størrelse, GPS-data) og krymper dem ved behov. |
 | `npm run images -- <filer eller mappe>` | Importerer bilder navngitt etter konvensjonen, f.eks. `Storlitinden_Takeoff_SE_1_DSC04968.jpg` (se [SPEC.md](SPEC.md#innhold)). Alle bildene importeres, og bygget finner dem på filnavnet. |
 | `npm run images -- <id> <felt> <fil>` | Importerer ett bilde for et flysted med riktig navn og størrelse. |

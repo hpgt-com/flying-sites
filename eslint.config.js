@@ -43,13 +43,18 @@ export default [
   },
   // Nettlesersjekkene kjører kode på siden (page.evaluate), så de bruker også navnene i nettleseren.
   {
-    files: ["scripts/check-a11y.mjs", "scripts/check-behaviour.mjs", "scripts/check-budget.mjs", "scripts/check-editor.mjs"],
+    files: ["test/common.test.js", "scripts/check-a11y.mjs", "scripts/check-behaviour.mjs", "scripts/check-budget.mjs", "scripts/check-editor.mjs"],
     languageOptions: { globals: browserGlobals },
   },
   // Nettleserskriptene: vanlige skript, én IIFE hver, som deler via globalThis.
   {
-    files: ["src/assets/js/**/*.js", "workers/editor/public/**/*.js"],
+    files: ["src/assets/js/*.js", "workers/editor/public/**/*.js"],
     languageOptions: { ecmaVersion: 2020, sourceType: "script", globals: browserGlobals },
+  },
+  // De store skriptene er delt i moduler, som bygget setter sammen til én fil hver (lib/scripts.js).
+  {
+    files: ["src/assets/js/{common,home,stations}.js", "src/assets/js/{common,home,stations}/**/*.js"],
+    languageOptions: { ecmaVersion: 2020, sourceType: "module", globals: browserGlobals },
   },
   // Service workeren (satt sammen av src/sw.11ty.js med verdiene den trenger): et vanlig skript i workerens omfang.
   {
