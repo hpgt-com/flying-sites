@@ -82,6 +82,14 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
 - Alle endringer går gjennom en PR. «PR-sjekk» kjører testene, bygget, lenkesjekken, HTML-valideringen og sjekken
   for glipp i malene (`build`), axe (`accessibility`), gjennomgang av avhengigheter (`dependency-review`, stopper
   pakker med kjente sårbarheter) og zizmor (`workflow-security`, sikkerhetsproblemer i arbeidsflytene).
+- En PR som en GitHub-app har laget eller pushet til, også fra redigeringsappen eller en kodeagent, må godkjennes av en
+  person med skrivetilgang før den kan merges (sjekken `proposal-approval`, `approval.yml`). Unntakene er Dependabot og
+  «HPGT Automation». Hvem som pushet, leses fra aktivitetsloggen til repoet. En kodeagent som arbeider med brukeren til en
+  person, regnes som den personen. En app med skrivetilgang kan fortsatt merge en PR fra en person som alt er grønn.
+- Jobben som publiserer datatjenesten og redigeringsappen, har tokenet, men installerer bare Wrangler. De andre
+  npm-pakkene og testene kjører i en egen jobb uten hemmeligheter, som sender videre den ferdige filen.
+- Hver måned kontrollerer `zap.yml` innloggingen, datatjenesten og siden i drift
+  (`scripts/check-live-security.mjs`) og skanner siden med OWASP ZAP.
 - CodeQL analyserer JavaScript-koden og arbeidsflytene på PR-er, på `main` og hver uke.
 - Actions er låst til commit-SHA-er og oppdateres av Dependabot, med en ventetid på 7 dager (30 for
   major-versjoner). Patch- og minor-oppdateringer av npm-pakker og Actions, også Wrangler, merges automatisk når
@@ -160,7 +168,7 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   med GitHub-appen «HPGT Flying Sites Editor», som bare har Contents og Pull requests på dette repoet og får et token
   for én time per forslag; ingenting skrives rett til `main`. Workeren håndhever rollen (status og «gjennomgått»),
   regionene og reglene for stedsfilene (`lib/site-rules.js`), godtar bare forespørsler fra sitt eget opphav (CSRF), og
-  setter tekst fra brukeren i kodeblokker i PR-en. PR-en viser navnet personen er lagt inn med, aldri e-postadressen.
+  setter tekst fra brukeren i kodeblokker i PR-en. Informasjonskapselen fra Access har SameSite Lax og HttpOnly. PR-en viser navnet personen er lagt inn med, aldri e-postadressen.
   Opplastede bilder godtas bare som JPEG på høyst 2560 px og 2 MB (høyst 3 per forslag, og forespørselen avvises over
   7 MB), og Workeren fjerner all metadata, også GPS, mellom skanningene og etter slutten av bildet (`lib/jpeg.js`), før
   bildet legges i PR-en. HTML i tekstene om stedene vises som tekst (`eleventy.config.js`, `lib/translations.js`).
@@ -203,8 +211,8 @@ GitHub høsten 2026.
   Target = Include default branch:
   - Restrict deletions og Block force pushes.
   - Require a pull request before merging, Required approvals = 0 så lenge én person merger alene.
-  - Require status checks to pass: `build`, `dependency-review`, `workflow-security`, `accessibility` og `worker`
-    (prøvekjøringen av datatjenesten), med kilden GitHub Actions.
+  - Require status checks to pass: `build`, `dependency-review`, `workflow-security`, `accessibility`, `worker`
+    (prøvekjøringen av datatjenesten) og `proposal-approval` (godkjenning av PR-er fra apper), med kilden GitHub Actions.
     «Require branches to be up to date before merging» på (fra 16.11.2026; OpenSSF Scorecard ber om det): en PR
     testes mot siste `main` før den merges, så to PR-er som er grønne hver for seg, ikke kan ødelegge `main` sammen.
     Prisen: når en annen PR er merget i mellomtiden, trykk «Update branch» og vent på sjekkene på nytt. En sjekk kan

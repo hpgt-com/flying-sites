@@ -3,6 +3,8 @@ name: Datatjenesten
 # Publiserer datatjenesten (workers/data) til Cloudflare Workers når den, MET-koden eller stedene endres på main.
 # Tjenesten henter dataene selv (en Cron Trigger hvert minutt, hver kilde med sitt eget intervall), så denne kjører
 # bare ved endringer.
+# To jobber: build installerer npm-pakkene, kjører testene og pakker Workeren uten hemmeligheter. deploy har tokenet, men
+# installerer bare Wrangler og laster opp den ferdige filen uten å pakke den på nytt.
 # Etter publisering venter den til den nye versjonen har kjørt uten feil, og ruller ellers tilbake til den forrige.
 on:
   push:
@@ -27,7 +29,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Ingen npm-buffer her: det som publiseres, skal ikke bygge på filer en annen kjøring kan ha skrevet.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+
+      # Startene fra stedsfilene (js-yaml fra pakkene i roten). --ignore-scripts som i de andre arbeidsflytene.
+      - run: npm ci --ignore-scripts
+      - run: node scripts/data-sites.mjs
+
+      # Testene én gang til før publisering: PR-sjekken kjørte dem, men en merge av to PR-er er en ny kombinasjon.
+      - run: npm test
+
+      # Wrangler, i versjonen i workers/data/package-lock.json, pakker Workeren til én fil.
+      - run: npm ci --ignore-scripts
+        working-directory: workers/data
+      - run: npx wrangler deploy --dry-run --outdir dist
+        working-directory: workers/data
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: data-worker
+          path: workers/data/dist/index.js
+          if-no-files-found: error
+          retention-days: 1
+
   deploy:
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Tokenet og kontoen er hemmeligheter i miljøet «cloudflare», som bare main kan bruke. Tokenet kan bare
@@ -45,16 +85,14 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # Startene fra stedsfilene (js-yaml fra pakkene i roten). --ignore-scripts som i de andre arbeidsflytene.
-      - run: npm ci --ignore-scripts
-      - run: node scripts/data-sites.mjs
-
-      # Testene én gang til før publisering: PR-sjekken kjørte dem, men en merge av to PR-er er en ny kombinasjon.
-      - run: npm test
-
-      # Wrangler, i versjonen i workers/data/package-lock.json.
+      # Bare Wrangler, i versjonen i workers/data/package-lock.json. Pakkene i roten installeres ikke her.
       - run: npm ci --ignore-scripts
         working-directory: workers/data
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: data-worker
+          path: workers/data/dist
 
       # Versjonen som kjører nå, å rulle tilbake til hvis den nye ikke virker.
       - name: Versjonen som kjører nå
@@ -77,7 +115,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx wrangler deploy
+          # --config: med en fil som argument leter Wrangler ellers etter wrangler.toml ved siden av filen.
+          npx wrangler deploy dist/index.js --no-bundle --config wrangler.toml
           echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       # Venter til den nye versjonen har kjørt en kilde uten feil og serverer et datasett (scripts/data-smoke.mjs).
@@ -108,7 +147,7 @@ jobs:
   # oversett: GitHub sier ikke fra selv om planlagte kjøringer, og de kan også komme timer for sent. Kjører ingen
   # kode fra prosjektet.
   alert:
-    needs: [deploy]
+    needs: [build, deploy]
     if: failure()
     runs-on: ubuntu-latest
     timeout-minutes: 5

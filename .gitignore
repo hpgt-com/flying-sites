@@ -26,6 +26,9 @@ PROMPT.md
 # Datatjenesten: stedene skrives ved hver publisering (scripts/data-sites.mjs).
 workers/data/src/sites.json
 workers/data/.wrangler/
+# Workerne pakket av wrangler (data-worker.yml og editor.yml).
+workers/data/dist/
+workers/editor/dist/
 # Lokale hemmeligheter for wrangler dev (HOLFUY_KEY).
 .dev.vars
 # Lokal tilstand for wrangler dev når Workeren for siden prøves lokalt.
