@@ -27,8 +27,8 @@ export function withHeaders(res, headers) {
 
 // Svaret fra bufferen når det finnes der, ellers fra make(). Det lagres når det er vellykket (også som reserve). Når
 // make() kaster en feil, sendes reserven hvis den finnes. Ellers går feilen videre. ctx: Workerens kontekst, så
-// lagringen skjer etter at svaret er sendt.
-export async function cached(cache, request, ctx, make) {
+// lagringen skjer etter at svaret er sendt. reserve: false for data som ikke skal sendes ut når de er gamle.
+export async function cached(cache, request, ctx, make, { reserve = true } = {}) {
   const key = cacheKey(request);
   const hit = cache && (await cache.match(key));
   // Cloudflare kan bytte ut cache-control i et svar fra bufferen med sonens «Browser Cache TTL» (fire timer). Da ville
@@ -38,7 +38,7 @@ export async function cached(cache, request, ctx, make) {
   try {
     res = await make();
   } catch (err) {
-    const stale = cache && (await cache.match(staleKey(key)));
+    const stale = cache && reserve && (await cache.match(staleKey(key)));
     if (!stale) throw err;
     console.warn(`cache: ${key.url} fra reserven: ${err.message}`);
     return withHeaders(stale, { "cache-control": "no-store", "x-stale": "1" });
@@ -46,7 +46,7 @@ export async function cached(cache, request, ctx, make) {
   if (cache && res.ok) {
     const put = Promise.all([
       cache.put(key, res.clone()),
-      cache.put(staleKey(key), withHeaders(res.clone(), { "cache-control": `public, max-age=${STALE_SECONDS}` })),
+      reserve && cache.put(staleKey(key), withHeaders(res.clone(), { "cache-control": `public, max-age=${STALE_SECONDS}` })),
     ]);
     if (ctx?.waitUntil) ctx.waitUntil(put);
     else await put;
