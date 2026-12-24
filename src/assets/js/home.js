@@ -178,12 +178,13 @@
   var ICONS = { ok: "✓", maybe: "?", high: "!", no: "×", dark: "☾" };
   var RATING_KEYS = { ok: "ok", maybe: "maybe", high: "high", no: "no", dark: "dark" };
   var DIRECTION_KEYS = { N: "N", NE: "NE", E: "E", SE: "SE", S: "S", SW: "SW", W: "W", NW: "NW" };
-  function renderStatus(sum, shownText) {
+  // Når det er mørkt, sier pillen når det neste gang kan passe i stedet for vinden (next, home-logic.js nextWindow).
+  function renderStatus(sum, shownText, next) {
     if (!statusEl) return;
     var rating = null, text = shownText;
     if (sum) {
       var c = sum.counts;
-      rating = c.ok ? "ok" : c.maybe ? "maybe" : c.high ? "high" : c.no ? "no" : "dark";
+      rating = H.mostlyDark(sum) ? "dark" : c.ok ? "ok" : c.maybe ? "maybe" : c.high ? "high" : c.no ? "no" : "dark";
       text = c.ok ? c.ok + " " + FS.t("summary.ok") : c.maybe ? c.maybe + " " + maybeLabel(c.maybe) : rating === "dark" ? FS.t("home.statusDark") : FS.t("home.statusNone");
     }
     statusEl.className = "map-status__pill" + (rating ? " map-status__pill--" + rating : "");
@@ -191,7 +192,7 @@
     statusIconEl.hidden = !rating;
     statusTextEl.textContent = text;
     // Kort på mobil («mest NV»), med vinden også på PC («Mest V 2–8 m/s, kast 14»).
-    statusSubEl.textContent = !sum ? "" : MOBILE.matches ? " · " + FS.t("home.statusMostly", { dir: FS.DIRECTION_LABELS[sum.dir] })
+    statusSubEl.textContent = !sum ? "" : rating === "dark" ? " · " + H.nextWindowShort(next, Date.now()) : MOBILE.matches ? " · " + FS.t("home.statusMostly", { dir: FS.DIRECTION_LABELS[sum.dir] })
       : FS.t("home.statusWind", {
         dir: FS.DIRECTION_LABELS[sum.dir],
         speed: Math.round(sum.minSpeed) === Math.round(sum.maxSpeed) ? Math.round(sum.speed) : Math.round(sum.minSpeed) + "–" + Math.round(sum.maxSpeed),
@@ -579,7 +580,6 @@
     if (!w) w = windowsCache.bySite[site.id] = W.dayWindows(forecast, site, rules, site.lat, site.lon);
     return w;
   }
-  var stripDate = H.stripDate, windowText = H.windowText;
   // En stripe under vurderingen i raden til et sted: dagens 24 timer, farget der stedet kan passe (grønt) eller er
   // usikkert (gult) i dagslys, med et merke ved timen valgt på tidslinjen når det er den dagen. Slik viser listen
   // når et sted passer, ikke bare om det passer på det valgte tidspunktet. Bygget med DOM-metoder; fargene settes på
@@ -587,19 +587,28 @@
   function renderWindowStrip(li, site, windOn) {
     var el = li.querySelector(".results__windows");
     if (!windOn || !forecast.sites[site.id]) { if (el) el.remove(); return; }
-    var now = Date.now(), date = stripDate(now), today = W.osloParts(now).date;
+    var now = Date.now(), date = H.stripDate(now, site), today = W.osloParts(now).date;
     var windows = siteWindows(site)[date] || [];
+    // Vinduene som ikke er forbi. Uten noen: når det neste er, også forbi dagen stripen viser.
+    var left = windows.filter(function (w) { return w.end > now; });
+    var next = left.length ? null : H.nextWindow([site], now, siteWindows);
     if (!el) {
       el = domEl("span", "results__windows");
       el.appendChild(domEl("span", "results__windows-text"));
       var bar = el.appendChild(domEl("span", "results__windows-bar"));
       bar.setAttribute("aria-hidden", "true");
-      // Merker ved 06, 12 og 18, så timene kan leses av stolpen.
-      [6, 12, 18].forEach(function (h) { var tick = bar.appendChild(domEl("span", "results__windows-tick")); tick.style.left = (h / 24 * 100) + "%"; });
+      // Merker ved 06, 12 og 18 med klokkeslettet under, så timene kan leses av stolpen.
+      var hours = domEl("span", "results__windows-hours");
+      hours.setAttribute("aria-hidden", "true");
+      [6, 12, 18].forEach(function (h) {
+        var tick = bar.appendChild(domEl("span", "results__windows-tick")), label = hours.appendChild(domEl("span", "", (h < 10 ? "0" : "") + h));
+        tick.style.left = label.style.left = (h / 24 * 100) + "%";
+      });
       bar.appendChild(domEl("span", "results__windows-at"));
+      el.appendChild(hours);
       li.querySelector(".results__body").appendChild(el);
     }
-    var hourOf = function (ms) { var p = W.osloParts(ms); return p.date === date ? p.hour : p.date < date ? 0 : 24; };
+    var hourOf = function (ms) { var p = W.osloParts(ms); return p.date === date ? p.hour + p.minute / 60 : p.date < date ? 0 : 24; };
     var stops = ["transparent 0%"];
     windows.forEach(function (w) {
       var a = (hourOf(w.start) / 24 * 100).toFixed(1) + "%", b = (hourOf(w.end) / 24 * 100).toFixed(1) + "%";
@@ -615,15 +624,42 @@
     if (!at.hidden) at.style.left = (chosen.hour / 24 * 100).toFixed(1) + "%";
     // «I morgen: 08–13 kan passe, 16–17 usikkert», det samme for skjermleseren og musen.
     var dayWord = date === today ? FS.t("home.windowsToday") : FS.t("home.windowsTomorrow");
-    var text = windows.length ? FS.t("home.windows", { day: dayWord, list: windows.map(windowText).join(", ") }) : FS.t("home.noWindows", { day: dayWord });
+    var text = left.length ? FS.t("home.windows", { day: dayWord, list: left.map(H.windowText).join(", ") })
+      : FS.t(windows.length ? "home.noMoreWindows" : "home.noWindows", { day: dayWord }) + (next ? ". " + FS.t("home.nextWindow", { window: H.nextWindowDay(next) }) : "");
     el.querySelector(".results__windows-text").textContent = text;
     el.title = text;
   }
-  // Det neste vinduet blant stedene etter det valgte tidspunktet, i én setning («Neste vindu: Dale lørdag kl. 08, kan passe»),
-  // eller at prognosen ikke har noe (home-logic.js nextWindow).
-  function nextWindowText(ids, at) {
+  // Det neste vinduet blant stedene etter det valgte tidspunktet (home-logic.js nextWindow), eller null. Ved likhet
+  // vinner et sted i hjemmeregionen.
+  function nextWindowAmong(ids, at) {
     var list = sites.filter(function (s) { return ids.indexOf(s.id) !== -1 && forecast.sites[s.id]; });
-    return H.nextWindowText(H.nextWindow(list, at, siteWindows), Date.now());
+    list.sort(function (a, b) { return (a.region === homeRegion ? 0 : 1) - (b.region === homeRegion ? 0 : 1); });
+    return H.nextWindow(list, at, siteWindows);
+  }
+  // Boksen over listen når det er mørkt på det valgte tidspunktet: når det neste gang kan passe etter varselet, og en
+  // knapp som flytter tidslinjen dit. Den sier hva varselet gir, aldri at det er trygt å fly.
+  var nextEl = document.getElementById("next-window");
+  var nextTextEl = document.getElementById("next-window-text");
+  var nextButton = document.getElementById("next-window-show");
+  function renderNextWindow(dark, next) {
+    if (!nextEl) return;
+    nextEl.hidden = !dark;
+    if (!dark) return;
+    var now = Date.now();
+    nextTextEl.replaceChildren(FS.h("strong", null, FS.t("home.darkAt", { when: whenLabel(windIndex) })), " " + H.nextWindowText(next, now));
+    // Timen i varselet vinduet begynner i.
+    var ahead = next ? W.hoursAhead(forecast.times, now).filter(function (a) { return Date.parse(forecast.times[a.index]) <= next.start; }).pop() : null;
+    nextButton.hidden = !ahead;
+    if (!ahead) return;
+    nextButton.setAttribute("data-hours", String(ahead.hours));
+    nextButton.textContent = FS.t("home.showWhen", { when: H.whenLabel(forecast, ahead.index, now) });
+  }
+  if (nextButton) {
+    nextButton.addEventListener("click", function () {
+      setTime(nextButton.getAttribute("data-hours"), true);
+      // Boksen er borte når tidspunktet ikke er mørkt: fokuset følger med til tidslinjen.
+      if (nextEl.hidden) rangeEl.focus({ preventScroll: true });
+    });
   }
 
   // Tidspunktet prognoselagene viser: timen valgt på tidslinjen, eller nå når vindvurderingen er av.
@@ -658,6 +694,9 @@
 
     // Steder uten prognose og uten nivå kommer sist. Med vind på sorteres hver gruppe etter vurdering,
     // ellers alfabetisk som fra bygget. Ved lik vurdering kommer hjemmeregionen først, det området kartet åpner over.
+    // Steder i mørket sorteres etter når de neste gang kan passe.
+    var at = assessments ? Date.parse(forecast.times[windIndex]) : 0, nextById = {};
+    var nextFor = function (s) { return s.id in nextById ? nextById[s.id] : (nextById[s.id] = H.nextWindow([s], at, siteWindows)); };
     var group = function (s) { return GROUP_ORDER[matchById[s.id]] || 0; };
     var visible = sites.filter(function (s) { return matchById[s.id] !== "no"; });
     visible.sort(function (a, b) {
@@ -665,6 +704,7 @@
       return group(a) - group(b) ||
         (ra ? RATINGS[ra.rating].order : 9) - (rb ? RATINGS[rb.rating].order : 9) ||
         (a.region === homeRegion ? 0 : 1) - (b.region === homeRegion ? 0 : 1) ||
+        (ra && rb && ra.rating === "dark" && rb.rating === "dark" ? H.compareWindows(nextFor(a), nextFor(b)) : 0) ||
         siteOrder[a.id] - siteOrder[b.id];
     });
     // Uten filtre eller søk vises de første LIST_LIMIT stedene (de best vurderte først), og «Vis alle 32» viser
@@ -737,9 +777,14 @@
       .map(function (s) { return s.id; }) : [];
     var sum = assessments ? summarize(assessments, scope) : null;
     // Når ingen passer på det valgte tidspunktet: når det neste vinduet er, så svaret er «når», ikke bare «ikke nå».
-    if (sum && sum.counts.ok + sum.counts.maybe === 0) sum.next = nextWindowText(scope, Date.parse(forecast.times[windIndex]));
+    var next = null;
+    if (sum && sum.counts.ok + sum.counts.maybe === 0) {
+      next = nextWindowAmong(scope, at);
+      sum.next = H.nextWindowText(next, Date.now());
+    }
     renderSummary(sum);
-    renderStatus(sum, shownText);
+    renderStatus(sum, shownText, next);
+    renderNextWindow(!!sum && H.mostlyDark(sum), next);
     renderTimeline(scope.length ? scope : sites.filter(function (s) { return matches(s, null, false, true) !== "no"; }).map(function (s) { return s.id; }));
     // Tomt resultat med forslag på: si hvorfor, ikke bare at ingen passer.
     noResultsEl.textContent = suggest && sum && sum.counts.ok + sum.counts.maybe === 0
@@ -943,10 +988,9 @@
   }
   var hourLabel = H.hourLabel;
   function windowChip(w) {
-    var end = W.osloParts(w.end).hour === 0 ? "24" : hourLabel(w.end);
     // «10–18 SV 3–5 (7)»: perioden, vanligste retning, middelvind fra–til og høyeste kast.
     var chip = domEl("span", "day-plan__time day-plan__time--" + w.rating);
-    chip.appendChild(domEl("strong", "", hourLabel(w.start) + "–" + end));
+    chip.appendChild(domEl("strong", "", H.windowHours(w)));
     var speed = w.min === w.max ? String(w.min) : w.min + "–" + w.max;
     chip.appendChild(domEl("span", "day-plan__wind", FS.DIRECTION_LABELS[w.dir] + " " + speed + (w.gust != null ? " (" + w.gust + ")" : "")));
     chip.title = RATINGS[w.rating].label + ": " + FS.t("dayPlan.windTitle", { dir: FS.DIRECTION_LABELS[w.dir], speed: speed, gust: w.gust != null ? w.gust : "?" });
