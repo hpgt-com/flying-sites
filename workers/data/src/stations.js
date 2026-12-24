@@ -3,13 +3,17 @@
 // (for eksempel "Holfuy 2.0"), når den er kjent, så målinger fra ulike stasjonstyper kan skilles. site: flystedet
 // stasjonen hører til (mappenavnet under src/sites/), når den har et. near: flysteder nær nok, og på omtrent samme
 // høyde, til at stasjonen sier noe om dem også ({ site, km }). Sidene deres viser den som en stasjon i nærheten, og
-// hvor godt varselet traff der, regnes ut mot den. API-nøkkelen er hemmeligheten HOLFUY_KEY i Cloudflare, aldri her.
+// hvor godt varselet traff der, regnes ut mot den. awayUntil: datoen (ÅÅÅÅ-MM-DD) en stasjon som er ute av drift av en kjent
+// grunn, ventes tilbake. Til da åpnes ingen sak om den, og bare nuller fra den vises ikke. Målingene vises av seg selv
+// når den er i gang igjen, og etter datoen gjelder de vanlige varslene, så feltet kan bli stående. API-nøkkelen er hemmeligheten HOLFUY_KEY i Cloudflare, aldri her.
 //
 // Klubbens nøkkel gir tilgang til HPGT Heia (490, på flystedet Heia) og Modellflystripa (820).
 export const HOLFUY_STATIONS = [
   // Starten på Hinnstein (558 moh) er 1,3 km fra stasjonen (472 moh).
-  { id: 490, site: "heia", near: [{ site: "hinnstein", km: 1.3 }] },
-  { id: 820 },
+  // Lavt batteri i mørketiden: sender igjen når sola lader det.
+  { id: 490, site: "heia", near: [{ site: "hinnstein", km: 1.3 }], awayUntil: "2027-03-01" },
+  // Tatt ned for vinteren, men sender fortsatt 0 m/s.
+  { id: 820, awayUntil: "2027-05-01" },
 ];
 
 // METs stasjoner (sources/frost.js) finner MET selv innenfor området til flystedene, så de står ikke her. En

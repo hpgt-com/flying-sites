@@ -3,7 +3,9 @@ name: Helsesjekk for datatjenesten
 # Sjekker datatjenesten utenfra én gang i timen (/v1/status.json, workers/data/src/health.js): at den svarer, at
 # hvert datasett er innenfor aldersgrensen, at sikkerhetskopien ikke henger etter, og at ingen kilde har feilet i et
 # døgn. Åpner en sak når noe er galt (en kommentar på den åpne når problemene endres), og lukker den når alt er i
-# orden igjen; kjøringen feiler så lenge det er problemer, så de vises i historikken under Actions også. GitHub kan
+# orden igjen; kjøringen feiler så lenge det er problemer, så de vises i historikken under Actions også. En av klubbens
+# værstasjoner som slutter å sende, eller der vindmåleren står på 0, får sin egen sak. Den gjør ikke kjøringen rød: en
+# stasjon kan være nede i ukevis om vinteren, og skal ikke skjule at noe annet svikter. GitHub kan
 # kjøre den sent, og det går fint for en sjekk som denne; GitHub slår også av tidsplanen etter 60 dager uten commit,
 # så en ekstern overvåking (se SECURITY.md) er den egentlige vakten. Kjører ingen kode fra prosjektet og trenger
 # ingen hemmeligheter.
@@ -76,3 +78,49 @@ jobs:
           fi
           # Kjøringen feiler, så problemet vises i historikken under Actions og i merket, ikke bare i saken.
           exit 1
+      - name: Sjekk værstasjonene
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STATUS_URL: https://data.hpgt.com/v1/status.json
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Svarer ikke tjenesten, har steget over allerede meldt det, og stasjonenes tilstand er ukjent.
+          if ! body=$(curl -fsS --max-time 30 --retry 2 "$STATUS_URL") || ! echo "$body" | jq -e '.stations | type == "array"' > /dev/null; then
+            echo "Ingen status for stasjonene."
+            exit 0
+          fi
+          # Én linje per stasjon: nummeret, og problemet (tomt når alt er i orden). Navnet kommer fra Holfuy, så det
+          # settes i backticks, med backticks og linjeskift fjernet. Nummeret må være et tall, siden det står i tittelen.
+          echo "$body" | jq -r '
+            def clean: gsub("[`\n\r\t]"; " ");
+            .stations[] | select(.id | type == "number")
+            | "\(.id)\t" + (if .problem == "silent" then "- `\(.name | clean)` sender ikke. Siste måling: \(.lastMeasured // "ingen de siste dagene")."
+                elif .problem == "wind" then "- `\(.name | clean)` sender, men vindmåleren har stått på 0 m/s siden \(.lastWind). Siden viser ikke vinden derfra så lenge."
+                else "" end)' > stations.tsv
+          while IFS=$'\t' read -r id problem; do
+            title="Værstasjonen $id trenger tilsyn"
+            n=$(gh issue list --state open --label bug --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+            if [ -z "$problem" ]; then
+              echo "$id: i orden."
+              if [ -n "$n" ]; then gh issue close "$n" --comment "Stasjonen måler igjen: $RUN_URL"; fi
+              continue
+            fi
+            echo "$problem"
+            if [ -z "$n" ]; then
+              gh issue create --title "$title" --label bug --body "Den timevise sjekken fant dette ($RUN_URL):
+
+          $problem
+
+          Hva som kan gjøres, står i docs/operations.md under «En av klubbens værstasjoner er stille». Saken lukkes av seg selv når stasjonen måler igjen."
+            else
+              # En kommentar bare når problemet har endret seg, som i steget over.
+              last=$(gh issue view "$n" --json body,comments --jq '[.body] + (.comments | map(.body)) | last' | grep '^- ' || true)
+              if [ "$last" != "$problem" ]; then
+                gh issue comment "$n" --body "Endret ($RUN_URL):
+
+          $problem"
+              fi
+            fi
+          done < stations.tsv
