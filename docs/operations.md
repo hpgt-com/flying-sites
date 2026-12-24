@@ -497,17 +497,20 @@ lenger peker dit.
 - **Flyaktivitet** (`workers/data/src/sources/flights.js`): hvert minutt spør datatjenesten OGN på samme måte og teller
   turene til paraglidere som ses fly (3 m/s over bakken, eller stiger eller synker 0,5 m/s, og aldri over 80 km/t: det
   er en bil med appen på). En tur teller for stedet nærmest der piloten først ble sett i lufta (innen 5 km), men først
-  når piloten er sett 50 m eller mer over bakken (en bil, en sykkel eller en tur til fots med appen på er aldri det;
-  til da venter turen med minuttene sine, og den droppes hvis piloten lander først; uten bakkens høyde teller den etter
-  tre kjøringer). En ny tur begynner når piloten har landet: står stille to kjøringer på rad, eller ikke er hørt på 15
-  minutter, og i begge tilfeller mindre enn 100 m over bakken der den sist ble sett. Bakkens høyde kommer fra
-  Kartverkets høydemodell (`ws.geonorge.no/hoydedata/v1/punkt`, ingen nøkkel), spurt bare for de få pilotene, i én
-  forespørsel per kjøring. Uten svar teller et stopp eller et opphold som landing, og et opphold på mer enn to timer
-  gjør det alltid. Dagens tilstand holder sporet og siste posisjon bare for piloter som er i lufta; de
-  slettes når piloten har landet. Bare summene per sted og dag beholdes (`flight_days` i lageret: turer, piloter, minutter, lengst fra start,
-  høyest). Dagens piloter skilles med en nøkkel laget med et tilfeldig salt for dagen (tilstanden `flights-today`), som
-  byttes ved første kjøring på en ny dag, så ingen enhets-id beholdes. Er noen i lufta ved midnatt, følges den gamle
-  dagen med saltet sitt til de har landet, så turen telles én gang, på dagen den startet. Serveres som `/v1/flights.json`, og vises på
+  når piloten er sett 50 m eller mer over bakken (en bil, en sykkel eller en tur til fots med appen på er aldri det; til
+  da venter turen med minuttene sine, og den droppes hvis piloten lander først; uten bakkens høyde teller den etter tre
+  kjøringer). En ny tur begynner når piloten har landet: står stille to kjøringer på rad, eller ikke er hørt på 15
+  minutter, og i begge tilfeller mindre enn 100 m over bakken der den sist ble sett. Det som ses mindre enn 20 m over
+  bakken (`LOW_M`), telles bare hvis piloten ses høyere igjen, så en gåtur eller kjøretur etter landing ikke gir flytid;
+  etter 15 minutter så lavt er turen slutt. En pilot med to enheter (app og vario) telles som to, fordi OGN ikke viser
+  at de hører sammen. Bakkens høyde kommer fra Kartverkets høydemodell (`ws.geonorge.no/hoydedata/v1/punkt`, ingen
+  nøkkel), spurt bare for pilotene som er på en tur, i én forespørsel per kjøring (høyst 50 punkter i hver). Uten svar
+  teller et stopp eller et opphold som landing, og et opphold på mer enn to timer gjør det alltid. Dagens tilstand
+  holder sporet og siste posisjon bare for piloter som er i lufta; de slettes når piloten har landet. Bare summene per
+  sted og dag beholdes (`flight_days` i lageret: turer, piloter, minutter, lengst fra start, høyest). Dagens piloter
+  skilles med en nøkkel laget med et tilfeldig salt for dagen (tilstanden `flights-today`), som byttes ved første
+  kjøring på en ny dag, så ingen enhets-id beholdes. Er noen i lufta ved midnatt, følges den gamle dagen med saltet sitt
+  til de har landet, så turen telles én gang, på dagen den startet. Serveres som `/v1/flights.json`, og vises på
   stedssiden og på /flyaktivitet/ (`activity.js`). Tellingen begynte da dette ble publisert (`flights-since`).
 - **Turloggen** (`flights` i lageret, `/v1/flight-log.json`): hver tur for seg også, når den er ferdig (landet, et
   opphold, eller oppryddingen etter to timer uten livstegn): stedet, start og slutt, minuttene, høyeste punkt, lengst

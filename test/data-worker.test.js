@@ -721,7 +721,7 @@ test("turer: høyt over bakken flyr fortsatt, etter et opphold eller i ro i vind
   // Uten bakkens høyde der piloten var, betyr et opphold landet, og etter MAX_GAP_MINUTES uansett høyde.
   flightsMod.observe(day, [air(4680 + 1200)], sites, NOW + (4680 + 1200) * 1000, 2, { "a:now": 400 });
   assert.deepEqual(day.pilots.a.flights, { heia: 3 });
-  assert.deepEqual(flightsMod.needsGround(day, [air(5880 + 3 * 3600)], NOW + (5880 + 3 * 3600) * 1000), [], "etter to timer spørres ikke høyden");
+  assert.deepEqual(flightsMod.needsGround(day, [air(5880 + 3 * 3600)], NOW + (5880 + 3 * 3600) * 1000), [["a:now", 68.80, 16.50]], "etter to timer spørres ikke høyden der den sist ble sett");
 
   const realFetch = globalThis.fetch;
   let asked = null;
@@ -849,6 +849,37 @@ test("turer: en tur slettes før den er 24 timer gammel, og summene blir ståend
   assert.equal(store.snaps["flight-log"].flights.length, 0);
   assert.deepEqual([...store.days.values()].map((d) => [d.day, d.site, d.flights, d.minutes]), [["2026-11-20", "heia", 1, 2]]);
   assert.equal(store.snaps.flights.sites.heia.flights, 1);
+});
+
+test("turer: lavt over bakken etter landing telles ikke, men lav flyging midt i turen gjør det", () => {
+  const sites = [{ id: "heia", lat: 68.80, lon: 16.50 }];
+  const fly = (heights) => {
+    const day = { day: "2026-11-14", pilots: {} };
+    heights.forEach((h, i) => {
+      const now = NOW + i * 60000;
+      const item = { key: "a", lat: 68.80 + i / 1000, lon: 16.50, alt: 400 + h, speed: 8, climb: 0, time: new Date(now).toISOString() };
+      flightsMod.observe(day, [item], sites, now, 1, { "a:now": 400 });
+    });
+    return day;
+  };
+  const kept = (day) => { flightsMod.sweep(day, Infinity); const [r] = flightsMod.dayRows(day); return [r.flights, r.minutes, day.finished.map((f) => [f.minutes, f.points.length])]; };
+  assert.deepEqual(kept(fly([200, 100, 60, 5, 0, -22])), [1, 3, [[3, 3]]], "tre minutter på bakken med appen på");
+  assert.deepEqual(kept(fly([200, 100, 10, 15, 80, 60])), [1, 6, [[6, 6]]], "lavt over ryggen, så opp igjen");
+  const drive = fly([200, 100, 60, ...Array(20).fill(3)]);
+  assert.equal(drive.finished.length, 1, "landet etter et kvarter lavt, selv om enheten fortsatt er i bevegelse");
+  assert.deepEqual(kept(drive), [1, 3, [[3, 3]]]);
+  assert.equal(flightsMod.dayRows(drive)[0].max_dist, 0.2, "kjøreturen etterpå gir ikke lengre avstand");
+});
+
+test("turer: høyden til bakken hentes for høyst 50 punkter om gangen", async () => {
+  const realFetch = globalThis.fetch, sizes = [];
+  globalThis.fetch = async (url) => { const n = JSON.parse(new URL(url).searchParams.get("punkter")).length; sizes.push(n); return Response.json({ punkter: Array(n).fill({ z: 5 }) }); };
+  try {
+    assert.equal(Object.keys(await flightsMod.groundAt(Array.from({ length: 60 }, (_, i) => [`p${i}`, 68, 16]))).length, 60);
+    assert.deepEqual(sizes, [50, 10]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("turer: posisjonene forsvinner etter 24 timer også når OGN er nede, også for en tur som ikke ble avsluttet", async () => {
