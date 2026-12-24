@@ -80,8 +80,10 @@ perspektiv gir: **for, mot eller for med et vilkår**, den viktigste grunnen, og
 - Kan alt ligge i Git? Det som må settes for hånd, må beskrives i `docs/operations.md`, og en ny hemmelighet, påkrevd
   sjekk, miljø eller vertsnavn trenger også en PR i hpgt-com/operations
   ([oversikten](../../../docs/operations.md#hva-ligger-i-git-og-hva-gjør-ikke)).
-- Hvordan oppdages det at det slutter å virke, og hvem må gjøre noe da?
-- Er data som ikke kan lages på nytt, med i sikkerhetskopien og gjenopprettingsøvelsen?
+- Hvordan oppdages det at det slutter å virke, og hvem må gjøre noe da? En status som er grønn når tjenesten svarer,
+  sier ikke at dataene kommer.
+- Er data som ikke kan lages på nytt, med i sikkerhetskopien, `recover.yml` og gjenopprettingsøvelsen? Er data som skal
+  slettes, holdt utenfor kopien? Kopien i Backblaze slettes aldri av seg selv.
 - Hva koster det i penger og i tid per måned?
 
 ### 3. La perspektivene utfordre hverandre
@@ -107,7 +109,7 @@ perspektiv gir: **for, mot eller for med et vilkår**, den viktigste grunnen, og
 
 Skal flere oppgaver prioriteres, sorter først på anbefalingen, så etter nytte for målet mot innsats: **S** (timer til en
 dag), **M** (noen dager), **L** (en uke eller mer), som i gjennomgangene. En oppgave som andre venter på, går foran dem.
-Slå sammen oppgaver som løser det samme problemet.
+Slå sammen oppgaver som løser det samme problemet, og stryk dem som bare trengs fordi en annen oppgave ikke er gjort.
 
 Svar i denne formen, og kutt det som ikke gjelder:
 
