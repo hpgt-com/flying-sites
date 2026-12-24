@@ -324,6 +324,11 @@ lenger peker dit.
   «Datatjenesten: data mangler eller er for gamle» (eller kommenterer på den åpne), og lukker den når alt er i orden
   igjen. GitHub kan kjøre den sent, så et problem kan bruke en time eller to på å vises. Kjør den nå: Actions → «Data
   service health» → «Run workflow».
+- Klubbens værstasjoner står under `stations` i statusen, med når de sist målte og sist målte vind. En stasjon som har
+  vært stille i 3 timer (`SILENT_HOURS` i `sources/holfuy.js`), eller der vindmåleren har stått på 0 m/s i 48 timer
+  (`WIND_HOURS`), får saken «Værstasjonen <nummer> trenger tilsyn», som lukkes når den måler igjen. Den endrer ikke
+  `"ok"` og gjør ikke kjøringen rød, siden selve tjenesten virker. Svarer ikke Holfuy, får ikke stasjonene skylden; det
+  vises som en feil i kilden.
 - Når den melder et problem: loggene ligger i Cloudflare (Workers → data → Observability), og en kilde som feiler,
   beholder feilen i statusen til den lykkes igjen. Vanlige årsaker er en kilde som er nede (MET, Holfuy, Frost,
   Open-Meteo), en utløpt hemmelighet, eller en av gratisplanens daglige grenser (nullstilles kl. 00:00 UTC):
@@ -773,6 +778,25 @@ Cloudflare-kontoen; ingenting krever en utviklermaskin, bortsett fra der `npm` e
 sidene viser dem med alderen, og vurderingen slås av når varselet er for gammelt (6 timer). Statusen
 (`/v1/status.json`) viser kildens siste feil; den timevise sjekken åpner en sak bare når kilden har feilet i et døgn,
 eller et datasett er over grensen sin.
+
+**En av klubbens værstasjoner er stille.** Saken «Værstasjonen <nummer> trenger tilsyn» sier når den sist målte. Se først
+på `https://holfuy.com/en/weather/<nummer>`: mangler målingene der også, ligger feilen i stasjonen, ikke i datatjenesten
+eller nøkkelen vår. Stasjonene går på batteri og solcelle. Om vinteren lades de lite, og da går de først i en sparemodus
+med ett livstegn i døgnet, og så i dyp dvale uten å sende noe
+([Holfuys FAQ](https://holfuy.com/en/faq)). De våkner av seg selv etter noen soldager, eller når batteriet lades.
+Logg inn på holfuy.com som eier av stasjonen og se på batterispenningen og de siste statusmeldingene:
+
+- Lav eller fallende spenning før den ble borte: batteriet er tomt. Vent på sola, eller lad det for hånd. Det skal
+  ikke lades når batteriet er kaldere enn 0 °C ([Holfuys håndbok](https://holfuy.com/manual)), så ta det med inn.
+- God spenning: sjekk SIM-kortet og abonnementet, og feilkoden på stasjonen (håndboken, «Error codes»).
+
+Er årsaken kjent, for eksempel lavt batteri i mørketiden eller en stasjon som er tatt ned for vinteren, settes
+`awayUntil: "ÅÅÅÅ-MM-DD"` på stasjonen i `workers/data/src/stations.js`. Da åpnes ingen sak før den datoen, og en stasjon som
+bare sender 0 m/s, vises uten målinger. Målingene kommer tilbake på siden av seg selv når den måler vind igjen. Er den
+fortsatt nede på datoen, åpnes saken som en påminnelse.
+
+Sender stasjonen, men vindmåleren står på 0, er den defekt, løs eller nediset. Siden viser ikke vinden derfra før den
+måler mer enn 0 igjen.
 
 **Tidsplanen har stoppet.** GitHub slår av tidsplanen i et offentlig repo etter 60 dager uten commit, og kjører den sent
 når det er travelt. Tegn: den månedlige luftroms-PR-en kom ikke, eller «Helsesjekk for datatjenesten» har ikke kjørt på
