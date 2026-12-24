@@ -173,7 +173,7 @@ p { margin: 0; }
 .site-menu__label { display: flex; align-items: center; gap: 6px; margin: 0 0 -8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .site-menu__label--links { padding-top: 12px; border-top: 1px solid var(--line); }
 .site-menu__links { display: grid; margin-top: -4px; }
-.site-menu__links a { min-height: 44px; display: flex; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; }
+.site-menu__links a { min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 600; text-decoration: none; }
 .site-menu__links a + a { border-top: 1px solid var(--line-soft); }
 .site-menu__icon { flex: none; color: var(--muted); }
 .site-menu__sub { margin-left: -4px; font-size: 13px; font-weight: 400; color: var(--muted); }
@@ -858,11 +858,11 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 }
 .site-page h2[id], .site-page h3[id], .site-page section[id], .map--site { scroll-margin-top: 72px; }
 /* Deler som kan foldes (punktene i kartet, detaljene i «Vinden nå – kan det passe?», høydeprofilen).
-   Overskriften er knappen. */
+   Overskriften er knappen. Tegnet leses ikke opp der nettleseren støtter det (/ ""), for tilstanden leses alt. */
 .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; cursor: pointer; list-style: none; }
 .fold > summary::-webkit-details-marker { display: none; }
-.fold > summary::after { content: "+"; font: 600 24px/1 var(--font-body); color: var(--muted); }
-.fold[open] > summary::after { content: "–"; }
+.fold > summary::after { content: "+"; content: "+" / ""; font: 600 24px/1 var(--font-body); color: var(--muted); }
+.fold[open] > summary::after { content: "–"; content: "–" / ""; }
 .fold > summary > h2, .fold > summary > h3, .fold > summary > h4 { margin: 0; }
 .launch-fold > summary > h4 { font: 600 16px var(--font-body); }
 .fold[open] { display: flex; flex-direction: column; gap: 12px; }
@@ -955,7 +955,8 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
-  touch-action: none;
+  /* Vannrett flytter punktet, loddrett ruller siden, så fingeren ikke blir fanget i grafen. */
+  touch-action: pan-y;
   cursor: ew-resize;
 }
 .profile__grid { stroke: var(--grid); }
@@ -1198,7 +1199,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 
 /* Mobil: handlingsfeltet nederst på skjermen. */
 .action-bar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1500; display: flex; gap: 8px;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 1500; display: flex; flex-wrap: wrap; gap: 8px;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line);
   box-shadow: 0 -4px 16px rgba(28, 43, 51, 0.08);
 }
@@ -1207,6 +1208,10 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
   font-weight: 700; text-decoration: none; color: var(--text); background: var(--card); border: 1px solid var(--rose-border);
 }
 .action-bar .action-bar__primary { flex: 1.4; color: var(--inverse-text); background: var(--inverse-bg); border-color: var(--inverse-bg); }
+/* Smale telefoner: bredden etter teksten, så «Veibeskrivelse» får luft. */
+@media (max-width: 400px) {
+  .action-bar a, .action-bar .action-bar__primary { flex: 1 1 auto; padding: 0 4px; font-size: 15px; }
+}
 @media (min-width: 800px) {
   .hero { margin: 0; border-radius: 22px; min-height: 380px; }
   .hero h1 { font-size: 64px; }
@@ -1214,6 +1219,10 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
   .hero__text { padding: 28px 28px; }
   .site-page__body .block:not(.block--notice) { padding: 24px; }
   .action-bar { left: 50%; right: auto; bottom: 16px; width: 520px; margin-left: -260px; border: 1px solid var(--line); border-radius: 16px; }
+}
+/* Telefon på tvers: feltet dekket navnet på stedet og en fjerdedel av skjermen. De samme lenkene står i Adkomst. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .action-bar { display: none; }
 }
 /* Desktop: veibeskrivelse og GPX ligger i Landing og adkomst, og kartet er på skjermen, så ingen handlingsfelt. */
 @media (min-width: 1024px) {
@@ -1900,7 +1909,8 @@ body.sheet-open { overflow: hidden; }
 .weather-card__verdict .rating-chip > span { width: 20px; height: 20px; font-size: 13px; }
 
 /* «Meld fra om endring» på stedssiden (report.js). */
-.report__form { display: grid; gap: 12px; margin-top: 8px; }
+/* minmax(0, …): Turnstile er 300 px bred, og skal ikke gjøre feltene bredere enn boksen på de minste skjermene. */
+.report__form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 8px; }
 .report__field { display: grid; gap: 4px; font-weight: 600; font-size: 14px; }
 .report__field select, .report__field textarea, .report__field input {
   width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: 400 16px/1.4 var(--font-body);
@@ -1913,7 +1923,7 @@ body.sheet-open { overflow: hidden; }
 .report__status { margin: 0; font-size: 14px; }
 .report__status:empty { display: none; }
 /* Bildene i «Meld fra» (report.js): ett kort per bilde med hva det viser, fotografen, personer og lov til å dele. */
-.report__images { display: grid; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.report__images { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .report__images legend { padding: 0 4px; font-weight: 600; font-size: 14px; }
 .report__images input[type="file"] { min-height: 44px; font-size: 14px; }
 .report__image-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -1999,7 +2009,7 @@ body.sheet-open { overflow: hidden; }
 .activity-day-swatch--6 { background: #90A4AE; } .activity-curve__day--6 { stroke: #6A808A; }
 .activity-day-swatch--7 { background: #FFB74D; } .activity-curve__day--7 { stroke: #D98E20; }
 .activity-log-map { height: 340px; border-radius: var(--radius); overflow: hidden; }
-.activity-curve { width: 100%; height: auto; display: block; cursor: crosshair; touch-action: none; }
+.activity-curve { width: 100%; height: auto; display: block; cursor: crosshair; touch-action: pan-y; }
 .activity-curve text { font-size: 11px; fill: var(--muted); }
 .activity-curve__grid { stroke: var(--line); }
 .activity-curve__area { fill: var(--fjord); fill-opacity: .15; }

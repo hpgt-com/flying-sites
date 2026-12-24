@@ -179,6 +179,14 @@ test("markøren viser vinden i hele m/s med et hakk for retningen, eller tempera
   assert.doesNotMatch(temp, /notch/);
 });
 
+test("en skjermleser får navnet og det markøren viser, ikke bare tallet", () => {
+  Object.assign(texts, { "stations.speed": "{speed} m/s", "stations.gust": ", kast {gust}", "stations.noData": "Ingen data" });
+  const heia = item({ source: "Holfuy" });
+  assert.equal(ST.markerLabel(heia, NOW, "wind"), `${heia.name}: SV 225° 4,4 m/s, kast 7,2`);
+  assert.equal(ST.markerLabel(item({ temperature: -2.4 }), NOW, "temp"), `${heia.name}: -2,4 °C`);
+  assert.equal(ST.markerLabel(item({ wind: null }), NOW, "wind"), `${heia.name}: Ingen data`);
+});
+
 test("hvor godt varselet traff: samler først, deretter middelvind, kast, retning og verste sektor", () => {
   Object.assign(texts, { "stations.vCollecting": "Samler {n}/{min}", "stations.vMean": "{days} d, {hours} t: {strength} ({mae})", "stations.vGust": "Kast {strength}",
     "stations.vDir": "Retning {pct} %", "stations.vSector": "Verst {dir} {v}", "stations.vStronger": "{v} sterkere", "stations.vWeaker": "{v} svakere", "stations.vAbout": "som varslet" });

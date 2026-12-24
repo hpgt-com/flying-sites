@@ -11,7 +11,7 @@ import { anchor, assess, hasWind, metTable, ratingChip, row, showsWind, stationL
 import { chart, scale } from "./stations/chart.js";
 import { card, sourceLine } from "./stations/card.js";
 import { watch } from "./stations/watch.js";
-import { addMapLayer, markerContent, thinned } from "./stations/map-layer.js";
+import { addMapLayer, markerContent, markerLabel, thinned } from "./stations/map-layer.js";
 import { loadVerification, nearOf, verifyBlock, verifyLines } from "./stations/verify.js";
 
 // Stedssiden: stasjonen på dette flystedet (item.site), ellers en i nærheten (item.near), som et kort med
@@ -50,6 +50,7 @@ globalThis.FlyingSitesStations = {
   SHOW_MINUTES: SHOW_MINUTES,
   thinned: thinned,
   markerContent: markerContent,
+  markerLabel: markerLabel,
   groups: groups,
   metTable: metTable,
   verifyLines: verifyLines,
