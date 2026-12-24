@@ -22,15 +22,15 @@ const HOME_POINTS = readSites().filter((s) => s.data.region === siteData.homeReg
 const MOBILE = { ...devices["Pixel 7"], colorScheme: "light" };
 
 // Stasjonene slik datatjenesten ga dem, flyttet til nå så ingen er for gamle til å vises.
-function stationsNow() {
+function stationsNow(now = Date.now()) {
   const d = JSON.parse(fs.readFileSync("test/fixtures/stations.json", "utf8"));
   const newest = Math.max(...d.items.map((i) => Date.parse(i.time ?? 0)));
-  const shift = (t) => new Date(Date.parse(t) + Date.now() - 60000 - newest).toISOString();
+  const shift = (t) => new Date(Date.parse(t) + now - 60000 - newest).toISOString();
   for (const i of d.items) {
     if (i.time) i.time = shift(i.time);
     for (const r of i.history) r[0] = shift(r[0]);
   }
-  return { ...d, fetched: new Date().toISOString() };
+  return { ...d, fetched: new Date(now).toISOString() };
 }
 
 // Tre paraglidere over Heia, med de nyeste posisjonene nå.
@@ -119,7 +119,7 @@ function windgramNow(at) {
 
 // Svarene utenfra: datatjenesten (stasjoner og piloter fra fixtures, resten som «ingen data ennå», så sidene bruker
 // det som er bygd inn, eller alt 503 når den er nede), Turnstile som en erstatning som godkjenner med en gang, og ikke noe mer.
-async function answer(context, origin, { down = false, reports = [], forecast = false, windgram = null } = {}) {
+async function answer(context, origin, { down = false, reports = [], forecast = false, windgram = null, now } = {}) {
   await context.route("**/*", async (route) => {
     const req = route.request();
     // Sammenlignes etter opphav, ikke som tekst: «https://data.hpgt.com.example» er en annen vert.
@@ -132,7 +132,7 @@ async function answer(context, origin, { down = false, reports = [], forecast = 
     }
     if (url.origin === DATA) {
       const path = url.pathname;
-      const body = down ? null : path === "/v1/stations.json" ? stationsNow() : path === "/v1/live.json" ? liveNow()
+      const body = down ? null : path === "/v1/stations.json" ? stationsNow(now) : path === "/v1/live.json" ? liveNow()
         : path === "/v1/forecast.json" && forecast ? (forecast === true ? forecastNow() : forecast) : path === "/v1/windgram.json" ? windgram : path === "/v1/grid.json" ? gridNow("grid") : path === "/v1/grid-wide.json" ? gridNow("grid-wide")
         : path === "/v1/flight-log.json" ? flightLogNow() : path === "/v1/flights.json" ? flightsNow() : null;
       return route.fulfill({ status: body ? 200 : 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body ?? { error: "no data yet" }) });
@@ -286,6 +286,33 @@ const scenarios = {
     if (!wg.light || !wg.dark) problems.push(`lys/natt: ${wg.light}/${wg.dark} timer`);
     if (!wg.clouds || wg.covered) problems.push(`${wg.covered} av ${wg.clouds} skyer dekker tall`);
     await context.close();
+    return [...problems, ...errors];
+  },
+
+  async "Stedssiden: «Vinden nå» tegnes også når målingene kommer før skriptet, som fra forsiden (24.12.2026)"(browser, origin) {
+    const problems = [], errors = [];
+    // En mørk kveld og midt på dagen om sommeren: begge har flyvinduer i varselet, som tegnes ulikt.
+    for (const at of [darkEvening(), Date.UTC(new Date().getUTCFullYear() + 1, 6, 10, 10)]) {
+      const hour = new Date(at).toISOString(), forecast = forecastNow(at, 45);
+      const context = await browser.newContext(MOBILE);
+      await answer(context, origin, { forecast, now: at });
+      // Varselet bygd inn i siden, som i drift, og skriptet etter at målingene er kommet.
+      await context.route(`${origin}/flysteder/heia/`, async (route) => {
+        const res = await route.fetch();
+        const html = (await res.text()).replace(/(<script type="application\/json" id="site-wind-data">)(.*?)(<\/script>)/s, (m, a, json, b) =>
+          a + JSON.stringify({ ...JSON.parse(json), fetched: forecast.fetched, updated: forecast.updated, times: forecast.times, series: forecast.sites.heia }) + b);
+        return route.fulfill({ response: res, body: html });
+      });
+      const page = await context.newPage();
+      const measured = page.waitForResponse((r) => r.url().includes("/v1/stations.json"));
+      await context.route("**/assets/js/site-wind.js*", async (route) => { await measured; await new Promise((ok) => setTimeout(ok, 300)); return route.continue(); });
+      watchErrors(page, errors);
+      await page.clock.install({ time: at + 60000 });
+      await page.goto(`${origin}/flysteder/heia/`, { waitUntil: "load" });
+      await page.locator("#hour-cards li").first().waitFor({ timeout: 5000 }).catch(() => problems.push(`${hour}: timekortene ble ikke tegnet`));
+      if (!(await page.locator("#site-wind").isVisible())) problems.push(`${hour}: «Vinden nå» er tom`);
+      await context.close();
+    }
     return [...problems, ...errors];
   },
 
