@@ -51,7 +51,7 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   forkastes. Bare `POST` (andre får 405), bare `application/csp-report` og `application/reports+json` (andre får 415),
   innholdet leses fra strømmen opp til 16 KB uansett hva `Content-Length` sier (413 over det), høyst 20 rapporter per
   forespørsel og 30 forespørsler i minuttet fra én adresse (Cloudflares rate limit-binding `CSP_LIMIT`, telt under en
-  hash av adressen).
+  hash av adressen, et /64-nett for IPv6).
 - «Meld fra om endring» (`POST /v1/report`, `workers/data/src/report.js`) tar bare imot forespørsler fra
   `https://flysteder.hpgt.com`, sjekker hver av dem med Turnstile, godtar bare kjente steder og typer og 10–1000
   tegn, og lager høyst 50 saker om dagen og 3 fra én adresse. Svaret fra Turnstile må gjelde `flysteder.hpgt.com`,
@@ -148,8 +148,9 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   (`REPORT_IMAGE_VIEWERS`) sjekket i Workeren. Workeren fjerner metadata også mellom skanningene og etter slutten av
   bildet, leser innholdet med en grense, og `REPORT_LIMIT` begrenser forespørsler per adresse (et /64 for IPv6) før
   Turnstile. Tjenesten serverer bare offentlige data: varsel, målt vind, høydevind, hvor godt varselet traff,
-  flyaktivitet som summer per sted og dag, og piloter i lufta fra Open Glider Network (sporene deres de siste 10
-  minuttene bare i minnet). For å telle dagens flyturer tar den vare på, til neste dag, et tilfeldig salt, en hash
+  flyaktivitet som summer per sted og dag, turloggen (hver tur med tider og posisjoner under en tilfeldig id, uten enhet
+  eller navn, lagret i 120 dager), og piloter i lufta fra Open Glider Network (sporene deres de siste 10 minuttene bare
+  i minnet). For å telle dagens flyturer tar den vare på, til neste dag, et tilfeldig salt, en hash
   per enhet og hver pilots siste posisjon i lufta, og spør Kartverket om terrenghøyden der; ingenting som navngir en
   enhet eller pilot, lagres lenger. Værarkivet er en privat bøtte i R2 (`hpgt-data-archive`), som bare tjenesten
   skriver til; lesetilgang for rapporter er et eget R2-token med bare lesetilgang.
@@ -161,7 +162,8 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   regionene og reglene for stedsfilene (`lib/site-rules.js`), godtar bare forespørsler fra sitt eget opphav (CSRF), og
   setter tekst fra brukeren i kodeblokker i PR-en. PR-en viser navnet personen er lagt inn med, aldri e-postadressen.
   Opplastede bilder godtas bare som JPEG på høyst 2560 px og 2 MB (høyst 3 per forslag, og forespørselen avvises over
-  7 MB), og Workeren fjerner all metadata, også GPS, før bildet legges i PR-en.
+  7 MB), og Workeren fjerner all metadata, også GPS, mellom skanningene og etter slutten av bildet (`lib/jpeg.js`), før
+  bildet legges i PR-en. HTML i tekstene om stedene vises som tekst (`eleventy.config.js`, `lib/translations.js`).
   Sidene har streng CSP med Trusted Types (`workers/editor/public/_headers`). Publiseringen bruker
   `CLOUDFLARE_EDITOR_TOKEN`, som bare kan publisere den Workeren.
 - Den månedlige gjenopprettingsøvelsen og hentingen i «Gjenoppretting» bruker miljøet `backup-read`, med en B2-nøkkel
