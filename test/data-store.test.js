@@ -86,6 +86,19 @@ test("cache: når lageret feiler, serveres siste gode svar som reserve, merket o
   }
 });
 
+test("cache: turene med posisjoner sendes ut uten dem som er eldre enn 24 timer, og uten reserve", async () => {
+  const svc = service(), cache = fakeCache();
+  const hoursAgo = (h) => new Date(Date.now() - h * 3600000).toISOString();
+  svc.store.putSnapshot("flight-log", JSON.stringify({ dataset: "flight-log", flights: [{ id: "ny", start: hoursAgo(1) }, { id: "gammel", start: hoursAgo(25) }] }));
+  await withCache(cache, async () => {
+    const waits = [];
+    const res = await worker.fetch(new Request("https://data.test/v1/flight-log.json"), svc.env, { waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits);
+    assert.deepEqual((await res.json()).flights.map((f) => f.id), ["ny"]);
+    assert.deepEqual([...cache.entries.keys()], ["https://data.test/v1/flight-log.json"]);
+  });
+});
+
 test("cache: «ingen data ennå» og ukjente stier caches ikke", async () => {
   const svc = service();
   await withCache(fakeCache(), async () => {
@@ -101,10 +114,10 @@ test("sikkerhetskopi: hver tabell til R2 per dag og som latest, filen fra 90 dag
   svc.store.putVerifyHours([{ site: "heia", station: "490", time: "2026-10-19T10:00:00.000Z", f_dir: 230, f_speed: 5, f_gust: 9, m_dir: 225, m_speed: 4, m_gust: 7, n: 6 }]);
   svc.archive.files.set(`backup/flight_days/${expiredDay("2026-10-19")}.json`, "old");
   const out = await svc.store.backup("2026-10-19");
-  assert.deepEqual(out.rows, { flight_days: 1, verify_hours: 1, flights: 0 });
+  assert.deepEqual(out.rows, { flight_days: 1, verify_hours: 1 });
   assert.equal(expiredDay("2026-10-19"), "2026-07-21");
   assert.ok(!svc.archive.files.has("backup/flight_days/2026-07-21.json"));
-  for (const t of ["flight_days", "verify_hours", "flights"]) {
+  for (const t of ["flight_days", "verify_hours"]) {
     assert.equal(svc.archive.files.get(`backup/${t}/2026-10-19.json`), svc.archive.files.get(`backup/${t}/latest.json`));
   }
   assert.deepEqual(backupRows(svc.archive.files.get("backup/flight_days/latest.json"), "flight_days"), [["2026-10-18", "heia", 4, 3, 120, 3.1, 950]]);
@@ -117,16 +130,16 @@ test("gjenoppretting: et nytt, tomt lager leser inn siste sikkerhetskopi én gan
     { day: "2026-10-19", site: "heia", flights: 1, pilots: 1, minutes: 20, max_dist: 1, max_alt: 600 },
   ]);
   const out = await old.store.backup("2026-10-19");
-  assert.deepEqual(out, { day: "2026-10-19", rows: { flight_days: 2, verify_hours: 0, flights: 0 } });
+  assert.deepEqual(out, { day: "2026-10-19", rows: { flight_days: 2, verify_hours: 0 } });
   const fresh = service();
   fresh.archive.files = old.archive.files;
   Object.assign(fresh.archive, { get: old.archive.get, put: old.archive.put, delete: old.archive.delete });
   // Skrevet etter at lageret gikk tapt: nyere enn sikkerhetskopiens rad for samme dag, så den blir stående.
   fresh.store.putFlightDays([{ day: "2026-10-19", site: "heia", flights: 2, pilots: 2, minutes: 45, max_dist: 2, max_alt: 700 }]);
   const at = Date.parse("2026-10-20T08:00:00Z");
-  assert.deepEqual(await fresh.store.restore(at), { flight_days: 2, verify_hours: 0, flights: 0 });
+  assert.deepEqual(await fresh.store.restore(at), { flight_days: 2, verify_hours: 0 });
   assert.deepEqual(fresh.store.flightDays().map((r) => [r.day, r.flights]), [["2026-10-18", 4], ["2026-10-19", 2]]);
-  assert.deepEqual(fresh.store.getState("restore"), { at: "2026-10-20T08:00:00.000Z", rows: { flight_days: 2, verify_hours: 0, flights: 0 } });
+  assert.deepEqual(fresh.store.getState("restore"), { at: "2026-10-20T08:00:00.000Z", rows: { flight_days: 2, verify_hours: 0 } });
   // Når det er gjort, leser det aldri inn igjen, og det gjør heller ikke den nattlige sikkerhetskopien.
   assert.equal(await fresh.store.restore(at + 60000), null);
   assert.equal("restored" in (await fresh.store.backup("2026-10-21")), false);
@@ -323,23 +336,21 @@ test("en feil i lageret gir JSON 503 med CORS-hodene, aldri Cloudflares feilside
   }
 });
 
-test("turer: hver tur lagres med posisjonene, listes nyeste først fra en dag, ryddes etter alder (og de som ikke telles), sikkerhetskopieres", async () => {
+test("turer: hver tur lagres med posisjonene, listes nyeste først, slettes etter alder og sikkerhetskopieres ikke", async () => {
   const svc = service();
-  const f = (id, day, start, counted) => ({ id, day, site: "heia", start, end: start.replace("T10", "T11"), minutes: 60, max_alt: 1200, max_dist: 5.3, max_speed: 12.5, counted, points: [[start, 68.8, 16.5, 500, 8, 1.2]] });
-  svc.store.putFlight(f("a1", "2026-10-18", "2026-10-18T10:00:00.000Z", 1));
-  svc.store.putFlight(f("b2", "2026-10-19", "2026-10-19T10:00:00.000Z", 0));
-  svc.store.putFlight(f("c3", "2026-06-01", "2026-06-01T10:00:00.000Z", 1));
-  svc.store.putFlight(f("d4", "2026-10-01", "2026-10-01T10:00:00.000Z", 0));
-  const rows = svc.store.flightsSince("2026-09-19");
-  assert.deepEqual(rows.map((r) => r.id), ["b2", "a1", "d4"]);
+  const f = (id, day, start) => ({ id, day, site: "heia", start, end: start.replace("T10", "T11"), minutes: 60, max_alt: 1200, max_dist: 5.3, max_speed: 12.5, counted: 1, points: [[start, 68.8, 16.5, 500, 8, 1.2]] });
+  svc.store.putFlight(f("a1", "2026-10-18", "2026-10-18T10:00:00.000Z"));
+  svc.store.putFlight(f("b2", "2026-10-19", "2026-10-19T10:00:00.000Z"));
+  svc.store.putFlight(f("c3", "2026-06-01", "2026-06-01T10:00:00.000Z"));
+  const rows = svc.store.flightsSince("2026-10-18T10:00:00.000Z");
+  assert.deepEqual(rows.map((r) => r.id), ["b2", "a1"]);
   assert.deepEqual(JSON.parse(rows[1].points), [["2026-10-18T10:00:00.000Z", 68.8, 16.5, 500, 8, 1.2]]);
-  assert.equal(rows[1].counted, 1);
-  svc.store.pruneFlights("2026-06-22");
-  assert.deepEqual(svc.store.flightsSince("2000-01-01").map((r) => r.id), ["a1"], "gamle turer og alle som ikke telles, forsvinner");
-  assert.equal((await svc.store.backup("2026-10-19")).rows.flights, 1);
-  const fresh = service();
-  fresh.archive.files = svc.archive.files;
-  Object.assign(fresh.archive, { get: svc.archive.get, put: svc.archive.put, delete: svc.archive.delete });
-  assert.deepEqual(await fresh.store.restore(Date.parse("2026-10-20T08:00:00Z")), { flight_days: 0, verify_hours: 0, flights: 1 });
-  assert.equal(fresh.store.flightsSince("2000-01-01").length, 1);
+  assert.equal(svc.store.pruneFlights("2026-10-19T00:00:00.000Z"), 2);
+  assert.equal(svc.store.pruneFlights("2026-10-19T00:00:00.000Z"), 0);
+  assert.deepEqual(svc.store.flightsSince("2000-01-01").map((r) => r.id), ["b2"]);
+  // Kopiene fra før turene ble holdt utenfor, slettes fra arkivet; de andre tabellene røres ikke.
+  for (const name of ["2026-10-18", "latest"]) svc.archive.files.set(`backup/flights/${name}.json`, "gammel");
+  assert.deepEqual((await svc.store.backup("2026-10-19")).rows, { flight_days: 0, verify_hours: 0 });
+  assert.deepEqual([...svc.archive.files.keys()].filter((k) => k.startsWith("backup/")).sort(),
+    ["backup/flight_days/2026-10-19.json", "backup/flight_days/latest.json", "backup/verify_hours/2026-10-19.json", "backup/verify_hours/latest.json"]);
 });

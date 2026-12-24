@@ -95,7 +95,7 @@ jobs:
         # Siste sikkerhetskopi av hver tabell leses tilbake fra kopien (ikke fra R2), så det som sjekkes, er det en
         # gjenoppretting ville brukt.
         run: |
-          for t in flight_days verify_hours flights; do
+          for t in flight_days verify_hours; do
             rclone copyto "b2:$B2_BUCKET/archive/backup/$t/latest.json" "copy/$t/latest.json" || true
           done
           node scripts/check-backup.mjs copy
