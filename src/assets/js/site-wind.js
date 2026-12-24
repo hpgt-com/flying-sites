@@ -52,6 +52,13 @@
     return ["span", W.sunText(W.osloParts(now).date, data.site.lat, data.site.lon), "site-wind__sun"];
   }
 
+  // Når det er mørkt: når det neste gang kan passe etter varselet, som på forsiden (wind.js dayWindows).
+  function nextWindow(now) {
+    var days = W.dayWindows(forecast, data.site, data.rules, data.site.lat, data.site.lon);
+    var next = Object.keys(days).sort().reduce(function (all, date) { return all.concat(days[date]); }, []).filter(function (w) { return w.start > now; })[0];
+    return ["strong", next ? FS.t("wind.nextWindow", { window: windowLabel(next) }) : FS.t("wind.noWindows")];
+  }
+
   function render() {
     var now = Date.now();
     // Ikke noe varsel ennå: det hentes, eller, når datatjenesten ikke svarte, det samme som et for gammelt varsel.
@@ -89,6 +96,10 @@
         ["span", reasons + FS.t("wind.basedOnMeasured", { forecast: text }) + " " + FS.t("wind.roughMeasured")],
         sun(now),
       ]);
+      return;
+    }
+    if (rating.rating === "dark") {
+      show("dark", [W.RATINGS.dark.label, nextWindow(now), ["span", fcLine + ". " + reasons + FS.t("wind.roughNote")], sun(now)]);
       return;
     }
     show(rating.rating, [
@@ -206,17 +217,19 @@
 
   // Periodene i dagslys de neste to dagene som kan passe («Kan passe» eller «Usikkert»), som merker.
   var windowsEl = document.getElementById("wind-windows");
+  var dayName = new Intl.DateTimeFormat(FS.lang === "en" ? "en-GB" : "nb-NO", { weekday: "short", timeZone: "Europe/Oslo" });
+  function windowLabel(w) {
+    return FS.t("wind.window", {
+      day: dayName.format(w.start), from: W.formatClock(w.start), to: W.formatClock(w.end), rating: W.RATINGS[w.rating].label.toLowerCase(),
+    });
+  }
   function renderWindows() {
     if (!windowsEl) return;
     var days = W.dayWindows(forecast, data.site, data.rules, data.site.lat, data.site.lon);
-    var dayName = new Intl.DateTimeFormat(FS.lang === "en" ? "en-GB" : "nb-NO", { weekday: "short", timeZone: "Europe/Oslo" });
     var items = [];
     Object.keys(days).sort().slice(0, 2).forEach(function (date) {
       days[date].forEach(function (w) {
-        var li = make("li", "wind-windows__item wind-windows--" + w.rating, FS.t("wind.window", {
-          day: dayName.format(w.start), from: W.formatClock(w.start), to: W.formatClock(w.end), rating: W.RATINGS[w.rating].label.toLowerCase(),
-        }));
-        items.push(li);
+        items.push(make("li", "wind-windows__item wind-windows--" + w.rating, windowLabel(w)));
       });
     });
     if (!items.length) items.push(make("li", "wind-windows__none", FS.t("wind.noWindows")));

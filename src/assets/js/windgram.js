@@ -4,7 +4,10 @@
 // (workers/data/src/sources/windgram.js) hver halvtime, og det erstatter det bygde når det er nyere.
 // Tegnet som SVG: høydene i målestokk i meter fra like under bakken, hver celle farget etter stedets vindregler
 // (under minimum blek, passende grønn, nær grensen gul, over rød) med en pil for hvor vinden blåser og
-// farten. Termikken er en strek: heltrukket opp til skybasen (det en pilot kan bruke), stiplet over (i sky).
+// farten. Til venstre i hver time står en smal søyle for grenselaget, omtrent hvor høyt termikken går: sterk opp til
+// skybasen (det en pilot kan bruke), blek over (i sky), og skybasen som en liten sky. De har sin egen plass, så de
+// aldri dekker tallene. Et bånd over timene er gult i lyset og blått om natta (wind.js isNight, som ellers på siden),
+// og rutene er blekere om natta. Terrenget opp til starten er tegnet ved høydeaksen.
 // Høydeaksen og radnavnene blir stående til venstre mens timene ruller sidelengs, på mobil og på bred skjerm
 // likt. Bygges bare med DOM-metoder, ingenting fra dataene tolkes som HTML. Seksjonen er skjult til det finnes
 // et rutenett. Eksponert som window.FlyingSitesWindgram (de rene hjelperne). Testet i test/windgram.test.js.
@@ -12,11 +15,12 @@
   "use strict";
 
   var NS = "http://www.w3.org/2000/svg";
-  var CW = 34, TOP = 14, BOT = 290, MTOP = 2600, AXIS_W = 66;
+  // GUTTER: plassen til søylen for grenselaget og skybasen til venstre i hver time.
+  var CW = 44, GUTTER = 11, TOP = 14, BOT = 290, MTOP = 2600, AXIS_W = 66;
   // Det eldste rutenettet som tegnes (datatjenesten fornyer det omtrent hver halvtime, byggets kan være eldre).
   var MAX_AGE_MS = 12 * 3600000;
   // Radene under rutenettet (y i tegningen).
-  var Y = { hour: BOT + 16, day: BOT + 30, launch: BOT + 40, gust: BOT + 80, thermal: BOT + 110, clouds: BOT + 140, rain: BOT + 184, end: BOT + 222 };
+  var Y = { light: BOT + 5, hour: BOT + 24, day: BOT + 39, launch: BOT + 48, gust: BOT + 88, thermal: BOT + 118, clouds: BOT + 148, rain: BOT + 192, end: BOT + 230 };
   var CLOUD = "M-8,3 C-11,3 -11,-3 -7,-3 C-6,-7 0,-8 2,-4 C6,-6 10,-2 7,1 C9,3 7,4 6,3 Z";
   var ARROW = "M0,-5.5 L4,3.5 L0,1.3 L-4,3.5 Z";
 
@@ -68,13 +72,9 @@
     var rules = page.rules;
     var t = function (key, vars) { return FS.t("windgram." + key, vars); };
     var num = function (v, d) { return FS.formatNumber(v, d || 0); };
-    var sun = {};
-    function isNight(ms) {
-      var date = W.osloParts(ms).date;
-      var s = sun[date] || (sun[date] = W.sunTimes(date, page.lat, page.lon));
-      if (s.polar) return s.polar === "night";
-      return ms < s.rise || ms > s.set;
-    }
+    // En time er natt når hele timen er det, som i vurderingen.
+    function isNight(ms) { return W.isNight(ms, 3600000, page.lat, page.lon); }
+    var dayName = new Intl.DateTimeFormat(FS.lang === "nb" ? "nb-NO" : "en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/Oslo" });
 
     // Tegner rutenettet og radene. false når det ikke er noen timer igjen.
     // fetched: når rutenettet ble hentet. Et rutenett eldre enn MAX_AGE_MS, eller hentet fram i tid, tegnes ikke, og
@@ -100,9 +100,13 @@
 
       // Aksen til venstre: høyder, starten og navnene på radene.
       var axis = svg("svg", { class: "windgram__axis", width: AXIS_W, height: Y.end, viewBox: "0 0 " + AXIS_W + " " + Y.end, "aria-hidden": "true" });
+      // Terrenget: en rygg opp til starten, som går over i bakken i tegningen.
+      if (launch != null) svg("path", { d: "M0," + BOT + " L" + [[0, 0.25], [14, 0.4], [24, 0.35], [40, 0.7], [50, 0.75], [AXIS_W, 1]].map(function (p) {
+        return p[0] + "," + (BOT - (BOT - y(launch)) * p[1]).toFixed(1);
+      }).join(" L") + " V" + BOT + " Z", class: "windgram__ground" }, axis);
       text(axis, AXIS_W - 4, 10, t("masl"), "windgram__muted", "end");
       for (var m = Math.ceil((ground + 50) / 500) * 500; m <= top - 100; m += 500) text(axis, AXIS_W - 4, y(m) + 4, m, "windgram__muted", "end");
-      if (launch != null) text(axis, AXIS_W - 4, y(launch) + 4, t("launchShort"), "windgram__strong", "end");
+      if (launch != null) text(axis, AXIS_W - 4, y(launch) - 4, t("launchShort"), "windgram__strong", "end");
       [["atLaunch", Y.launch + 20, "windgram__strong"], ["gust", Y.gust + 15], ["thermal", Y.thermal + 15], ["cloudsHigh", Y.clouds + 9, "windgram__small"],
         ["cloudsMid", Y.clouds + 21, "windgram__small"], ["cloudsLow", Y.clouds + 33, "windgram__small"], ["rain", Y.rain + 19]].forEach(function (r) {
         text(axis, AXIS_W - 4, r[1], t(r[0]), r[2] || "windgram__label", "end");
@@ -110,9 +114,8 @@
 
       var chart = svg("svg", { class: "windgram__svg", width: width, height: Y.end, viewBox: "0 0 " + width + " " + Y.end, role: "img", "aria-label": t("chartLabel") });
       for (m = Math.ceil((ground + 50) / 500) * 500; m <= top - 100; m += 500) svg("line", { x1: 0, x2: width, y1: y(m), y2: y(m), class: "windgram__grid" }, chart);
-      var blhLine = [], usableLine = [];
       cols.forEach(function (i, j) {
-        var x = 2 + j * CW, mid = x + CW / 2, night = isNight(data.times[i]);
+        var x = 2 + j * CW, cx = x + GUTTER, cw = CW - GUTTER - 1, mid = cx + cw / 2, night = isNight(data.times[i]);
         var g = svg("g", {}, chart);
         // Hver celle i rutenettet.
         rows.forEach(function (row, n) {
@@ -120,74 +123,79 @@
           if (!c) return;
           var lo = n === 0 ? ground : (rows[n - 1].h + row.h) / 2, up = n + 1 < rows.length ? (row.h + rows[n + 1].h) / 2 : top;
           var yt = y(up), yb = y(lo), cls = speedClass(c[1], rules);
-          svg("rect", { x: x + 1, y: yt + 1, width: CW - 2, height: Math.max(1, yb - yt - 2), rx: 3, class: "windgram__cell windgram--" + cls }, g);
+          svg("rect", { x: cx, y: yt + 1, width: cw, height: Math.max(1, yb - yt - 2), rx: 3, class: "windgram__cell windgram--" + cls + (night ? " windgram__cell--night" : "") }, g);
           if (yb - yt >= 24 && n > 0) {
             var yc = (yt + yb) / 2;
             svg("path", { d: ARROW, transform: "translate(" + mid + "," + (yc - 4) + ") rotate(" + ((Number(c[0]) + 180) % 360) + ")", class: "windgram__arrow" }, g);
             text(g, mid, yc + 10, Math.round(c[1]), "windgram__value", "middle");
           }
         });
-        if (night) svg("rect", { x: x, y: TOP, width: CW, height: BOT - TOP, class: "windgram__night" }, g);
-        // Termikken: grenselaget, og det en pilot kan bruke av det.
+        svg("rect", { x: x, y: Y.light, width: CW, height: 4, class: night ? "windgram__dark" : "windgram__light" }, g);
+        // Termikken: en søyle fra bakken gjennom grenselaget, sterk så langt en pilot kan bruke den.
         var th = usableThermal(data.blh[i], data.cloudBase[i], launch);
-        if (th) { blhLine.push(mid + "," + y(Math.min(data.blh[i], top))); usableLine.push(mid + "," + y(Math.min(th.top, top))); }
+        var column = function (from, to, cls) {
+          var yt = y(Math.min(to, top)), h = y(from) - yt;
+          if (h > 0) svg("rect", { x: x + 3, y: yt, width: 5, height: h, rx: Math.min(2, h / 2), class: cls }, g);
+        };
+        if (th) {
+          if (th.capped) column(Math.max(th.top, ground), data.blh[i], "windgram__incloud");
+          column(ground, th.top, "windgram__thermal");
+        }
         var cb = data.cloudBase[i];
-        if (cb != null && cb > base && cb < top) svg("path", { d: CLOUD, transform: "translate(" + mid + "," + y(cb) + ")", class: "windgram__cloudbase" }, g);
+        if (cb != null && cb > base && cb < top) svg("path", { d: CLOUD, transform: "translate(" + (x + 5.5) + "," + y(cb) + ") scale(0.55)", class: "windgram__cloudbase" }, g);
         // Timen, og dagen ved første time og ved midnatt.
         var parts = W.osloParts(data.times[i]);
-        text(g, mid, Y.hour, parts.hour, night ? "windgram__muted" : "windgram__strong", "middle");
-        if (j === 0 || parts.hour === "00") {
-          text(g, x + 3, Y.day, parts.date === W.osloParts(now).date ? t("today") : parts.date.slice(8, 10) + "." + parts.date.slice(5, 7) + ".", "windgram__muted");
+        text(g, mid, Y.hour, (parts.hour < 10 ? "0" : "") + parts.hour, night ? "windgram__muted" : "windgram__strong", "middle");
+        if (j === 0 || parts.hour === 0) {
+          text(g, j ? x + 5 : cx, Y.day, parts.date === W.osloParts(now).date ? t("today") : dayName.format(data.times[i]), "windgram__strong");
           if (j > 0) svg("line", { x1: x, x2: x, y1: TOP, y2: Y.end - 4, class: "windgram__midnight" }, g);
         }
         // Ved starten: farge, pil og fart.
         var lw = launchK >= 0 ? data.cells[i][launchK] : null;
         if (lw) {
-          svg("rect", { x: x + 2, y: Y.launch, width: CW - 4, height: 32, rx: 6, class: "windgram__cell windgram--" + speedClass(lw[1], rules) }, g);
+          svg("rect", { x: cx, y: Y.launch, width: cw, height: 32, rx: 6, class: "windgram__cell windgram--" + speedClass(lw[1], rules) + (night ? " windgram__cell--night" : "") }, g);
           svg("path", { d: ARROW, transform: "translate(" + mid + "," + (Y.launch + 10) + ") rotate(" + ((Number(lw[0]) + 180) % 360) + ")", class: "windgram__arrow" }, g);
           text(g, mid, Y.launch + 27, Math.round(lw[1]), "windgram__value windgram__strong", "middle");
         }
         // Kastene nær bakken.
         var gust = data.gust && data.gust[i];
         if (gust != null) {
-          svg("rect", { x: x + 2, y: Y.gust, width: CW - 4, height: 22, rx: 6, class: "windgram__pill windgram__pill--" + gustClass(gust, rules) }, g);
+          svg("rect", { x: cx, y: Y.gust, width: cw, height: 22, rx: 6, class: "windgram__pill windgram__pill--" + gustClass(gust, rules) }, g);
           text(g, mid, Y.gust + 15, Math.round(gust), "windgram__value windgram__strong", "middle");
         }
         // Termikken over starten, på gult like sterkt som sola.
-        svg("rect", { x: x + 2, y: Y.thermal, width: CW - 4, height: 22, rx: 6, class: "windgram__pill" }, g);
+        svg("rect", { x: cx, y: Y.thermal, width: cw, height: 22, rx: 6, class: "windgram__pill" }, g);
         var sw = data.sun && data.sun[i];
-        if (sw) svg("rect", { x: x + 2, y: Y.thermal, width: CW - 4, height: 22, rx: 6, class: "windgram__sun", "fill-opacity": Math.min(1, sw / 250).toFixed(2) }, g);
+        if (sw) svg("rect", { x: cx, y: Y.thermal, width: cw, height: 22, rx: 6, class: "windgram__sun", "fill-opacity": Math.min(1, sw / 250).toFixed(2) }, g);
         var over = th && th.over != null && th.over >= 100;
         text(g, mid, Y.thermal + 15, over ? th.masl : "–", "windgram__small windgram__strong", "middle");
-        if (over && th.capped) svg("path", { d: CLOUD, transform: "translate(" + (x + 27) + "," + (Y.thermal + 3) + ") scale(0.4)", class: "windgram__cloudbase" }, g);
+        if (over && th.capped) svg("path", { d: CLOUD, transform: "translate(" + (cx + cw - 6) + "," + (Y.thermal + 3) + ") scale(0.4)", class: "windgram__cloudbase" }, g);
         // Skyene i tre lag, mørkere for mer.
         var cl = (data.clouds && data.clouds[i]) || [];
         [2, 1, 0].forEach(function (layer, n) {
-          svg("rect", { x: x + 2, y: Y.clouds + n * 12, width: CW - 4, height: 10, rx: 2, class: "windgram__cloudcover", "fill-opacity": ((cl[layer] || 0) / 100 * 0.85).toFixed(2) }, g);
+          svg("rect", { x: cx, y: Y.clouds + n * 12, width: cw, height: 10, rx: 2, class: "windgram__cloudcover", "fill-opacity": ((cl[layer] || 0) / 100 * 0.85).toFixed(2) }, g);
         });
         // Regnet, mm i timen.
         var mm = data.rain && data.rain[i];
-        svg("rect", { x: x + 2, y: Y.rain, width: CW - 4, height: 30, rx: 4, class: "windgram__pill" }, g);
+        svg("rect", { x: cx, y: Y.rain, width: cw, height: 30, rx: 4, class: "windgram__pill" }, g);
         if (mm > 0) {
           var bh = Math.max(3, Math.min(mm, 3) / 3 * 30);
-          svg("rect", { x: x + 2, y: Y.rain + 30 - bh, width: CW - 4, height: bh, rx: 3, class: "windgram__rainbar" }, g);
+          svg("rect", { x: cx, y: Y.rain + 30 - bh, width: cw, height: bh, rx: 3, class: "windgram__rainbar" }, g);
         }
         text(g, mid, Y.rain + 25, mm > 0 ? num(mm, 1) : "·", mm > 1 ? "windgram__small windgram__onbar" : "windgram__small", "middle");
         // Hele timen i ord, ved hover.
         var hit = svg("rect", { x: x, y: 0, width: CW, height: Y.end, class: "windgram__hit" }, g);
         svg("title", {}, hit).textContent = t("hourTitle", {
-          hour: parts.hour,
+          hour: (parts.hour < 10 ? "0" : "") + parts.hour,
           launch: lw ? FS.DIRECTION_LABELS[W.directionCode(Number(lw[0]))] + " " + Math.round(lw[1]) : "–",
           gust: gust == null ? "–" : Math.round(gust),
           thermal: over ? th.masl + (th.capped ? " " + t("toCloudBase") : "") : "–",
           rain: mm == null ? "–" : num(mm, 1),
         });
       });
-      // Bakken, starten og termikkstrekene over cellene.
+      // Bakken og starten over cellene.
       svg("rect", { x: 0, y: y(ground), width: width, height: BOT - y(ground), class: "windgram__ground" }, chart);
       if (launch != null) svg("line", { x1: 0, x2: width, y1: y(launch) - 1, y2: y(launch) - 1, class: "windgram__launch" }, chart);
-      svg("polyline", { points: blhLine.join(" "), class: "windgram__incloud" }, chart);
-      svg("polyline", { points: usableLine.join(" "), class: "windgram__thermal" }, chart);
 
       var scroll = node("div", "windgram__scroll");
       scroll.tabIndex = 0;
@@ -201,7 +209,7 @@
       return true;
     }
 
-    // Hva fargene, strekene og radene betyr, under tegningen (én gang): fargeskalaen vises alltid, strekene og
+    // Hva fargene, søylene og radene betyr, under tegningen (én gang): fargeskalaen vises alltid, resten og
     // merknadene om radene er foldet under «Slik leser du dette», så de er der for dem som lurer.
     function legend() {
       if (!box || box.querySelector(".windgram__legend")) return;
@@ -213,7 +221,7 @@
       });
       wrap.appendChild(scale);
       var keys = node("ul", "windgram__keys");
-      [["thermal", "legendThermal"], ["incloud", "legendInCloud"], ["cloud", "legendCloudBase"], ["launch", "legendLaunch"], ["arrow", "legendArrow"]].forEach(function (k) {
+      [["thermal", "legendThermal"], ["incloud", "legendInCloud"], ["cloud", "legendCloudBase"], ["launch", "legendLaunch"], ["light", "legendLight"], ["dark", "legendDark"], ["arrow", "legendArrow"]].forEach(function (k) {
         var li = keys.appendChild(node("li"));
         li.appendChild(node("span", "windgram__key windgram__key--" + k[0])).setAttribute("aria-hidden", "true");
         li.appendChild(document.createTextNode(t(k[1])));

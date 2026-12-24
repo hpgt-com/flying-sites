@@ -90,21 +90,29 @@ function gridNow(name) {
 
 // Varselet fra MET slik datatjenesten gir det, fra inneværende time, så forsiden har en tidslinje også når den er
 // bygd uten (sjekken av PR-er hopper over den): svak sørvest på Heia, uten vindkast i stegene på 6 timer.
-function forecastNow() {
-  const hour0 = Math.floor(Date.now() / 3600000) * 3600000;
+function forecastNow(at = Date.now(), dir = 225) {
+  const hour0 = Math.floor(at / 3600000) * 3600000;
   // Hver time i 57 timer, så hver 6. time opp til fem døgn, slik MET gir det (lib/weather/met.js).
   const ms = Array.from({ length: 57 }, (_, k) => hour0 + k * 3600000);
   const six = Math.ceil((ms.at(-1) + 3600000) / 21600000) * 21600000;
   for (let t = six; t < hour0 + 120 * 3600000; t += 21600000) ms.push(t);
   const times = ms.map((t) => new Date(t).toISOString().replace(".000", ""));
-  const now = new Date().toISOString();
+  const now = new Date(at).toISOString();
   return { dataset: "forecast", license: "CC BY 4.0, MET Norway", product: "locationforecast", fetched: now, updated: now, source: "MET Norway",
-    times, sites: { heia: times.map((t, k) => [225, 3, k < 57 ? 5 : null, 0]) }, past: {} };
+    times, sites: { heia: times.map((t, k) => [dir, 3, k < 57 ? 5 : null, 0]) }, past: {} };
+}
+
+// Vinden over Heia fra kl. 21 norsk vintertid i 24 timer, med termikk og skybase midt i høydene der tallene står.
+function windgramNow(at) {
+  const times = Array.from({ length: 24 }, (_, k) => at + k * 3600000), heights = [475, 500, 750, 1000, 1250, 1500, 1750, 2000, 2250, 2500];
+  const each = (v) => times.map(() => v);
+  return { dataset: "windgram", source: "Open-Meteo", fetched: new Date(at).toISOString(), sites: { heia: { times, heights, launch: 475, elevation: 450,
+    cells: each(heights.map(() => [45, 4])), blh: each(1600), cloudBase: each(1250), rain: each(0), clouds: each([10, 0, 0]), sun: each(100), gust: each(6) } } };
 }
 
 // Svarene utenfra: datatjenesten (stasjoner og piloter fra fixtures, resten som «ingen data ennå», så sidene bruker
 // det som er bygd inn, eller alt 503 når den er nede), Turnstile som en erstatning som godkjenner med en gang, og ikke noe mer.
-async function answer(context, origin, { down = false, reports = [], forecast = false } = {}) {
+async function answer(context, origin, { down = false, reports = [], forecast = false, windgram = null } = {}) {
   await context.route("**/*", async (route) => {
     const req = route.request();
     // Sammenlignes etter opphav, ikke som tekst: «https://data.hpgt.com.example» er en annen vert.
@@ -118,7 +126,7 @@ async function answer(context, origin, { down = false, reports = [], forecast = 
     if (url.origin === DATA) {
       const path = url.pathname;
       const body = down ? null : path === "/v1/stations.json" ? stationsNow() : path === "/v1/live.json" ? liveNow()
-        : path === "/v1/forecast.json" && forecast ? forecastNow() : path === "/v1/grid.json" ? gridNow("grid") : path === "/v1/grid-wide.json" ? gridNow("grid-wide")
+        : path === "/v1/forecast.json" && forecast ? (forecast === true ? forecastNow() : forecast) : path === "/v1/windgram.json" ? windgram : path === "/v1/grid.json" ? gridNow("grid") : path === "/v1/grid-wide.json" ? gridNow("grid-wide")
         : path === "/v1/flight-log.json" ? flightLogNow() : path === "/v1/flights.json" ? flightsNow() : null;
       return route.fulfill({ status: body ? 200 : 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body ?? { error: "no data yet" }) });
     }
@@ -164,7 +172,59 @@ async function zoom(page, dir) {
   await page.waitForTimeout(700);
 }
 
+// 15. desember kl. 21 norsk tid, den neste som kommer, så varselet fra bygget aldri er nyere enn det her: natt i Harstad.
+function darkEvening() {
+  const year = new Date().getUTCFullYear(), at = Date.UTC(year, 11, 15, 20);
+  return at > Date.now() ? at : Date.UTC(year + 1, 11, 15, 20);
+}
+
 const scenarios = {
+  async "Når det er mørkt: forsiden og stedssiden sier når det neste gang kan passe, og knappen flytter tidslinjen dit"(browser, origin) {
+    const at = darkEvening();
+    const context = await browser.newContext(MOBILE);
+    await answer(context, origin, { forecast: forecastNow(at, 45), windgram: windgramNow(at) });
+    const page = await context.newPage();
+    const errors = [], problems = [];
+    watchErrors(page, errors);
+    await page.clock.install({ time: at + 60000 });
+    await page.goto(`${origin}/`, { waitUntil: "load" });
+    await page.locator("#next-window").waitFor({ timeout: 15000 }).catch(() => problems.push("ingen boks om neste vindu"));
+    const text = await page.locator("#next-window-text").textContent();
+    if (!/^Mørkt nå\. Neste mulige vindu: Heia i morgen kl\. \d\d\.\d\d–\d\d\.\d\d, kan passe\.$/.test(text)) problems.push(`teksten er «${text}»`);
+    const pill = await page.locator("#map-status").textContent();
+    if (!/Mørkt.*kan passe i morgen/.test(pill)) problems.push(`pillen på kartet sier «${pill.trim()}»`);
+    const row = await page.locator('#results-list li[data-id="heia"] .results__windows').textContent();
+    if (!/^I morgen: .*kan passe.*061218$/.test(row)) problems.push(`raden til Heia sier «${row}»`);
+    // Boksen står under kartet og søket, ikke over tittelen (rekkefølgen på mobil settes i CSS).
+    const [box, map] = await Promise.all(["#next-window", "#home-map-wrap"].map((s) => page.locator(s).boundingBox()));
+    if (box && map && box.y < map.y + map.height) problems.push("boksen ligger ikke under kartet");
+    await page.locator("#next-window-show").click();
+    if (await page.locator("#next-window").isVisible()) problems.push("boksen ble stående etter at tidslinjen ble flyttet");
+    if (!/1 kan passe/.test(await page.locator("#map-status").textContent())) problems.push("tidslinjen ble ikke flyttet til vinduet");
+    if ((await page.evaluate(() => document.activeElement.id)) !== "timeline-range") problems.push("fokuset fulgte ikke med til tidslinjen");
+
+    await page.goto(`${origin}/flysteder/heia/`, { waitUntil: "load" });
+    await page.locator('.block--now[data-rating="dark"]').waitFor({ timeout: 15000 }).catch(() => problems.push("stedssiden er ikke mørk"));
+    const site = await page.locator("#site-wind").textContent();
+    if (!/Neste mulige vindu: /.test(site)) problems.push(`stedssiden sier «${site}»`);
+
+    // «Vind over starten»: dagen ved midnatt, lys og natt, og ingen sky oppå tallene (den dekket dem, 24.12.2026).
+    await page.locator(".now-details summary").first().click();
+    await page.locator("#windgram-grid .windgram__svg").waitFor({ timeout: 15000 }).catch(() => problems.push("ingen «Vind over starten»"));
+    const wg = await page.evaluate(() => {
+      const all = (sel) => [...document.querySelectorAll(`#windgram-grid .windgram__svg ${sel}`)];
+      const boxes = (sel) => all(sel).map((el) => el.getBoundingClientRect());
+      const clouds = boxes(".windgram__cloudbase"), numbers = boxes(".windgram__value, .windgram__arrow");
+      return { midnight: all(".windgram__midnight").length, light: all(".windgram__light").length, dark: all(".windgram__dark").length, clouds: clouds.length,
+        covered: clouds.filter((c) => numbers.some((n) => c.left < n.right && n.left < c.right && c.top < n.bottom && n.top < c.bottom)).length };
+    });
+    if (wg.midnight !== 1) problems.push(`${wg.midnight} døgnskiller i «Vind over starten»`);
+    if (!wg.light || !wg.dark) problems.push(`lys/natt: ${wg.light}/${wg.dark} timer`);
+    if (!wg.clouds || wg.covered) problems.push(`${wg.covered} av ${wg.clouds} skyer dekker tall`);
+    await context.close();
+    return [...problems, ...errors];
+  },
+
   async "Kartet: værstasjoner og piloter står der Leaflet setter dem, også etter zoom (mobil)"(browser, origin) {
     const context = await browser.newContext(MOBILE);
     await answer(context, origin);

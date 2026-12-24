@@ -1,6 +1,22 @@
 {
   "entries": [
     {
+      "date": "2026-12-24",
+      "title": { "nb": "Når kan det passe neste gang?", "en": "When might it work next?" },
+      "what": {
+        "nb": "Når det er mørkt, viser forsiden og stedssidene det neste tidsrommet i vindvarselet som kan passe. Dagslinjen i listen har fått klokkeslett.",
+        "en": "When it is dark, the home page and the site pages show the next period in the wind forecast that may work. The day line in the list now has hours."
+      },
+      "where": {
+        "nb": "Øverst på kartet og over listen på forsiden, og i «Vinden nå – kan det passe?» på stedssiden.",
+        "en": "At the top of the map and above the list on the home page, and in «The wind now – may it work?» on the site page."
+      },
+      "read": {
+        "nb": "Knappen «Vis …» flytter tidslinjen til tidspunktet, så du ser alle stedene da. Det er en grov vurdering fra varselet, ikke en beskjed om at det er trygt å fly. Sjekk forholdene på stedet.",
+        "en": "The «Show …» button moves the timeline to that time, so you see all the sites then. It is a rough assessment from the forecast, not a message that it is safe to fly. Check the conditions on site."
+      }
+    },
+    {
       "date": "2026-10-19",
       "title": { "nb": "Kraftlinjer og hindre i kartet", "en": "Power lines and obstacles on the map" },
       "what": {
@@ -28,8 +44,8 @@
         "en": "The site page, under «The wind now – may it work?» → «Details: Yr hour by hour and winds aloft»."
       },
       "read": {
-        "nb": "Hver rute er vinden i den høyden: grønt passer, gult er i kanten, rødt er for sterkt, og pila viser dit vinden blåser. Den oransje linjen er omtrent hvor høyt termikken går: heltrukket opp til skybasen, stiplet der den går inn i sky. Raden «Topp moh» gir det samme som tall, i meter over havet som høydeaksen. Sveip sideveis for flere timer.",
-        "en": "Each box is the wind at that height: green is suitable, yellow borderline, red too strong, and the arrow shows where the wind blows. The orange line is roughly how high the thermals go: solid up to the cloud base, dashed where they go into cloud. The row «Top m asl» gives the same as a number, in metres above sea level like the height axis. Swipe sideways for more hours."
+        "nb": "Hver rute er vinden i den høyden: grønt passer, gult er i kanten, rødt er for sterkt, og pila viser dit vinden blåser. Den oransje søylen til venstre i hver time er omtrent hvor høyt termikken går: sterk opp til skybasen, blek der den går inn i sky. Båndet over timene er gult når det ikke er natt. Raden «Topp moh» gir det samme som tall, i meter over havet som høydeaksen. Sveip sideveis for flere timer.",
+        "en": "Each box is the wind at that height: green is suitable, yellow borderline, red too strong, and the arrow shows where the wind blows. The orange bar to the left in each hour is roughly how high the thermals go: strong up to the cloud base, pale where they go into cloud. The band above the hours is yellow when it is not night. The row «Top m asl» gives the same as a number, in metres above sea level like the height axis. Swipe sideways for more hours."
       }
     },
     {

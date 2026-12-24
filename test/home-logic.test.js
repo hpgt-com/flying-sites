@@ -92,9 +92,14 @@ test("tider: når varselet ble hentet, timen som er valgt, stripens dag og timee
   assert.equal(H.hourLabel(Date.parse("2026-10-09T06:00:00Z")), "08");
   assert.equal(H.windowText({ start: Date.parse("2026-10-09T06:00:00Z"), end: Date.parse("2026-10-09T11:00:00Z"), rating: "ok" }), "08–13 kan passe");
   assert.equal(H.windowText({ start: Date.parse("2026-10-09T20:00:00Z"), end: Date.parse("2026-10-09T22:00:00Z"), rating: "maybe" }), "22–24 usikkert", "til midnatt");
+  assert.equal(H.windowHours({ start: Date.parse("2026-12-25T08:20:00Z"), end: Date.parse("2026-12-25T12:00:00Z") }), "09.20–13.00", "klippet der natta slutter");
+  assert.equal(H.windowHours({ start: Date.parse("2026-12-25T21:20:00Z"), end: Date.parse("2026-12-25T23:00:00Z") }), "22.20–24.00");
+  const harstad = { lat: 68.8, lon: 16.5 };
+  assert.equal(H.stripDate(Date.parse("2026-12-24T11:00:00Z"), harstad), "2026-12-24", "12:00 i mørketida: ikke natt ennå");
+  assert.equal(H.stripDate(Date.parse("2026-12-24T16:00:00Z"), harstad), "2026-12-25", "17:00 i mørketida: resten av dagen er natt");
 });
 
-test("neste vindu: den tidligste starten, «Kan passe» før «Usikkert» samme time, som en setning", () => {
+test("neste vindu: den første dagen, «Kan passe» før «Usikkert» samme dag, som en setning", () => {
   const now = Date.parse("2026-10-09T10:30:00Z");
   const h = (iso) => Date.parse(iso);
   const dale = { id: "dale", name: "Dale" }, heia = { id: "heia", name: "Heia" };
@@ -104,10 +109,15 @@ test("neste vindu: den tidligste starten, «Kan passe» før «Usikkert» samme 
   };
   const best = H.nextWindow([dale, heia], now, (s) => windows[s.id]);
   assert.deepEqual({ site: best.site.id, rating: best.rating }, { site: "heia", rating: "ok" }, "vinduet i morges er forbi; i morgen 08 hos begge, ok vinner");
-  assert.equal(H.nextWindowText(best, now), "Neste vindu: Heia i morgen kl. 08, kan passe.");
-  assert.equal(H.nextWindowText(H.nextWindow([dale], h("2026-10-09T05:00:00Z"), (s) => windows[s.id]), h("2026-10-09T05:00:00Z")), "Neste vindu: Dale i morgen kl. 08, usikkert.");
-  assert.equal(H.nextWindowText(H.nextWindow([dale], now, () => ({ "2026-10-11": [{ start: h("2026-10-11T07:00:00Z"), end: h("2026-10-11T09:00:00Z"), rating: "ok" }] })), now), "Neste vindu: Dale søndag kl. 09, kan passe.");
-  assert.equal(H.nextWindowText(null, now), "Ingen vindu i varselet de neste dagene.");
+  assert.equal(H.nextWindowText(best, now), "Neste mulige vindu: Heia i morgen kl. 08–11, kan passe.");
+  assert.equal(H.nextWindowText(H.nextWindow([dale], h("2026-10-09T05:00:00Z"), (s) => windows[s.id]), h("2026-10-09T05:00:00Z")), "Neste mulige vindu: Dale i morgen kl. 08–12, usikkert.");
+  assert.equal(H.nextWindowText(H.nextWindow([dale], now, () => ({ "2026-10-11": [{ start: h("2026-10-11T07:00:00Z"), end: h("2026-10-11T09:00:00Z"), rating: "ok" }] })), now), "Neste mulige vindu: Dale søndag kl. 09–11, kan passe.");
+  assert.equal(H.nextWindowText(null, now), "Ingen mulige vinduer i varselet de neste dagene.");
+  assert.equal(H.nextWindowShort(best, now), "kan passe i morgen 08.00");
+  assert.equal(H.nextWindowShort({ ...best, rating: "maybe", start: h("2026-10-11T07:20:00Z") }, now), "usikkert søn. 09.20");
+  assert.equal(H.nextWindowShort(null, now), "ingen vindu i varselet");
+  const early = { start: h("2026-10-10T06:00:00Z"), rating: "maybe" }, later = { start: h("2026-10-10T09:00:00Z"), rating: "ok" }, nextDay = { start: h("2026-10-11T06:00:00Z"), rating: "ok" };
+  assert.deepEqual([null, nextDay, early, later].sort(H.compareWindows), [later, early, nextDay, null]);
   assert.equal(H.nextWindow([dale], h("2026-10-12T00:00:00Z"), (s) => windows[s.id]), null);
 });
 
@@ -122,4 +132,13 @@ test("hashen: tilstanden skrevet og lest tilbake, ingenting når visningen er va
   assert.equal(H.hashFor({ ...state, windSlot: "off" }), "direction=W%2CNW&level=PP3&category=PG&wind=off&q=solli&site=sollifjellet", "ikke noe forslag med vinden av");
   assert.deepEqual(H.parseHash("direction=W,XX,,N&wind=tomorrow"), { directions: ["W", "N"], level: "", category: "", wind: "tomorrow", suggest: false, q: "", site: null }, "ukjente retninger droppes");
   assert.deepEqual(H.parseHash(""), { directions: [], level: "", category: "", wind: "0", suggest: false, q: "", site: null });
+});
+
+test("mørkt er hovedgrunnen når ingen steder passer og flest er i mørket", () => {
+  const dark = (counts) => H.mostlyDark({ counts: { ok: 0, maybe: 0, high: 0, no: 0, dark: 0, ...counts } });
+  assert.equal(dark({ dark: 5 }), true);
+  assert.equal(dark({ dark: 5, no: 2, high: 3 }), true);
+  assert.equal(dark({ dark: 2, no: 3 }), false);
+  assert.equal(dark({ dark: 5, maybe: 1 }), false, "et sted kan passe");
+  assert.equal(dark({}), false);
 });
