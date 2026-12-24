@@ -143,30 +143,12 @@ jobs:
             npx wrangler rollback --message "Sjekken etter publisering feilet: $RUN_URL" --yes
           fi
 
-  # En sak når kjøringen feiler (en kommentar på den åpne hvis den feiler igjen), så en feilet kjøring ikke blir
-  # oversett: GitHub sier ikke fra selv om planlagte kjøringer, og de kan også komme timer for sent. Kjører ingen
-  # kode fra prosjektet.
+  # En sak når kjøringen feiler, som lukkes når den går bra igjen (report.yml).
   alert:
     needs: [build, deploy]
-    if: failure()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    if: always()
     permissions:
       issues: write
-    steps:
-      - name: Meld feilen som issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          WORKFLOW: ${{ github.workflow }}
-        run: |
-          title="Jobben «$WORKFLOW» feilet"
-          n=$(gh issue list --state open --label bug --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
-          if [ -n "$n" ]; then
-            gh issue comment "$n" --body "Feilet igjen: $RUN_URL"
-          else
-            gh issue create --title "$title" --label bug --body "Kjøringen feilet: $RUN_URL
-
-          Se loggen, rett feilen og kjør jobben på nytt (Actions → «$WORKFLOW» → «Run workflow»). Lukk saken når den går grønt."
-          fi
+    uses: $/.github/workflows/report.yml
+    with:
+      results: ${{ join(needs.*.result, ' ') }}

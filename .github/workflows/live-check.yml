@@ -1,0 +1,96 @@
+name: Ukentlig kontroll av siden
+
+# Fanger opp det som går i stykker uten at noe endres i repoet: innstillinger i Cloudflare, nettleseren, og andres sider.
+#
+# tests: de samme nettlesertestene som i PR-sjekken (tilgjengelighet, atferd og ytelsesbudsjett), mot flysteder.hpgt.com
+#        (SITE_URL, scripts/site-server.mjs). Testene svarer selv for datatjenesten og Turnstile, så de bruker ikke av
+#        døgnkvoten i Cloudflare og sender aldri en ekte «Meld fra».
+# links: lenkene på alle sidene i sitemap.xml, interne og eksterne, med lychee.
+#
+# Feiler en av dem, åpnes en sak, som lukkes når en kontroll går bra igjen. Kjører også på en pull request som endrer
+# denne filen, uten å åpne en sak.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1" # mandager kl. 05:17 UTC
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/live-check.yml]
+
+permissions: {}
+
+concurrency:
+  group: live-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      SITE_URL: https://flysteder.hpgt.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      # Samme nettleser og buffer som i pr-check.yml.
+      - id: browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+
+      - run: npm run check:a11y
+      - if: ${{ !cancelled() }}
+        run: npm run check:behaviour
+      - if: ${{ !cancelled() }}
+        run: npm run check:budget
+
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      - name: Sidene i sitemap.xml
+        id: pages
+        run: |
+          pages=$(curl -fsS --max-time 30 --retry 2 https://flysteder.hpgt.com/sitemap.xml | grep -o '<loc>https://flysteder\.hpgt\.com/[a-z0-9/_-]*</loc>' | sed -E 's#</?loc>##g' | sort -u | tr '\n' ' ')
+          n=$(echo "$pages" | wc -w)
+          echo "$n sider"
+          [ "$n" -ge 50 ] || { echo "::error::Bare $n sider i sitemap.xml"; exit 1; }
+          echo "pages=$pages" >> "$GITHUB_OUTPUT"
+
+      # 403 og 429 godtas: nettsteder som avviser roboter, sier ikke at siden er borte. Kartfliser og API-er er ikke sider.
+      - uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: >-
+            --no-progress
+            --max-concurrency 8
+            --max-retries 3
+            --timeout 30
+            --accept 200..=299,403,429
+            --exclude '^https://(cache\.kartverket\.no|a\.tile\.opentopomap\.org|api\.met\.no|data\.hpgt\.com)/'
+            ${{ steps.pages.outputs.pages }}
+          fail: true
+          jobSummary: true
+
+  # En sak når kjøringen feiler, som lukkes når den går bra igjen (report.yml).
+  alert:
+    needs: [tests, links]
+    if: always() && github.event_name != 'pull_request'
+    permissions:
+      issues: write
+    uses: $/.github/workflows/report.yml
+    with:
+      results: ${{ join(needs.*.result, ' ') }}
+      title: Den ukentlige kontrollen av siden fant et avvik

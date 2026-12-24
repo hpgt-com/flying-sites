@@ -43,7 +43,8 @@ import { handleReport, ipKey, ORIGINS, REPORT_HEALTH } from "./report.js";
 import { handleImageGet, handleImageUpload, pruneImages } from "./report-images.js";
 import { handleCspReport } from "./csp-report.js";
 import { handleLive } from "./live.js";
-import { recordRuns, buildStatus, MAX_AGE } from "./health.js";
+import { buildStatus, MAX_AGE } from "./health.js";
+import { summarizeUsage } from "./usage.js";
 import { cached, CACHE_SECONDS } from "./cache.js";
 import { WINDGRAM_SITES } from "../../../lib/weather/open-meteo.js";
 import SITES from "./sites.json";
@@ -53,7 +54,30 @@ export { Store } from "./store.js";
 const DATASETS = { "/v1/forecast.json": forecast.DATASET, "/v1/stations.json": holfuy.DATASET, "/v1/windgram.json": windgram.DATASET, "/v1/verification.json": verify.DATASET,
   "/v1/flights.json": flights.DATASET, "/v1/flight-log.json": flights.LOG_DATASET, "/v1/grid.json": "grid", "/v1/grid-wide.json": "grid-wide" };
 
-const store = (env) => env.STORE.get(env.STORE.idFromName("main"));
+// Det denne instansen har telt og ikke sendt til lageret ennå (usage.js): svar, svar som feilet, og kall til lageret.
+const tally = { responses: 0, failed: 0, storeCalls: 0 };
+let flushed = 0;
+const take = () => { const t = { ...tally }; for (const k of Object.keys(tally)) tally[k] = 0; return t; };
+const giveBack = (t) => { for (const k of Object.keys(tally)) tally[k] += t[k]; };
+
+// Lageret, der hvert kall telles.
+const store = (env) => new Proxy(env.STORE.get(env.STORE.idFromName("main")), {
+  get: (stub, method) => (...args) => { tally.storeCalls += 1; return stub[method](...args); },
+});
+
+// Teller et svar. Et svar fra reserven (cache.js) betyr at lageret sviktet, så det teller som feilet. Tellingen sendes
+// til lageret høyst hvert femte minutt, når den har minst 20 svar, eller høyst hvert minutt når noe har feilet.
+function countResponse(res, env, ctx) {
+  tally.responses += 1;
+  if (res.status >= 500 || res.headers.has("x-stale")) tally.failed += 1;
+  const now = Date.now();
+  if (!ctx?.waitUntil || (!tally.failed && tally.responses < 20) || now - flushed < (tally.failed ? 60000 : 300000)) return;
+  flushed = now;
+  const t = take();
+  ctx.waitUntil((async () => {
+    try { await store(env).recordUsage({ ...t, requests: t.responses }, now); } catch { giveBack(t); }
+  })());
+}
 
 // Åpne data, lest av sidene på flysteder.hpgt.com (og alle andre), så alle opphav kan lese dem. Kort hurtigbuffer:
 // dataene endres med få minutters mellomrom. Svarene er data, aldri en side. Åpnet som dokument eller i en ramme kan
@@ -118,8 +142,10 @@ export default {
         if (failed) console.warn(`${name}: ${results[i].reason?.message}`);
         outcome[name] = { error: failed ? results[i].reason?.message || "feil" : null, ms: failed ? results[i].reason?.ms ?? null : results[i].value.ms };
       });
-      // Når hver kilde sist kjørte og sist lyktes, for /v1/status.json.
-      if (Object.keys(outcome).length) await s.putState("health", recordRuns(await s.getState("health"), outcome, now));
+      // Når hver kilde sist kjørte og sist lyktes, og forbruket, for /v1/status.json. Kjøringen selv teller som én
+      // forespørsel. Kommer den ikke hit, mangler den i tellingen av fullførte kjøringer (usage.js).
+      const t = take();
+      try { await s.finishRun(outcome, { ...t, requests: t.responses + 1 }, now); } catch (err) { giveBack(t); throw err; }
     }));
   },
 
@@ -127,13 +153,16 @@ export default {
   // JSON med CORS-hodene. Da får siden en 503 den kan håndtere, ikke Cloudflares feilside uten hodene (som nettleseren
   // melder som en CORS-feil).
   async fetch(request, env, ctx) {
+    let res;
     try {
-      return await handle(request, env, ctx);
+      res = await handle(request, env, ctx);
     } catch (err) {
       console.warn(`fetch ${new URL(request.url).pathname}: ${err.message}`);
       const report = ["/v1/report", "/v1/report-image"].includes(new URL(request.url).pathname);
-      return Response.json({ error: "unavailable" }, { status: 503, headers: { ...(report ? reportCors(request, env).cors : HEADERS), "cache-control": "no-store" } });
+      res = Response.json({ error: "unavailable" }, { status: 503, headers: { ...(report ? reportCors(request, env).cors : HEADERS), "cache-control": "no-store" } });
     }
+    countResponse(res, env, ctx);
+    return res;
   },
 };
 
@@ -196,7 +225,9 @@ async function handle(request, env, ctx) {
     return new Response(request.method === "HEAD" ? null : res.body, { status: res.status, headers });
   }
   if (pathname !== "/v1/status.json" && !DATASETS[pathname]) return new Response("Not found", { status: 404, headers: HEADERS });
-  const res = await cached(globalThis.caches?.default, request, ctx, () => (pathname === "/v1/status.json" ? status(env) : dataset(env, DATASETS[pathname])));
+  const res = await cached(globalThis.caches?.default, request, ctx, () => (pathname === "/v1/status.json" ? status(env) : dataset(env, DATASETS[pathname])),
+    // Statusen har ingen reserve: når lageret er nede, ville en gammel status sagt at alt er i orden.
+    { reserve: pathname !== "/v1/status.json" });
   return request.method === "HEAD" ? new Response(null, { status: res.status, headers: res.headers }) : res;
 }
 
@@ -205,10 +236,10 @@ const JSON_HEADERS = { ...HEADERS, "content-type": "application/json; charset=ut
 // Hvordan det går med kildene og datasettene (health.js).
 async function status(env) {
   const s = store(env);
-  const [runs, snapshots, holfuyArchive, metArchive, backup, restore, report, holfuyMeta] = await Promise.all([
+  const [runs, snapshots, holfuyArchive, metArchive, backup, restore, report, holfuyMeta, usage] = await Promise.all([
     s.getState("health"), s.snapshotsFor([...Object.keys(MAX_AGE), frost.DATASET]),
     s.getState(`${holfuy.KEY}-archive`), s.getState(`${frost.KEY}-archive`), s.getState("backup"), s.getState("restore"),
-    s.getState(REPORT_HEALTH), s.getState("holfuy-meta"),
+    s.getState(REPORT_HEALTH), s.getState("holfuy-meta"), s.getState("usage"),
   ]);
   // «Meld fra» vises som en kilde, så feil i å lage saker gir varsel som de andre kildene (health.yml).
   // Stasjonsdatasettet sendes slått sammen fra Holfuys og METs. Statusen regner med det nyeste av de to.
@@ -219,7 +250,7 @@ async function status(env) {
     archive: { [holfuy.KEY]: holfuyArchive?.through ?? null, [frost.KEY]: metArchive?.through ?? null },
     // Uten arkivet (ingen R2-binding) er det ingen sikkerhetskopi å melde om.
     backup: env.ARCHIVE ? backup ?? null : undefined, restore,
-    stations: holfuy.stationHealth(HOLFUY_STATIONS, holfuyMeta, runs?.stations?.ok) });
+    stations: holfuy.stationHealth(HOLFUY_STATIONS, holfuyMeta, runs?.stations?.ok), usage: summarizeUsage(usage, Date.now()) });
   return Response.json(body, { headers: JSON_HEADERS });
 }
 

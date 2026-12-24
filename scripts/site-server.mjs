@@ -2,6 +2,9 @@
 // (check-a11y.mjs, check-behaviour.mjs): /tarn/ gir tarn/index.html. Ingenting utenfor _site/ serveres. stop() kutter
 // også de åpne forbindelsene, så en side kan testes som uten nett.
 //
+// Med SITE_URL (https://flysteder.hpgt.com i .github/workflows/live-check.yml) kjører de samme sjekkene mot den publiserte
+// siden i stedet, og ingenting serveres herfra.
+//
 // HTML-sidene får Trusted Types-direktivene fra CSP-en i _site/_headers (require-trusted-types-for og trusted-types),
 // så sjekkene kjører med Trusted Types håndhevet som i drift. Resten av CSP-en har sidene i <meta>.
 
@@ -27,6 +30,7 @@ export function trustedTypesPolicy(dir) {
 }
 
 export async function serveSite(dir = path.resolve("_site")) {
+  if (process.env.SITE_URL) return { origin: new URL(process.env.SITE_URL).origin, live: true, stop: async () => {} };
   const sockets = new Set();
   const tt = trustedTypesPolicy(dir);
   const server = http.createServer((req, res) => {

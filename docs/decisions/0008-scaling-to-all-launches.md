@@ -79,8 +79,27 @@ når man har zoomet ut, og listen i sider à 50.
 - «Bare steder som kan passe» og «Når kan det passe?» gjelder stedene i kartutsnittet, ikke hele registeret.
 - Det tette prognosenettet blir en fast boks rundt hjemmeregionen (som `grid-wide`), ikke en boks rundt alle stedene.
   Prognoselag andre steder krever Open-Meteos betalte API.
-- Trinnet krever trolig Workers Paid (5 USD i måneden): lesing av mange varsel bruker mer enn 10 ms CPU, og
-  mellomlagringen passer i Durable Object-lageret som finnes, eller i D1.
+- Trinnet krever trolig Workers Paid: lesing av mange varsel bruker mer enn 10 ms CPU, og mellomlagringen passer i
+  Durable Object-lageret som finnes, eller i D1.
+
+### Cloudflare-planen
+
+Datatjenesten blir på gratisplanen. Eieren bestemte det 24.12.2026. Resten av forslaget er ikke vedtatt.
+
+| Grense | Gratisplanen | Målt i desember 2026 |
+|---|---|---|
+| Forespørsler i døgnet, for hele kontoen | 100 000 | ca. 2 000 til datatjenesten |
+| Kall til lageret i døgnet | 100 000 | ca. 27 000 |
+| Rader lest i døgnet | 5 millioner | ca. 650 000 |
+| Rader skrevet i døgnet | 100 000 | ca. 17 000 |
+| CPU per kjøring | 10 ms | 7 til 9 ms i midten, 26 til 41 ms for de tyngste, og ingen kjøringer stoppet |
+
+CPU-tiden er den trangeste grensen. Cloudflare godtar at den overskrides av og til. Tjenesten måler derfor selv om
+kjøringer stoppes og om kvotene nærmer seg, og åpner en sak (`docs/operations.md`, «Helsesjekk for datatjenesten»).
+
+Workers Paid (fra 5 USD i måneden for hele kontoen) vurderes når den saken åpnes og årsaken ikke kan rettes i koden, eller
+når trinn 3 bygges. Risikoen ved å vente er at noen bruker opp kvoten med vilje. Da stopper ferske data, «Meld fra» og
+redigeringsappen til kl. 00:00 UTC, mens siden viser det innebygde varselet.
 
 ## Konsekvenser
 
