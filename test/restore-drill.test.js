@@ -2,6 +2,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { expectedRows, drillVerdict } from "../lib/restore-drill.js";
 import { backupBody, TABLES } from "../workers/data/src/backup.js";
 
@@ -29,11 +32,26 @@ test("øvelse: dommen fra statusen", () => {
   assert.deepEqual(drillVerdict(short, expected), { done: true, ok: false, reason: "rader lest inn stemmer ikke: flight_days: 1 av 2, verify_hours: 0 av 0" });
 });
 
-test("arbeidsflytene som henter sikkerhetskopien, tar med alle tabellene", () => {
-  for (const name of ["backup", "recover", "restore-drill"]) {
-    const text = fs.readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
-    const loops = [...text.matchAll(/for t in ([a-z_ ]+); do/g)].map((m) => m[1].split(" ").sort());
-    assert.ok(loops.length, name);
-    for (const tables of loops) assert.deepEqual(tables, Object.keys(TABLES).sort(), name);
+const read = (file) => fs.readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+
+test("den nattlige kopien kontrollerer alle tabellene", () => {
+  const loops = [...read(".github/workflows/backup.yml").matchAll(/for t in ([a-z_ ]+); do/g)].map((m) => m[1].split(" ").sort());
+  assert.ok(loops.length);
+  for (const tables of loops) assert.deepEqual(tables, Object.keys(TABLES).sort());
+});
+
+test("øvelsen og «Gjenoppretting» bruker de samme stegene", () => {
+  for (const name of ["recover", "restore-drill"]) {
+    const text = read(`.github/workflows/${name}.yml`);
+    for (const step of ["uses: $/.github/actions/backup-copy", "run: scripts/restore-archive.sh copy/archive", "node scripts/data-smoke.mjs", "node scripts/restore-drill.mjs verdict"]) {
+      assert.ok(text.includes(step), `${name}: ${step}`);
+    }
+    assert.ok(!text.includes("rclone copy"), `${name}: kopien hentes bare i den felles delen`);
   }
+});
+
+test("tabellene og radene i en kopi leses slik den ligger i arkivet", () => {
+  const run = (...args) => execFileSync(process.execPath, ["scripts/restore-drill.mjs", ...args], { cwd: new URL("..", import.meta.url), encoding: "utf8" });
+  assert.deepEqual(run("tables").trim().split("\n"), Object.keys(TABLES));
+  assert.throws(() => execFileSync("bash", ["scripts/restore-archive.sh", fs.mkdtempSync(path.join(os.tmpdir(), "tom-")), "--local"], { cwd: new URL("..", import.meta.url), stdio: "pipe" }), /Ingen filer/);
 });

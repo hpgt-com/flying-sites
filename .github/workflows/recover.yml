@@ -10,7 +10,8 @@ name: Gjenoppretting
 # skriver arkivet tilbake til R2 når det er bedt om (restore_archive), publiserer datatjenesten fra main, venter til
 # den kjører, og når lageret er nytt (lost_store), sjekker den at det leste historikken inn igjen med nøyaktig radene
 # i kopien. Ingenting her endrer innstillinger i GitHub eller siden; siden
-# publiseres på nytt av «Bygg og publiser».
+# publiseres på nytt av «Bygg og publiser». Stegene som henter kopien (.github/actions/backup-copy), skriver til R2
+# (scripts/restore-archive.sh) og kontrollerer resultatet, er de samme som øvelsen kjører hver måned.
 #
 # Gjenopprettingstokenet er ikke det vanlige tokenet for publisering. «cloudflare» har et token som bare kan
 # publisere Workeren `data`; å skrive arkivet tilbake til R2 krever også R2, så denne jobben bruker sitt eget miljø
@@ -46,57 +47,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: backup-read
-    defaults:
-      run:
-        shell: bash # pipefail, så en rclone som feiler, ikke skjules av «| tail»
     permissions:
       contents: read
     outputs:
-      expected: ${{ steps.expected.outputs.expected }}
-    env:
-      RCLONE_CONFIG_B2_TYPE: s3
-      RCLONE_CONFIG_B2_PROVIDER: Other
-      RCLONE_CONFIG_B2_NO_CHECK_BUCKET: "true"
-      RCLONE_CONFIG_B2_ENDPOINT: ${{ vars.B2_ENDPOINT }}
-      RCLONE_CONFIG_B2_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
-      RCLONE_CONFIG_B2_SECRET_ACCESS_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      B2_BUCKET: ${{ vars.B2_BUCKET || 'hpgt-flysteder-backup' }}
+      expected: ${{ steps.copy.outputs.expected }}
     steps:
-      - name: Sjekk at nøkkelen og adressen er satt
-        run: |
-          for v in RCLONE_CONFIG_B2_ENDPOINT RCLONE_CONFIG_B2_ACCESS_KEY_ID RCLONE_CONFIG_B2_SECRET_ACCESS_KEY; do
-            [ -n "${!v}" ] || { echo "Mangler i miljøet backup: $v"; exit 1; }
-          done
-          region=$(echo "$RCLONE_CONFIG_B2_ENDPOINT" | sed -E 's#^https?://##; s#/.*$##; s#^s3\.([a-z0-9-]+)\.backblazeb2\.com$#\1#')
-          echo "RCLONE_CONFIG_B2_REGION=$region" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - name: Installer rclone
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone > /dev/null
-
-      - name: Hent kopien fra B2
-        env:
-          RESTORE_ARCHIVE: ${{ inputs.restore_archive }}
-        run: |
-          mkdir -p copy
-          if [ "$RESTORE_ARCHIVE" = "true" ]; then
-            rclone copy "b2:$B2_BUCKET/archive" copy/archive --transfers 8 --checkers 16 --fast-list --stats-one-line --stats 0 -v 2>&1 | tail -3
-            echo "filer i arkivet: $(find copy/archive -type f | wc -l)"
-          else
-            for t in flight_days verify_hours; do rclone copyto "b2:$B2_BUCKET/archive/backup/$t/latest.json" "copy/archive/backup/$t/latest.json"; done
-          fi
-      - name: Tell radene i kopien
-        id: expected
-        run: |
-          mkdir -p files
-          for t in flight_days verify_hours; do cp "copy/archive/backup/$t/latest.json" "files/$t.json"; done
-          expected=$(node scripts/restore-drill.mjs expected files)
-          echo "Forventet etter innlesing: $expected"
-          echo "expected=$expected" >> "$GITHUB_OUTPUT"
+      - name: Hent sikkerhetskopien
+        id: copy
+        uses: $/.github/actions/backup-copy
+        with:
+          endpoint: ${{ vars.B2_ENDPOINT }}
+          key-id: ${{ secrets.B2_KEY_ID }}
+          key: ${{ secrets.B2_APPLICATION_KEY }}
+          bucket: ${{ vars.B2_BUCKET || 'hpgt-flysteder-backup' }}
+          whole-archive: ${{ inputs.restore_archive }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: copy
@@ -134,21 +104,12 @@ jobs:
           name: copy
           path: copy
 
+      # Ett objekt om gangen gjennom Cloudflares API med gjenopprettingstokenet (det finnes med vilje ingen S3-nøkkel med
+      # skrivetilgang); en ettermiddag for flere års filer, minutter for noen måneder. En fil som allerede finnes, skrives
+      # på nytt med samme innhold.
       - name: Skriv arkivet tilbake til R2
         if: inputs.restore_archive
-        working-directory: workers/data
-        run: |
-          # Ett objekt om gangen gjennom Cloudflares API med gjenopprettingstokenet (det finnes med vilje ingen
-          # S3-nøkkel med skrivetilgang); en ettermiddag for flere års filer, minutter for noen måneder. Hopper ikke
-          # over noe: en fil som allerede finnes, skrives på nytt med samme innhold.
-          n=0
-          while IFS= read -r f; do
-            key="${f#../copy/archive/}"
-            npx wrangler r2 object put "hpgt-data-archive/$key" --file "$f" --remote > /dev/null
-            n=$((n + 1))
-            if [ $((n % 100)) -eq 0 ]; then echo "$n filer skrevet"; fi
-          done < <(find ../copy/archive -type f | sort)
-          echo "$n filer skrevet til R2"
+        run: scripts/restore-archive.sh copy/archive --remote
 
       - name: Publiser datatjenesten
         id: deploy

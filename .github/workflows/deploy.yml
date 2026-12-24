@@ -8,7 +8,7 @@ on:
 # datatjenesten (workers/data) når den har nyere data enn det som er bygget inn, så de holder seg ferske mellom
 # byggene.
 
-# Seks jobber:
+# Jobbene:
 #   weather  henter vindvarselet fra MET og høydevinden fra Open-Meteo (lib/weather/, npm run weather) og sender dem
 #            videre som en artefakt, så hvert bygg starter fra et ferskt varsel (sidene bruker så datatjenestens når
 #            det er nyere). Bare lesetilgang, ingen hemmeligheter. En kilde som feiler, skrives som null, så jobben
@@ -16,10 +16,10 @@ on:
 #   build    bygger siden med det hentede været og spør aldri MET eller Open-Meteo selv (WEATHER_FETCH=0).
 #   deploy   publiserer. Bare denne jobben har rettigheter til å publisere (pages, id-token), og den kjører ingen kode
 #            fra repoet.
-#   cloudflare publiserer det samme arkivet til Cloudflare (workers/site), med sitt eget token. Hoppes over så lenge
-#            tokenet ikke er satt; se docs/operations.md «Siden på Cloudflare».
+#   cloudflare publiserer det samme arkivet til Cloudflare (workers/site), med sitt eget token, kontrollerer siden
+#            etterpå og ruller tilbake ved feil; se docs/operations.md «Siden på Cloudflare».
 #   attest   signerer byggeproveniens og SBOM for det publiserte arkivet (se jobben nedenfor).
-#   alert    åpner en sak når kjøringen feiler, eller kommenterer på den åpne.
+#   alert    åpner en sak når kjøringen feiler, og lukker den når en kjøring går bra igjen (report.yml).
 # Actions er låst til commit-SHA-er (Dependabot oppdaterer dem).
 permissions:
   contents: read
@@ -179,7 +179,9 @@ jobs:
 
   # De samme filene på Cloudflare (Workers static assets, workers/site/wrangler.toml), fra arkivet bygget laget for
   # GitHub Pages, så begge serverer nøyaktig det samme bygget. Tokenet (CLOUDFLARE_SITE_TOKEN i miljøet «cloudflare»,
-  # bare main) kan bare publisere Workers i HPGT-kontoen; uten det gjør jobben ingenting.
+  # bare main) kan bare publisere Workeren flysteder; uten det feiler jobben. Etter publisering kontrolleres det at
+  # flysteder.hpgt.com serverer nettopp dette bygget med sikkerhetshodene (scripts/site-smoke.mjs). Gjør den ikke det,
+  # rulles Workeren tilbake til versjonen som kjørte før.
   cloudflare:
     needs: build
     runs-on: ubuntu-latest
@@ -208,42 +210,51 @@ jobs:
 
       - run: mkdir -p _site && tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C _site
 
-      - name: Publiser til Cloudflare
-        working-directory: workers/data
+      - name: Versjonen som kjører nå
+        id: before
+        working-directory: workers/site
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_SITE_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "::notice::CLOUDFLARE_SITE_TOKEN er ikke satt i miljøet «cloudflare», så siden publiseres bare til GitHub Pages."
-            exit 0
+            echo "::error::CLOUDFLARE_SITE_TOKEN mangler i miljøet «cloudflare», så siden kan ikke publiseres (docs/operations.md «Siden på Cloudflare»)."
+            exit 1
           fi
-          npx wrangler deploy --config ../site/wrangler.toml
+          # Ukjent (tom) hvis svaret ikke kan leses; da ruller den tilbake til versjonen før den nye.
+          ../data/node_modules/.bin/wrangler deployments status --json > "$RUNNER_TEMP/before.json" || true
+          version=$(node -e 'try { const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); const v = (d.versions ?? []).slice().sort((a, b) => b.percentage - a.percentage)[0]; process.stdout.write(/^[0-9a-f-]{36}$/.test(v?.version_id ?? "") ? v.version_id : ""); } catch {}' "$RUNNER_TEMP/before.json")
+          echo "Kjører nå: ${version:-ukjent}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  # En sak når kjøringen feiler (en kommentar på den åpne hvis den feiler igjen), så en feilet kjøring ikke blir
-  # oversett: GitHub sier ikke fra selv om planlagte kjøringer, og de kan også komme timer for sent. Kjører ingen
-  # kode fra prosjektet.
+      - name: Publiser til Cloudflare
+        working-directory: workers/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_SITE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: ../data/node_modules/.bin/wrangler deploy
+
+      - name: Kontroller den publiserte siden
+        id: smoke
+        run: node scripts/site-smoke.mjs _site
+
+      - name: Rull tilbake
+        if: failure() && steps.smoke.outcome == 'failure'
+        working-directory: workers/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_SITE_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERSION: ${{ steps.before.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          ../data/node_modules/.bin/wrangler rollback ${VERSION:+"$VERSION"} --message "Kontrollen etter publisering feilet: $RUN_URL" --yes
+
+  # En sak når kjøringen feiler, som lukkes når den går bra igjen (report.yml).
   alert:
     needs: [weather, build, attest, deploy, cloudflare]
-    if: failure()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    if: always()
     permissions:
       issues: write
-    steps:
-      - name: Meld feilen som issue
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          WORKFLOW: ${{ github.workflow }}
-        run: |
-          title="Jobben «$WORKFLOW» feilet"
-          n=$(gh issue list --state open --label bug --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
-          if [ -n "$n" ]; then
-            gh issue comment "$n" --body "Feilet igjen: $RUN_URL"
-          else
-            gh issue create --title "$title" --label bug --body "Kjøringen feilet: $RUN_URL
-
-          Se loggen, rett feilen og kjør jobben på nytt (Actions → «$WORKFLOW» → «Run workflow»). Lukk saken når den går grønt."
-          fi
+    uses: $/.github/workflows/report.yml
+    with:
+      results: ${{ join(needs.*.result, ' ') }}

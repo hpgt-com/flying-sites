@@ -1,0 +1,67 @@
+name: Hent sikkerhetskopien
+description: Henter sikkerhetskopien fra B2 til copy/archive og teller radene i den. Brukes av «Gjenoppretting» og «Gjenopprettingsøvelse», så øvelsen prøver de samme stegene. Krever at repoet er sjekket ut og at Node er satt opp.
+
+inputs:
+  endpoint:
+    description: S3-adressen til bøtta (B2_ENDPOINT)
+    required: true
+  key-id:
+    description: Nøkkelen med bare lesetilgang (B2_KEY_ID)
+    required: true
+  key:
+    description: Hemmeligheten til nøkkelen (B2_APPLICATION_KEY)
+    required: true
+  bucket:
+    description: Bøtta med kopien
+    required: true
+  whole-archive:
+    description: «true» henter hele arkivet, ellers bare siste sikkerhetskopi av hver tabell
+    default: "false"
+
+outputs:
+  expected:
+    description: Rader per tabell i kopien, som JSON
+    value: ${{ steps.expected.outputs.expected }}
+
+runs:
+  using: composite
+  steps:
+    - name: Installer rclone
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone > /dev/null
+
+    - name: Hent kopien fra B2
+      shell: bash # med pipefail, så en rclone som feiler, ikke skjules av «| tail»
+      env:
+        RCLONE_CONFIG_B2_TYPE: s3
+        RCLONE_CONFIG_B2_PROVIDER: Other
+        RCLONE_CONFIG_B2_NO_CHECK_BUCKET: "true"
+        RCLONE_CONFIG_B2_ENDPOINT: ${{ inputs.endpoint }}
+        RCLONE_CONFIG_B2_ACCESS_KEY_ID: ${{ inputs.key-id }}
+        RCLONE_CONFIG_B2_SECRET_ACCESS_KEY: ${{ inputs.key }}
+        B2_BUCKET: ${{ inputs.bucket }}
+        WHOLE_ARCHIVE: ${{ inputs.whole-archive }}
+      run: |
+        for v in RCLONE_CONFIG_B2_ENDPOINT RCLONE_CONFIG_B2_ACCESS_KEY_ID RCLONE_CONFIG_B2_SECRET_ACCESS_KEY; do
+          [ -n "${!v}" ] || { echo "::error::Mangler i miljøet backup-read: $v"; exit 1; }
+        done
+        # B2 signerer med regionen i adressen (s3.<region>.backblazeb2.com).
+        RCLONE_CONFIG_B2_REGION=$(echo "$RCLONE_CONFIG_B2_ENDPOINT" | sed -E 's#^https?://##; s#/.*$##; s#^s3\.([a-z0-9-]+)\.backblazeb2\.com$#\1#')
+        export RCLONE_CONFIG_B2_REGION
+        if [ "$WHOLE_ARCHIVE" = "true" ]; then
+          rclone copy "b2:$B2_BUCKET/archive" copy/archive --transfers 8 --checkers 16 --fast-list --stats-one-line --stats 0 -v 2>&1 | tail -3
+        else
+          tables=$(node scripts/restore-drill.mjs tables)
+          for t in $tables; do
+            rclone copyto "b2:$B2_BUCKET/archive/backup/$t/latest.json" "copy/archive/backup/$t/latest.json"
+          done
+        fi
+        echo "filer i kopien: $(find copy/archive -type f | wc -l)"
+
+    - name: Tell radene i kopien
+      id: expected
+      shell: bash
+      run: |
+        expected=$(node scripts/restore-drill.mjs expected copy/archive)
+        echo "Forventet etter innlesing: $expected"
+        echo "expected=$expected" >> "$GITHUB_OUTPUT"

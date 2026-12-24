@@ -6,7 +6,9 @@ name: Gjenopprettingsøvelse
 # kopien i B2 og legges i den lokale R2-en, tidsplanen utløses én gang, og lageret må lese hver rad inn igjen
 # (workers/data/src/store.js restore), slik /v1/status.json rapporterer. Det som bevises hver måned, er altså kopien,
 # filene og gjenopprettingskoden, sammen. De andre kildene i tidsplanen kjører også og henter fra MET, Holfuy og OGN
-# én gang, slik en publisering ville gjort. Feiler og åpner en sak når gjenopprettingen ikke skjer eller radene er
+# én gang, slik en publisering ville gjort. Hentingen av kopien (.github/actions/backup-copy), skrivingen til R2
+# (scripts/restore-archive.sh) og kontrollene er de samme som i «Gjenoppretting» (recover.yml), så en feil der gjør
+# øvelsen rød. Feiler og åpner en sak når gjenopprettingen ikke skjer eller radene er
 # forskjellige; saken lukkes når en øvelse lykkes igjen. Trenger B2-nøkkelen fra miljøet «backup-read»: en nøkkel som
 # bare kan lese backup-bøtta, så øvelsen ikke kan endre kopien.
 
@@ -33,23 +35,8 @@ jobs:
       contents: read
       issues: write
     env:
-      RCLONE_CONFIG_B2_TYPE: s3
-      RCLONE_CONFIG_B2_PROVIDER: Other
-      RCLONE_CONFIG_B2_NO_CHECK_BUCKET: "true"
-      RCLONE_CONFIG_B2_ENDPOINT: ${{ vars.B2_ENDPOINT }}
-      RCLONE_CONFIG_B2_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
-      RCLONE_CONFIG_B2_SECRET_ACCESS_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-      B2_BUCKET: ${{ vars.B2_BUCKET || 'hpgt-flysteder-backup' }}
       WRANGLER_SEND_METRICS: "false"
     steps:
-      - name: Sjekk at nøkkelen og adressen er satt
-        run: |
-          for v in RCLONE_CONFIG_B2_ENDPOINT RCLONE_CONFIG_B2_ACCESS_KEY_ID RCLONE_CONFIG_B2_SECRET_ACCESS_KEY; do
-            [ -n "${!v}" ] || { echo "Mangler i miljøet backup: $v"; exit 1; }
-          done
-          region=$(echo "$RCLONE_CONFIG_B2_ENDPOINT" | sed -E 's#^https?://##; s#/.*$##; s#^s3\.([a-z0-9-]+)\.backblazeb2\.com$#\1#')
-          echo "RCLONE_CONFIG_B2_REGION=$region" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -61,29 +48,43 @@ jobs:
       - run: node scripts/data-sites.mjs
       - run: npm ci --ignore-scripts
         working-directory: workers/data
-      - name: Installer rclone
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone > /dev/null
+      - name: Hent sikkerhetskopien
+        id: copy
+        uses: $/.github/actions/backup-copy
+        with:
+          endpoint: ${{ vars.B2_ENDPOINT }}
+          key-id: ${{ secrets.B2_KEY_ID }}
+          key: ${{ secrets.B2_APPLICATION_KEY }}
+          bucket: ${{ vars.B2_BUCKET || 'hpgt-flysteder-backup' }}
 
-      - name: Hent siste sikkerhetskopi fra kopien i B2
-        run: |
-          for t in flight_days verify_hours; do
-            rclone copyto "b2:$B2_BUCKET/archive/backup/$t/latest.json" "files/$t.json"
-          done
-          expected=$(node scripts/restore-drill.mjs expected files)
-          echo "Forventet: $expected"
-          echo "EXPECTED=$expected" >> "$GITHUB_ENV"
+      # Publiseringen i «Gjenoppretting», uten å laste opp noe: en feil i koden eller i wrangler.toml stopper her.
+      - name: Tørrkjør publiseringen
+        working-directory: workers/data
+        run: npx wrangler deploy --dry-run
 
-      - name: Legg kopien i det lokale arkivet og start datatjenesten lokalt
+      - name: Skriv kopien til den lokale R2-en
+        run: scripts/restore-archive.sh copy/archive --local --persist-to "$RUNNER_TEMP/persist"
+
+      # Tidsplanen utløses for et minutt der varselet også hentes (hvert femte), så kontrollen av den nye versjonen er den
+      # samme som etter en publisering.
+      - name: Start datatjenesten lokalt
+        id: start
         working-directory: workers/data
         run: |
-          for t in flight_days verify_hours; do
-            npx wrangler r2 object put "hpgt-data-archive/backup/$t/latest.json" --file "$GITHUB_WORKSPACE/files/$t.json" --local --persist-to "$RUNNER_TEMP/persist" > /dev/null
-          done
-          nohup npx wrangler dev --local --test-scheduled --persist-to "$RUNNER_TEMP/persist" --port 8787 --inspector-port 0 > "$RUNNER_TEMP/dev.log" 2>&1 &
+          nohup npx wrangler dev --local --persist-to "$RUNNER_TEMP/persist" --port 8787 --inspector-port 0 > "$RUNNER_TEMP/dev.log" 2>&1 &
           for i in $(seq 1 30); do curl -sf -o /dev/null http://127.0.0.1:8787/v1/status.json && break; sleep 2; done
-          curl -sf "http://127.0.0.1:8787/__scheduled?cron=*+*+*+*+*"; echo
+          next=$(( ($(date +%s) / 300 + 1) * 300 ))
+          echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          curl -sf "http://127.0.0.1:8787/cdn-cgi/handler/scheduled?cron=*+*+*+*+*&time=${next}000"; echo
 
-      - name: Vent på at lageret har lest kopien inn, og sammenlign radene
+      - name: Vent til den kjører
+        env:
+          STARTED_AT: ${{ steps.start.outputs.at }}
+        run: node scripts/data-smoke.mjs "$STARTED_AT" http://127.0.0.1:8787
+
+      - name: Sjekk at historikken ble lest inn fra kopien
+        env:
+          EXPECTED: ${{ steps.copy.outputs.expected }}
         run: node scripts/restore-drill.mjs verdict http://127.0.0.1:8787 "$EXPECTED" 300
 
       - name: Loggen fra datatjenesten
