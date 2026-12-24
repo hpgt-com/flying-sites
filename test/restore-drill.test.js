@@ -1,8 +1,9 @@
 // Tester for sjekkene i gjenopprettingsøvelsen (lib/restore-drill.js). Kjør med `npm test`.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { expectedRows, drillVerdict } from "../lib/restore-drill.js";
-import { backupBody } from "../workers/data/src/backup.js";
+import { TABLES, backupBody } from "../workers/data/src/backup.js";
 
 const files = {
   flight_days: backupBody("flight_days", [{ day: "2026-10-18", site: "heia", flights: 4, pilots: 3, minutes: 120, max_dist: 3.1, max_alt: 950 }, { day: "2026-10-19", site: "heia", flights: 1, pilots: 1, minutes: 20, max_dist: 1, max_alt: 600 }], "2026-10-23"),
@@ -27,4 +28,15 @@ test("øvelse: dommen fra statusen", () => {
   // En tabell lageret ikke registrerte, ble ikke lest i det hele tatt, selv når ingenting var ventet fra den.
   const short = { sources: { restore: { tried: "t", ok: "t" } }, backup: { restored: { rows: { flight_days: 1 } } } };
   assert.deepEqual(drillVerdict(short, expected), { done: true, ok: false, reason: "rader lest inn stemmer ikke: flight_days: 1 av 2, verify_hours: 0 av 0, flights: 0 av 0" });
+});
+
+// En ny tabell i backup.js må også hentes i arbeidsflytene. «Gjenoppretting» manglet flights og ville ha stoppet før
+// den skrev noe tilbake.
+test("arbeidsflytene henter sikkerhetskopien av hver tabell", () => {
+  for (const name of ["backup", "restore-drill", "recover"]) {
+    const yml = fs.readFileSync(new URL(`../.github/workflows/${name}.yml`, import.meta.url), "utf8");
+    const lists = [...yml.matchAll(/for t in ([a-z_ ]+); do/g)].map((m) => m[1].split(" "));
+    assert.ok(lists.length, `${name}.yml: ingen løkke over tabellene`);
+    for (const list of lists) assert.deepEqual(list.sort(), Object.keys(TABLES).sort(), `${name}.yml`);
+  }
 });
