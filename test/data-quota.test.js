@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
+import { FREE as LIMITS, summarizeUsage } from "../workers/data/src/usage.js";
 
 register("./helpers/cloudflare-loader.mjs", import.meta.url);
 const { sqliteStorage, rpcStub, fakeR2, fakeCache, fakeFetch } = await import("./helpers/data-service.mjs");
@@ -15,7 +16,7 @@ const { siteLinks, HOLFUY_STATIONS } = await import("../workers/data/src/station
 const SITES = (await import("../workers/data/src/sites.json")).default;
 
 // Gratisplanens grenser per døgn (Workers og Durable Objects), og andelen av hver som ett døgn av tidsplanen kan bruke.
-export const FREE = { doRequests: 100000, rowsRead: 5000000, rowsWritten: 100000 };
+export const FREE = { doRequests: LIMITS.storeCalls, rowsRead: LIMITS.rowsRead, rowsWritten: LIMITS.rowsWritten };
 export const BUDGET = 0.3;
 
 const DAY = 86400000;
@@ -84,5 +85,12 @@ test("ett døgn av tidsplanen holder seg godt innenfor gratisplanen, når alle k
   const health = svc.store.getState("health");
   for (const [name, run] of Object.entries(health)) assert.ok(run.ok && !run.error, `${name} lyktes`);
   for (const name of ["forecast", "stations", "met", "windgram", "verify", "flights", "backup", "grid", "gridWide", "ognDdb"]) assert.ok(health[name], `${name} kjørte`);
+  // Tjenestens egen måling (usage.js) stemmer med det stand-in-ene telte. Det siste kallet og radene det selv skriver, er
+  // ikke med ennå.
+  const { quota, runs, problems } = summarizeUsage(svc.store.getState("usage"), START + DAY);
+  assert.deepEqual({ runs, problems, requests: quota.requests.yesterday }, { runs: { expected: 1440, completed: 1440 }, problems: [], requests: 1440 });
+  for (const [k, mine] of [["doRequests", "storeCalls"], ["rowsRead", "rowsRead"], ["rowsWritten", "rowsWritten"]]) {
+    assert.ok(Math.abs(quota[mine].yesterday - use[k]) <= 5, `${mine}: målt ${quota[mine].yesterday}, brukt ${use[k]}`);
+  }
   for (const [k, v] of Object.entries(use)) assert.ok(v <= FREE[k] * BUDGET, `${k}: ${v} er over ${BUDGET * 100} % av ${FREE[k]}`);
 });

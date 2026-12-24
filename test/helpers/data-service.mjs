@@ -38,10 +38,10 @@ export function sqliteStorage() {
     exec(query, ...params) {
       stats.statements++;
       const q = query.trim();
-      let rows = [];
+      let rows = [], read = 0, written = 0;
       if (/^(SELECT|PRAGMA)/i.test(q)) {
         const r = /^SELECT/i.test(q) ? rowsRead(q, params) : 0;
-        stats.rowsRead += r;
+        read = r;
         tally(q, r, 0);
         rows = db.prepare(q).all(...params);
       } else if (/^(INSERT|UPDATE|DELETE)/i.test(q)) {
@@ -49,13 +49,15 @@ export function sqliteStorage() {
         const r = /^INSERT/i.test(q) ? 1 : rowsRead(q, params);
         const { changes } = db.prepare(q).run(...params);
         const w = Number(changes) * (1 + indexes(table));
-        stats.rowsRead += r;
-        stats.rowsWritten += w;
+        read = r;
+        written = w;
         tally(q, r, w);
       } else {
         db.exec(q);
       }
-      return { toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator]() };
+      stats.rowsRead += read;
+      stats.rowsWritten += written;
+      return { rowsRead: read, rowsWritten: written, toArray: () => rows, [Symbol.iterator]: () => rows[Symbol.iterator]() };
     },
   };
   const storage = {

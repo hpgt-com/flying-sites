@@ -334,6 +334,11 @@ lenger peker dit.
   (`WIND_HOURS`), får saken «Værstasjonen <nummer> trenger tilsyn», som lukkes når den måler igjen. Den endrer ikke
   `"ok"` og gjør ikke kjøringen rød, siden selve tjenesten virker. Svarer ikke Holfuy, får ikke stasjonene skylden; det
   vises som en feil i kilden.
+- Forbruket står under `usage` (`workers/data/src/usage.js`): hvor mye av gratisplanens døgnkvoter tjenesten har brukt i
+  dag og i går, hvor mange kjøringer av tidsplanen som ble fullført de siste 24 hele timene (60 i timen), og hvor mange
+  svar som feilet. Saken «Datatjenesten: stoppede kjøringer, feil eller lite kvote igjen» åpnes når en kvote er brukt
+  60 % opp, når flere enn 15 kjøringer mangler, eller når minst 50 svar og 5 % av dem feilet. Tjenesten teller selv, så
+  tallene er omtrentlige, og de andre tjenestene i Cloudflare-kontoen, som deler kvoten, er ikke med. `"ok"` endres ikke.
 - Når den melder et problem: loggene ligger i Cloudflare (Workers → data → Observability), og en kilde som feiler,
   beholder feilen i statusen til den lykkes igjen. Vanlige årsaker er en kilde som er nede (MET, Holfuy, Frost,
   Open-Meteo), en utløpt hemmelighet, eller en av gratisplanens daglige grenser (nullstilles kl. 00:00 UTC):
@@ -821,6 +826,18 @@ nullstilles kl. 00:00 UTC; Cloudflare sender e-post ved 90 %). En dårlig versjo
 `npx wrangler rollback` i `workers/data`). Et tapt lager kommer tilbake av seg selv, se
 [Helsesjekk for datatjenesten](#helsesjekk-for-datatjenesten). Publisere på nytt fra koden: Actions → «Datatjenesten» →
 «Run workflow».
+
+**Datatjenesten nærmer seg grensene på gratisplanen.** Saken «Datatjenesten: stoppede kjøringer, feil eller lite kvote
+igjen» sier hva som er over grensen, og `usage` i `/v1/status.json` har tallene. Finn årsaken først: Workers & Pages →
+data → Metrics viser om det er trafikk, CPU-tid eller lageret, og om det begynte med en publisering (rull i så fall
+tilbake).
+
+- *Forespørsler:* uvanlig mye trafikk. Se hvor den kommer fra under Security → Analytics for hpgt.com.
+- *Kall eller rader i lageret:* kjør `QUOTA_DETAIL=1 node --test test/data-quota.test.js` og se hva som har vokst.
+- *Kjøringer som ikke fullføres:* flytt den tyngste kilden til lageret eller til et eget minutt (`schedule.js`).
+
+Går det ikke over, er Workers Paid neste skritt, se
+[beslutning 0008](decisions/0008-scaling-to-all-launches.md#cloudflare-planen).
 
 **En publisering av siden gikk galt.** Serverer Cloudflare ikke det nye bygget riktig, ruller jobben tilbake av seg selv
 (se [Siden på Cloudflare](#siden-på-cloudflare)). Er innholdet i bygget feil: Actions → «Bygg og publiser» → en tidligere grønn kjøring → «Re-run all jobs»
