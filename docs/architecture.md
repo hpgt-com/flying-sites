@@ -298,7 +298,7 @@ deploy», som publiserer det samme arkivet til Cloudflare og til GitHub Pages so
 | `airspace.yml` | Den 1. hver måned, manuelt | Henter luftrom fra openAIP og åpner en PR, som merges av seg selv når sjekkene er grønne. |
 | `obstacles.yml` | Den 2. hver måned, manuelt | Henter kraftlinjer og hindre fra NVE og OpenStreetMap og åpner en PR hvis noe er endret, som merges av seg selv når sjekkene er grønne. Ingen hemmeligheter. |
 | `code-scanning.yml` | PR, push, mandager | CodeQL (sikkerhetsfeil i koden). |
-| `health.yml` | Hver time, manuelt | Sjekker datatjenesten utenfra (`/v1/status.json`) og åpner en sak når et datasett er for gammelt eller tjenesten ikke svarer, og lukker den når alt er i orden igjen. Åpner også en egen sak når en av klubbens værstasjoner slutter å sende eller vindmåleren står på 0. |
+| `health.yml` | Hver time, manuelt | Sjekker datatjenesten utenfra (`/v1/status.json`) og åpner en sak når et datasett er for gammelt eller tjenesten ikke svarer, og lukker den når alt er i orden igjen. Åpner også egne saker når kjøringer stoppes, mange svar feiler eller døgnkvoten nærmer seg, og når en av klubbens værstasjoner slutter å sende eller vindmåleren står på 0. |
 | `live-check.yml` | Mandager, manuelt, PR som endrer filen | Kjører tilgjengelighets-, atferds- og ytelsestestene mot den publiserte siden (`SITE_URL`) og sjekker interne og eksterne lenker med lychee. Åpner en sak når noe feiler. |
 | `report.yml` | Kalles av de andre arbeidsflytene | Åpner en sak når en kjøring feiler, og lukker den når en kjøring går bra igjen. |
 | `scorecard.yml` | Push til `main`, mandager, endringer i grenbeskyttelsen | OpenSSF Scorecard (god praksis for forsyningskjeden). Resultatene ligger i Code scanning og bak merket i README. |

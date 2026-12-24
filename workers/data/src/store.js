@@ -8,6 +8,8 @@ import { FIELDS } from "./measurements.js";
 import { mergeTrails } from "./live.js";
 import { fetchNoTrack, DDB_MAX_AGE_HOURS, DDB_MAX_KEEP_HOURS } from "./aprs.js";
 import { INDEXES } from "./indexes.js";
+import { recordRuns } from "./health.js";
+import { addUsage, metered } from "./usage.js";
 import { fetchGrid, GRIDS } from "./sources/grid.js";
 import { TABLES, JSON_META, backupPath, latestPath, expiredDay, backupBody, backupRows, restoreSql } from "./backup.js";
 
@@ -25,7 +27,9 @@ export const RECENT_HOURS = 7;
 export class Store extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.sql = ctx.storage.sql;
+    // Radene spørringene leser og skriver siden forrige recordUsage (usage.js).
+    this.rows = { rowsRead: 0, rowsWritten: 0 };
+    this.sql = metered(ctx.storage.sql, this.rows);
     // snapshots, state, forecast_hours og measurements er WITHOUT ROWID-tabeller, med nøkler slik at ingen spørring
     // trenger en annen indeks. En skrevet rad telles da som én rad, ikke én for tabellen og én per indeks
     // (gratisplanen tillater 100 000 i døgnet). Alt i én transaksjon, så en start som feiler halvveis, lar tabellene
@@ -99,6 +103,20 @@ export class Store extends DurableObject {
 
   putState(key, value) {
     this.sql.exec("INSERT INTO state (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, JSON.stringify(value));
+  }
+
+  // Slutten på en kjøring av tidsplanen (index.js): utfallet til kildene (health.js recordRuns) og forbruket (usage.js).
+  // Ett kall, så to kjøringer som overlapper, ikke skriver over hverandre. now: det planlagte minuttet.
+  finishRun(outcome, counted, now) {
+    if (Object.keys(outcome).length) this.putState("health", recordRuns(this.getState("health"), outcome, now));
+    this.recordUsage({ ...counted, runs: 1 }, now);
+  }
+
+  // Legger det Workeren har telt, og radene i lageret siden sist, til forbruket.
+  recordUsage(counted, now) {
+    const rows = { ...this.rows };
+    this.rows.rowsRead = this.rows.rowsWritten = 0;
+    this.putState("usage", addUsage(this.getState("usage"), { ...counted, ...rows }, now));
   }
 
   // «Meld fra» (report.js): dagens tilfeldige salt for å hashe adressene til avsenderne, laget ved første bruk. Saltene

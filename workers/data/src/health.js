@@ -43,11 +43,11 @@ export const BACKUP_MAX_DAYS = 2;
 // env.ARCHIVE). restore: { at, rows } når dette lageret leste inn den siste sikkerhetskopien ved start (store.js
 // restore), vist under backup som restored. stations: klubbens værstasjoner (sources/holfuy.js stationHealth). En stasjon
 // som er stille, endrer ikke ok: tjenesten virker, og stasjonen kan være nede i ukevis om vinteren. Timesjekken åpner en
-// egen sak for den.
+// egen sak for den. usage: forbruket (usage.js summarizeUsage), som heller ikke endrer ok og får sin egen sak.
 // Kilden som skriver et datasett, der navnet er et annet (index.js scheduled).
 const SOURCE_OF = { verification: "verify", "grid-wide": "gridWide" };
 
-export function buildStatus({ runs, snapshots, expected, archive, backup, restore, stations, now }) {
+export function buildStatus({ runs, snapshots, expected, archive, backup, restore, stations, usage, now }) {
   const datasets = {};
   let ok = true;
   for (const [name, max] of Object.entries(MAX_AGE)) {
@@ -69,5 +69,5 @@ export function buildStatus({ runs, snapshots, expected, archive, backup, restor
   const backupDays = backup?.day ? Math.round((Date.parse(today) - Date.parse(backup.day)) / 86400000) : null;
   const b = backup === undefined ? null : { day: backup?.day ?? null, daysAgo: backupDays, maxDays: BACKUP_MAX_DAYS, ok: backupDays !== null && backupDays <= BACKUP_MAX_DAYS, restored: restore ?? null };
   if (b && !b.ok) ok = false;
-  return { dataset: "status", fetched: new Date(now).toISOString(), ok, datasets, sources: runs ?? {}, archive, backup: b, stations: stations ?? [] };
+  return { dataset: "status", fetched: new Date(now).toISOString(), ok, datasets, sources: runs ?? {}, archive, backup: b, stations: stations ?? [], usage: usage ?? null };
 }

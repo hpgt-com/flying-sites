@@ -78,6 +78,58 @@ jobs:
           fi
           # Kjøringen feiler, så problemet vises i historikken under Actions og i merket, ikke bare i saken.
           exit 1
+      - name: Sjekk forbruket
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          STATUS_URL: https://data.hpgt.com/v1/status.json
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # Svarer ikke tjenesten, har steget over allerede meldt det.
+          if ! body=$(curl -fsS --max-time 30 --retry 2 "$STATUS_URL") || ! echo "$body" | jq -e '.usage.problems | type == "array"' > /dev/null; then
+            echo "Ingen status for forbruket."
+            exit 0
+          fi
+          # Hva som er over grensene, avgjør tjenesten selv (workers/data/src/usage.js). Linjene har ingen tall, så saken
+          # får en ny kommentar bare når noe nytt kommer til. Tallene står under, i første melding.
+          problems=$(echo "$body" | jq -r '
+            {"runs": "Kjøringer i tidsplanen blir ikke fullført. Cloudflare stopper dem trolig, for eksempel for mye CPU-tid.",
+             "responses": "Mange svar feiler.",
+             "quota-requests": "Døgnkvoten for forespørsler til Workers nærmer seg.",
+             "quota-storeCalls": "Døgnkvoten for kall til lageret nærmer seg.",
+             "quota-rowsRead": "Døgnkvoten for leste rader i lageret nærmer seg.",
+             "quota-rowsWritten": "Døgnkvoten for skrevne rader i lageret nærmer seg."} as $text
+            | .usage.problems | map("- " + ($text[.] // "Ukjent problem i usage.problems.")) | unique | join("\n")')
+          numbers=$(echo "$body" | jq '.usage | del(.problems)')
+          title="Datatjenesten: stoppede kjøringer, feil eller lite kvote igjen"
+          n=$(gh issue list --state open --label bug --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -z "$problems" ]; then
+            echo "Forbruket er i orden."
+            if [ -n "$n" ]; then gh issue close "$n" --comment "I orden igjen: $RUN_URL"; fi
+            exit 0
+          fi
+          echo "$problems"
+          text="$problems
+
+          \`\`\`json
+          $numbers
+          \`\`\`"
+          if [ -z "$n" ]; then
+            gh issue create --title "$title" --label bug --body "Den timevise sjekken fant dette ($RUN_URL):
+
+          $text
+
+          Hva som kan gjøres, står i docs/operations.md under «Datatjenesten nærmer seg grensene på gratisplanen». Saken lukkes av seg selv når alt er i orden igjen."
+          else
+            # En kommentar bare når listen har endret seg, som i steget over.
+            last=$(gh issue view "$n" --json body,comments --jq '[.body] + (.comments | map(.body)) | last' | grep '^- ' || true)
+            if [ "$last" != "$problems" ]; then
+              gh issue comment "$n" --body "Endret ($RUN_URL):
+
+          $text"
+            fi
+          fi
       - name: Sjekk værstasjonene
         if: ${{ !cancelled() }}
         env:
