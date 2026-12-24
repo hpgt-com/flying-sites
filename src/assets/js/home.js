@@ -657,13 +657,14 @@
     cluster.refreshClusters();
 
     // Steder uten prognose og uten nivå kommer sist. Med vind på sorteres hver gruppe etter vurdering,
-    // ellers alfabetisk som fra bygget.
+    // ellers alfabetisk som fra bygget. Ved lik vurdering kommer hjemmeregionen først, det området kartet åpner over.
     var group = function (s) { return GROUP_ORDER[matchById[s.id]] || 0; };
     var visible = sites.filter(function (s) { return matchById[s.id] !== "no"; });
     visible.sort(function (a, b) {
       var ra = assessments && assessments[a.id], rb = assessments && assessments[b.id];
       return group(a) - group(b) ||
         (ra ? RATINGS[ra.rating].order : 9) - (rb ? RATINGS[rb.rating].order : 9) ||
+        (a.region === homeRegion ? 0 : 1) - (b.region === homeRegion ? 0 : 1) ||
         siteOrder[a.id] - siteOrder[b.id];
     });
     // Uten filtre eller søk vises de første LIST_LIMIT stedene (de best vurderte først), og «Vis alle 32» viser

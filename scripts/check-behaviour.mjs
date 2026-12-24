@@ -372,6 +372,8 @@ const scenarios = {
     // Forrige og neste: fra den nyeste går «Forrige» bakover i tid; den nyeste har ingen «Neste».
     await rows.first().click();
     await page.locator("#tur-a1b2c3d4e5f6").waitFor({ timeout: 5000 }).catch(() => problems.push("den nyeste turen åpnet seg ikke"));
+    if (!(await page.evaluate(() => document.activeElement?.matches("#tur-a1b2c3d4e5f6 h3")))) problems.push("fokuset fulgte ikke med til turen");
+    if ((await page.locator(".activity-log-map").getAttribute("role")) === "img") problems.push("turkartet er merket som et bilde, men har knapper");
     if (!(await page.locator(".activity-log-nav button", { hasText: "Neste" }).isDisabled())) problems.push("«Neste» er ikke slått av på den nyeste turen");
     await page.locator(".activity-log-nav button", { hasText: "Forrige" }).click();
     await page.locator("#tur-b2c3d4e5f6a7").waitFor({ timeout: 5000 }).catch(() => problems.push("«Forrige» gikk ikke til turen før"));

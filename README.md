@@ -95,7 +95,7 @@ Andre kommandoer:
 | `npm run check:links` | Etter bygget: sjekker at hver intern lenke og hvert bilde i `_site/` peker på en fil som finnes. |
 | `npm run check:html` | Etter bygget: validerer HTML-en på hver side (`.htmlvalidate.mjs`). |
 | `npm run check:output` | Etter bygget: feiler hvis en side har «[object Object]», «undefined», «NaN» eller en plassholder som ikke er fylt inn. Kjører også i publiseringsbygget. |
-| `npm run check:a11y` | Etter bygget: axe-sjekk av tilgjengeligheten på noen sider i Chromium (`npx playwright install chromium` først). |
+| `npm run check:a11y` | Etter bygget: axe-sjekk av tilgjengeligheten på noen sider i Chromium, også mobil med de foldede delene og filteret åpnet (`npx playwright install chromium` først). |
 | `npm run check:budget` | Etter bygget: ytelsesbudsjettet (byte per type, forespørsler, DOM-noder, layoutskift) for noen sider på en skjerm på størrelse med en telefon, mot grensene i `scripts/check-budget.mjs`. |
 | `npm run check:editor` | Redigeringsappen i Chromium uten nett: et forslag fra skjemaet endrer bare det som ble endret, med CSP og Trusted Types som i drift, og axe. |
 | `npm run check:behaviour` | Etter bygget: hva sidene gjør i Chromium (kartmarkører ved zoom, «Piloter i lufta», datatjenesten nede, «Meld fra», offline). |

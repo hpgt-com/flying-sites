@@ -10,6 +10,7 @@
 
   var RECENT = 30;
   var text = function (key, vars) { var FS = globalThis.FlyingSites; return FS && FS.t ? FS.t(key, vars) : key; };
+  function plural(key, n, vars) { return globalThis.FlyingSites.tn(key, n, vars); }
   function useText(fn) { text = fn; }
   var DAY = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Oslo" });
   function osloDay(ms) { return DAY.format(new Date(ms)); }
@@ -100,9 +101,9 @@
     var stats = make("div", "access-stats activity-stats");
     stats.setAttribute("role", "group");
     stats.setAttribute("aria-label", text("activity.statsLabel"));
-    stats.appendChild(stat(sum.totals.today, text("activity.today")));
-    stats.appendChild(stat(sum.totals.recent, text("activity.recent")));
-    stats.appendChild(stat(sum.totals.recentSites, text("activity.recentSites")));
+    stats.appendChild(stat(sum.totals.today, plural("activity.today", sum.totals.today)));
+    stats.appendChild(stat(sum.totals.recent, plural("activity.recent", sum.totals.recent)));
+    stats.appendChild(stat(sum.totals.recentSites, plural("activity.recentSites", sum.totals.recentSites)));
     stats.appendChild(stat(hoursText(sum.totals.recentMinutes), text("activity.recentHours")));
     out.push(stats);
     if (sum.today.length) out.push(make("p", "activity-today", text("activity.todayList", { list: sum.today.map(function (r) { return r.name + " " + r.flights; }).join(" · ") })));
@@ -139,8 +140,7 @@
     }));
   }
   function timeText(iso) {
-    var lang = globalThis.FlyingSites && globalThis.FlyingSites.lang === "en" ? "en-GB" : "nb-NO";
-    return new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Oslo" }).format(new Date(iso));
+    return globalThis.FlyingSites.clockText(iso);
   }
   function logRows(data, sites) {
     var info = {};
@@ -159,6 +159,8 @@
     if (parent) parent.appendChild(el);
     return el;
   }
+  // Bredden kurven tegnes i: plassen den har, så teksten ikke krymper på mobil.
+  function curveWidth(wrap) { return Math.max(280, Math.min(600, wrap.clientWidth || 600)); }
   function heightCurve(holder, f, onPoint) {
     var FS = globalThis.FlyingSites;
     var pts = f.points.filter(function (p) { return typeof p[3] === "number" && typeof p[0] === "string"; });
@@ -167,9 +169,9 @@
     var tEnd = Math.max(T(pts[pts.length - 1]), 60), alts = pts.map(function (p) { return p[3]; });
     var aMin = Math.min.apply(null, alts), aMax = Math.max.apply(null, alts), pad = Math.max(50, (aMax - aMin) * 0.1);
     aMin = Math.max(0, Math.floor((aMin - pad) / 50) * 50); aMax = Math.ceil((aMax + pad) / 50) * 50;
-    var W = 600, H = 180, L = 46, R = 10, Tp = 14, B = 24;
-    var PX = function (t) { return L + (W - L - R) * t / tEnd; }, PY = function (a) { return Tp + (H - Tp - B) * (1 - (a - aMin) / (aMax - aMin)); };
     var wrap = holder.appendChild(make("div", "activity-log-curve"));
+    var W = curveWidth(wrap), H = 180, L = 46, R = 10, Tp = 14, B = 24;
+    var PX = function (t) { return L + (W - L - R) * t / tEnd; }, PY = function (a) { return Tp + (H - Tp - B) * (1 - (a - aMin) / (aMax - aMin)); };
     var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, class: "activity-curve", role: "img", "aria-label": text("activity.curveLabel") }, wrap);
     var step = aMax - aMin <= 400 ? 100 : aMax - aMin <= 1000 ? 200 : 500;
     for (var a = Math.ceil(aMin / step) * step; a <= aMax; a += step) {
@@ -203,11 +205,13 @@
     wrap.appendChild(make("p", "activity-note", text("activity.curveNote")));
   }
   function hm(min) { return Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0"); }
+  // Mer plass nederst, så starten eller landingen ikke havner under krediteringen, som er to linjer på mobil.
+  var FIT = { paddingTopLeft: [24, 24], paddingBottomRight: [24, 48], maxZoom: 14 };
   function flightMap(holder, f) {
     var FS = globalThis.FlyingSites, L = globalThis.L;
     if (!L || !FS.createMap) return;
     var el = holder.appendChild(make("div", "activity-log-map"));
-    el.setAttribute("role", "img");
+    el.setAttribute("role", "region");
     el.setAttribute("aria-label", text("activity.mapLabel"));
     var map = FS.createMap(el, { scrollWheelZoom: false });
     var latlngs = f.points.filter(function (p) { return typeof p[1] === "number" && typeof p[2] === "number"; }).map(function (p) { return [p[1], p[2]]; });
@@ -221,7 +225,7 @@
         .bindTooltip(document.createTextNode(text("activity.pointTitle", { time: timeText(p[0]), alt: p[3] != null ? FS.formatNumber(p[3]) : "?", kmh: p[4] != null ? FS.formatNumber(Math.round(p[4] * 3.6)) : "?" })))
         .addTo(map);
     });
-    if (latlngs.length > 1) map.fitBounds(latlngs, { padding: [24, 24], maxZoom: 14 }); else map.setView(latlngs[0], 13);
+    if (latlngs.length > 1) map.fitBounds(latlngs, FIT); else map.setView(latlngs[0], 13);
     var cursor = L.circleMarker(latlngs[0], { radius: 9, color: "#fff", weight: 3, fillColor: "#1C2B33", fillOpacity: 1 });
     heightCurve(holder, f, function (p) {
       if (!p) { map.removeLayer(cursor); return; }
@@ -233,6 +237,20 @@
   function setHash(hash) {
     try { history.replaceState(null, "", hash ? "#" + hash : location.pathname + location.search); } catch (e) { /* not allowed: fine */ }
   }
+  // Etter at brukeren har åpnet en tur eller en dag, eller bladd videre, går fokuset til overskriften, så tastaturet
+  // og skjermleseren følger med dit innholdet er. Ikke når turen åpnes fra adressen.
+  function focusHead(card) {
+    var head = card.querySelector("h3");
+    head.tabIndex = -1;
+    head.focus({ preventScroll: true });
+  }
+  // «Lukk»: tilbake til raden turen ble åpnet fra.
+  function closeDetail(holder, id) {
+    holder.replaceChildren();
+    setHash(null);
+    var row = document.getElementById("apne-" + id);
+    if (row) row.focus();
+  }
   function smallButton(parent, label, onClick, disabled) {
     var b = parent.appendChild(make("button", "btn btn--small", label));
     b.type = "button";
@@ -241,7 +259,7 @@
   }
   // Én tur: tallene, «‹ Forrige» (den før i tid) og «Neste ›» (den etter), «Alle turer denne
   // dagen» når det var andre den dagen, kartet og høydekurven. rows: listen, nyeste først.
-  function renderLogDetail(holder, f, rows) {
+  function renderLogDetail(holder, f, rows, keepFocus) {
     var FS = globalThis.FlyingSites;
     rows = rows || [f];
     var i = rows.indexOf(f), sameDay = rows.filter(function (r) { return r.day === f.day; }).length;
@@ -255,16 +273,17 @@
     smallButton(nav, text("activity.logPrev"), function () { renderLogDetail(holder, rows[i + 1], rows); }, i < 0 || i >= rows.length - 1);
     smallButton(nav, text("activity.logNext"), function () { renderLogDetail(holder, rows[i - 1], rows); }, i <= 0);
     if (sameDay > 1) smallButton(nav, text("activity.logDay", { n: sameDay }), function () { renderDayDetail(holder, f.day, rows); });
-    smallButton(nav, text("activity.logClose"), function () { holder.replaceChildren(); setHash(null); });
+    smallButton(nav, text("activity.logClose"), function () { closeDetail(holder, f.id); });
     flightMap(card, f);
     setHash("tur-" + f.id);
     card.scrollIntoView({ block: "nearest" });
+    if (!keepFocus) focusHead(card);
   }
 
   // Alle turene én dag på ett kart, hver i sin farge, og høydekurvene på én klokkeslettakse, så
   // turer på samme tid kan sammenlignes. Pekeren på kurvene viser hvor hver av dem var på det tidspunktet.
   var DAY_COLOURS = ["#FFD23F", "#4FB3BF", "#E8743A", "#B57EDC", "#7BC86C", "#F06292", "#90A4AE", "#FFB74D"];
-  function renderDayDetail(holder, day, rows) {
+  function renderDayDetail(holder, day, rows, keepFocus) {
     var FS = globalThis.FlyingSites, L = globalThis.L;
     var flights = rows.filter(function (r) { return r.day === day; }).slice().reverse();
     var days = rows.map(function (r) { return r.day; }).filter(function (d, k, a) { return a.indexOf(d) === k; });
@@ -273,11 +292,11 @@
     var card = holder.appendChild(make("div", "activity-log-detail"));
     card.id = "dag-" + day;
     var head = card.appendChild(make("div", "activity-log-head"));
-    head.appendChild(make("h3", null, text("activity.dayTitle", { date: dateText(day, true), n: flights.length })));
+    head.appendChild(make("h3", null, plural("activity.dayTitle", flights.length, { date: dateText(day, true) })));
     var nav = head.appendChild(make("div", "activity-log-nav"));
     smallButton(nav, text("activity.dayPrev"), function () { renderDayDetail(holder, days[di + 1], rows); }, di < 0 || di >= days.length - 1);
     smallButton(nav, text("activity.dayNext"), function () { renderDayDetail(holder, days[di - 1], rows); }, di <= 0);
-    smallButton(nav, text("activity.logClose"), function () { holder.replaceChildren(); setHash(null); });
+    smallButton(nav, text("activity.logClose"), function () { closeDetail(holder, flights[flights.length - 1].id); });
     // Turene, hver med sin farge, og hver åpner turen for seg.
     var list = card.appendChild(make("ul", "activity-day-list"));
     flights.forEach(function (f, k) {
@@ -292,7 +311,7 @@
     var cursors = [];
     if (L && FS.createMap) {
       var el = card.appendChild(make("div", "activity-log-map"));
-      el.setAttribute("role", "img");
+      el.setAttribute("role", "region");
       el.setAttribute("aria-label", text("activity.dayMapLabel", { n: flights.length }));
       var map = FS.createMap(el, { scrollWheelZoom: false });
       var all = [];
@@ -306,7 +325,7 @@
         L.circleMarker(ll[0], { radius: 5, color: "#fff", weight: 1.5, fillColor: colour, fillOpacity: 1 }).addTo(map);
         cursors.push({ map: map, marker: L.circleMarker(ll[0], { radius: 8, color: "#fff", weight: 3, fillColor: colour, fillOpacity: 1 }) });
       });
-      if (all.length > 1) map.fitBounds(all, { padding: [24, 24], maxZoom: 14 }); else if (all.length) map.setView(all[0], 13);
+      if (all.length > 1) map.fitBounds(all, FIT); else if (all.length) map.setView(all[0], 13);
     }
     dayCurve(card, flights, function (spots) {
       cursors.forEach(function (c, k) {
@@ -319,6 +338,7 @@
     });
     setHash("dag-" + day);
     card.scrollIntoView({ block: "nearest" });
+    if (!keepFocus) focusHead(card);
   }
   // Høydekurvene for dagen mot klokka. onSpots(spots): for hver tur posisjonen nærmest pekerens
   // tid, eller null når turen ikke var i lufta da (eller pekeren forlot kurven).
@@ -332,9 +352,9 @@
     var alts = pts.map(function (x) { return x.p[3]; });
     var aMin = Math.min.apply(null, alts), aMax = Math.max.apply(null, alts), pad = Math.max(50, (aMax - aMin) * 0.1);
     aMin = Math.max(0, Math.floor((aMin - pad) / 50) * 50); aMax = Math.ceil((aMax + pad) / 50) * 50;
-    var W = 600, H = 200, Lm = 46, R = 10, Tp = 14, B = 24;
-    var PX = function (t) { return Lm + (W - Lm - R) * (t - t0) / (t1 - t0); }, PY = function (a) { return Tp + (H - Tp - B) * (1 - (a - aMin) / (aMax - aMin)); };
     var wrap = holder.appendChild(make("div", "activity-log-curve"));
+    var W = curveWidth(wrap), H = 200, Lm = 46, R = 10, Tp = 14, B = 24;
+    var PX = function (t) { return Lm + (W - Lm - R) * (t - t0) / (t1 - t0); }, PY = function (a) { return Tp + (H - Tp - B) * (1 - (a - aMin) / (aMax - aMin)); };
     var svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, class: "activity-curve", role: "img", "aria-label": text("activity.dayCurveLabel") }, wrap);
     var step = aMax - aMin <= 400 ? 100 : aMax - aMin <= 1000 ? 200 : 500;
     for (var a = Math.ceil(aMin / step) * step; a <= aMax; a += step) {
@@ -386,16 +406,19 @@
     rows.forEach(function (r, i) {
       var tr = trs[i];
       tr.className = "activity-log-row";
-      tr.tabIndex = 0;
-      tr.setAttribute("role", "button");
-      var open = function () { renderLogDetail(detail, r, rows); };
-      tr.addEventListener("click", open);
-      tr.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); } });
+      // Stedsnavnet er knappen for tastatur og skjermleser, så raden fortsatt er en rad i tabellen. Et klikk hvor som
+      // helst i raden virker også (klikket på knappen bobler hit).
+      var name = tr.querySelector("th"), button = make("button", "activity-log-open", r.name);
+      button.type = "button";
+      button.id = "apne-" + r.id;
+      button.setAttribute("aria-label", text("activity.logOpen", { site: r.name, date: dateText(r.day), time: timeText(r.start) }));
+      name.replaceChildren(button);
+      tr.addEventListener("click", function () { renderLogDetail(detail, r, rows); });
     });
     out.push(wrap, detail);
     var wanted = /^#tur-([0-9a-f]+)$/.exec(location.hash || ""), wantedDay = /^#dag-(\d{4}-\d{2}-\d{2})$/.exec(location.hash || "");
-    if (wanted) { var f = rows.filter(function (r) { return r.id === wanted[1]; })[0]; if (f) setTimeout(function () { renderLogDetail(detail, f, rows); }, 0); }
-    if (wantedDay && rows.some(function (r) { return r.day === wantedDay[1]; })) setTimeout(function () { renderDayDetail(detail, wantedDay[1], rows); }, 0);
+    if (wanted) { var f = rows.filter(function (r) { return r.id === wanted[1]; })[0]; if (f) setTimeout(function () { renderLogDetail(detail, f, rows, true); }, 0); }
+    if (wantedDay && rows.some(function (r) { return r.day === wantedDay[1]; })) setTimeout(function () { renderDayDetail(detail, wantedDay[1], rows, true); }, 0);
     return out;
   }
   function initLog() {
