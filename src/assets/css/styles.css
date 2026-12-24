@@ -524,6 +524,8 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
    ikke må tegne det på nytt, noe som hakket på eldre mobiler. Knappene øverst flyttes ned igjen like mye.
    Kartet er --map-full minus kredittlinjen (19 px) under det. */
 .map--home { flex: none; height: calc(var(--map-full) - 19px); border-radius: 0; border: 0; transform: translateY(calc((var(--map-h) - var(--map-full)) / 2)); }
+/* Det første kartbildet (lib/home-map.js) midt i kartet, der Leaflet legger de samme flisene, og under dem. */
+.first-map img { position: absolute; left: 50%; top: 50%; max-width: none; transform: translate(-50%, -50%); }
 .map--home .leaflet-top { transform: translateY(calc((var(--map-full) - var(--map-h)) / 2)); }
 .map--home.map--fullscreen, .map--home.map--fullscreen .leaflet-top { transform: none; }
 
@@ -802,6 +804,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
   .home-pane[hidden] { display: none; }
   .home__map { position: relative; height: 100vh; margin: 0; order: 0; }
   .map--home { flex: 1; height: auto; min-height: 0; border: none; transform: none; }
+  .first-map { display: none; }
   .map--home .leaflet-top { transform: none; }
   /* Søk og «Filter» blir stående øverst i venstre kolonne mens lista ruller, som på mobil. */
   .searchbar { top: 0; margin: -8px -24px 0; padding: 8px 24px; }
@@ -1957,7 +1960,7 @@ body.sheet-open { overflow: hidden; }
 /* Siden «Flyaktivitet» (activity.js): de fire tallene som .access-stats, så tabeller som ruller sidelengs i en boks på
    mobil, med tall høyrejustert. */
 .activity { display: flex; flex-direction: column; gap: 14px; }
-/* display: flex over ville ellers overstyrt hidden-attributtet: «Turer siste 24 timer» viste den tomme overskriften før
+/* display: flex over ville ellers overstyrt hidden-attributtet: «Siste turer» viste den tomme overskriften før
    (og uten) dataene */
 .activity[hidden] { display: none; }
 /* Plass til sammendraget mens det lastes, så siden ikke hopper når det kommer (Lighthouse: layout shift) */
@@ -1968,7 +1971,7 @@ body.sheet-open { overflow: hidden; }
 .activity-today { font-weight: 600; }
 .activity-note { font-size: 13px; color: var(--muted); }
 .activity-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
-/* «Turer siste 24 timer»: radene åpner turen. Den valgte tegnes på et kart under tabellen. */
+/* «Siste turer»: radene åpner dagen. Turene tegnes på et kart under tabellen. */
 .activity-log-row { cursor: pointer; }
 .activity-log-row:hover, .activity-log-row:focus-within { background: var(--surface); }
 .activity-log-open { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: var(--link, var(--fjord)); text-decoration: underline; text-align: left; cursor: pointer; }
@@ -1976,7 +1979,25 @@ body.sheet-open { overflow: hidden; }
 .activity-log-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; justify-content: space-between; }
 .activity-log-head h3 { margin: 0; font-size: 17px; }
 .activity-log-head .btn { width: auto; flex: 0 0 auto; }
+.activity-log-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.activity-log-nav .btn:disabled { opacity: .45; cursor: default; }
 .report__send:disabled { opacity: .5; cursor: default; }
+.activity-table .activity-log-sites { text-align: left; white-space: normal; }
+/* Turene en dag: én farge per tur, den samme på kartet, i teksten og på kurvene. Teksten har plass til to linjer, så
+   kartet ikke flytter seg når man blar. */
+.activity-day-pager .btn { min-height: 44px; }
+.activity-day-pager [aria-pressed="true"] { border-color: var(--fjord); font-weight: 700; }
+.activity-day-info { min-height: 3em; }
+.activity-day-swatch { display: inline-block; vertical-align: middle; margin-right: 8px; width: 22px; height: 6px; border-radius: 3px; border: 1px solid #1C2B33; flex: 0 0 auto; }
+.activity-curve__day { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+.activity-day-swatch--0 { background: #FFD23F; } .activity-curve__day--0 { stroke: #C9A000; }
+.activity-day-swatch--1 { background: #4FB3BF; } .activity-curve__day--1 { stroke: #2E8F9B; }
+.activity-day-swatch--2 { background: #E8743A; } .activity-curve__day--2 { stroke: #C85A20; }
+.activity-day-swatch--3 { background: #B57EDC; } .activity-curve__day--3 { stroke: #9157BD; }
+.activity-day-swatch--4 { background: #7BC86C; } .activity-curve__day--4 { stroke: #4E9E40; }
+.activity-day-swatch--5 { background: #F06292; } .activity-curve__day--5 { stroke: #D03E70; }
+.activity-day-swatch--6 { background: #90A4AE; } .activity-curve__day--6 { stroke: #6A808A; }
+.activity-day-swatch--7 { background: #FFB74D; } .activity-curve__day--7 { stroke: #D98E20; }
 .activity-log-map { height: 340px; border-radius: var(--radius); overflow: hidden; }
 .activity-curve { width: 100%; height: auto; display: block; cursor: crosshair; touch-action: none; }
 .activity-curve text { font-size: 11px; fill: var(--muted); }

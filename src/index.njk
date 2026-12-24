@@ -1,6 +1,7 @@
 ---
 layout: base.njk
 map: true
+firstMap: true
 # Kartet vises med en gang, så tilkoblingene til kartflisserverne åpnes mens siden lastes (base.njk).
 preconnect:
   - https://cache.kartverket.no
@@ -188,7 +189,14 @@ scripts:
   </main>
 
   <section class="home__map" id="home-map-wrap" aria-label="{{ t.home.mapLabel }}">
-    <div id="home-map" class="map map--home" data-live-url="{{ site.liveUrl }}" data-live-script="{{ '/assets/js/live.js' | asset }}" data-grid-url="{{ site.gridUrl }}" data-grid-wide-url="{{ site.gridWideUrl }}" data-forecast-script="{{ '/assets/js/forecast-layer.js' | asset }}" data-home-region="{{ site.homeRegion }}" data-airspace-url="{{ '/assets/airspace.geojson' | url }}" data-obstacles-url="{{ '/assets/obstacles/index.json' | url }}"></div>
+    <div id="home-map" class="map map--home" data-live-url="{{ site.liveUrl }}" data-live-script="{{ '/assets/js/live.js' | asset }}" data-grid-url="{{ site.gridUrl }}" data-grid-wide-url="{{ site.gridWideUrl }}" data-forecast-script="{{ '/assets/js/forecast-layer.js' | asset }}" data-home-region="{{ site.homeRegion }}" data-airspace-url="{{ '/assets/airspace.geojson' | url }}" data-obstacles-url="{{ '/assets/obstacles/index.json' | url }}">
+      {#- Kartet slik Leaflet viser det først på mobil, fra bygget (lib/home-map.js), så det synes før skriptene og
+          flisene er lastet. home.js tar det bort når flisene er på plass. PC har et annet utsnitt og får ikke bildet. -#}
+      {% if homeMap %}<picture class="first-map" data-zoom="{{ homeMap.zoom }}">
+        <source media="(min-width: 1100px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">
+        <img class="base-tiles" src="{{ homeMap.url | url }}" width="{{ homeMap.width }}" height="{{ homeMap.height }}" alt="" fetchpriority="high">
+      </picture>{% endif %}
+    </div>
     {#- Status i kartet (home.js): en liten pille med hvor mange steder som kan passe på valgt tidspunkt, og den
         vanligste retningen. Den åpner detaljene: vinden i området, antallet per vurdering, når prognosen ble hentet,
         tegnforklaringen og hvordan vurderingen virker. -#}

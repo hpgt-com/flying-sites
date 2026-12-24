@@ -18,12 +18,12 @@ import { serveSite } from "./site-server.mjs";
 const PAGES = ["/", "/flysteder/sollifjellet/", "/vaer/", "/en/"];
 // Per side: byte etter slag (KB, ukomprimert), forespørsler, DOM-noder, CLS. Nodene på forsiden varierer med dagens
 // varsel (en stripe med flyvinduer per flysted som har vinduer), så budsjettet der har rom for det. Et slag som mangler
-// i budsjettet for en side, sjekkes ikke for den.
+// i budsjettet for en side, sjekkes ikke for den. Bildene på forsiden har med det første kartbildet (lib/home-map.js, 27 KB).
 const BUDGET = {
-  "/": { html: 140, css: 165, js: 440, font: 80, image: 20, data: 10, requests: 30, nodes: 2300, cls: 0.05 },
+  "/": { html: 140, css: 165, js: 440, font: 80, image: 50, data: 10, requests: 30, nodes: 2300, cls: 0.05 },
   "/flysteder/sollifjellet/": { html: 100, css: 165, js: 440, font: 80, image: 140, data: 10, requests: 32, nodes: 3400, cls: 0.1 },
   "/vaer/": { html: 50, css: 150, js: 170, font: 80, image: 10, data: 10, requests: 20, nodes: 300, cls: 0.05 },
-  "/en/": { html: 140, css: 165, js: 440, font: 80, image: 20, data: 10, requests: 30, nodes: 2300, cls: 0.05 },
+  "/en/": { html: 140, css: 165, js: 440, font: 80, image: 50, data: 10, requests: 30, nodes: 2300, cls: 0.05 },
 };
 const KINDS = { document: "html", stylesheet: "css", script: "js", font: "font", image: "image", fetch: "data", xhr: "data", manifest: "data", other: "data" };
 

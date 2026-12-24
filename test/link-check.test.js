@@ -15,6 +15,10 @@ function site(files) {
   return dir;
 }
 
+test("en data:-adresse i srcset er én adresse", () => {
+  assert.deepEqual(extractLinks('<source srcset="data:image/gif;base64,R0lGOD==, /img/a.webp 2x">'), ["data:image/gif;base64,R0lGOD==", "/img/a.webp"]);
+});
+
 test("finner href, src og hver URL i srcset, men ikke data i script-blokker", () => {
   const html = `<a href="/tarn/">x</a><img src="a.jpg" srcset="/img/a-400.webp 400w, /img/a-800.webp 800w">
     <script type="application/json">{"url":"/missing/"}</script><script src="/assets/js/site.js"></script>`;

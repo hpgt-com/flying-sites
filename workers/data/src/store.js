@@ -41,7 +41,7 @@ export class Store extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS flight_days (day TEXT NOT NULL, site TEXT NOT NULL, flights INTEGER NOT NULL, pilots INTEGER NOT NULL,
       minutes INTEGER NOT NULL, max_dist REAL, max_alt REAL, PRIMARY KEY (day, site))`);
     // Hver flytur for seg (sources/flights.js): en tilfeldig ID, summene, om den ble telt, og posisjonene fra OGN som
-    // JSON. Ingen enhet eller nøkkel. Slettes etter 24 timer og sikkerhetskopieres ikke.
+    // JSON. Ingen enhet eller nøkkel.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS flights (id TEXT PRIMARY KEY, day TEXT NOT NULL, site TEXT NOT NULL, start TEXT NOT NULL, end TEXT NOT NULL,
       minutes INTEGER NOT NULL, max_alt INTEGER, max_dist REAL, max_speed REAL, counted INTEGER NOT NULL, points TEXT NOT NULL)`);
     for (const index of INDEXES) this.sql.exec(index);
@@ -251,16 +251,21 @@ export class Store extends DurableObject {
       f.id, f.day, f.site, f.start, f.end, f.minutes, f.max_alt ?? null, f.max_dist ?? null, f.max_speed ?? null, f.counted ? 1 : 0, typeof f.points === "string" ? f.points : JSON.stringify(f.points));
   }
 
-  // Turene som startet fra og med since (ISO-tid), nyeste først.
-  flightsSince(since) {
-    return this.sql.exec("SELECT id, day, site, start, end, minutes, max_alt, max_dist, max_speed, points FROM flights WHERE start >= ? ORDER BY start DESC", since).toArray();
+  // De nyeste turene (høyst limit), nyeste først. En tur som ikke er telt (beholdt før 27.10.2026), utelates.
+  latestFlights(limit) {
+    return this.sql.exec("SELECT id, day, site, start, end, minutes, max_alt, max_dist, max_speed, counted, points FROM flights WHERE counted = 1 ORDER BY start DESC LIMIT ?", limit).toArray();
   }
 
-  // Turene som startet før before (ISO-tid), slettes. Gir hvor mange det var.
-  pruneFlights(before) {
-    const [{ n }] = this.sql.exec("SELECT COUNT(*) AS n FROM flights WHERE start < ?", before).toArray();
-    if (n) this.sql.exec("DELETE FROM flights WHERE start < ?", before);
-    return n;
+  // Leser turene fra sikkerhetskopien for en dag inn igjen (flights.js RECOVER). Turer som finnes, beholdes. Gir hvor
+  // mange kopien hadde, eller null uten arkiv.
+  async recoverFlights(day) {
+    const bucket = this.env.ARCHIVE;
+    if (!bucket) return null;
+    const file = await bucket.get(backupPath("flights", day));
+    if (!file) return 0;
+    const rows = backupRows(await file.text(), "flights"), sql = restoreSql("flights");
+    this.ctx.storage.transactionSync(() => { for (const r of rows) this.sql.exec(sql, ...r); });
+    return rows.length;
   }
 
   // Et nytt, tomt lager (et tapt eller gjenskapt Durable Object) leser den siste sikkerhetskopien (backup.js) inn igjen
@@ -298,10 +303,6 @@ export class Store extends DurableObject {
       await bucket.delete(backupPath(table, expiredDay(day)));
       out.rows[table] = rows.length;
     }
-    // Turene med posisjoner ble kopiert til 24.12.2026. Kopiene slettes her, og også hvis arkivet senere hentes tilbake
-    // fra kopien utenfor Cloudflare.
-    const old = (await bucket.list({ prefix: "backup/flights/" })).objects.map((o) => o.key);
-    if (old.length) await bucket.delete(old);
     this.putState("backup", { day, rows: out.rows });
     return out;
   }
