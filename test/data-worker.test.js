@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildForecast, keepSites, pickSites, MAX_AGE_HOURS, run as forecastRun } from "../workers/data/src/sources/forecast.js";
-import { buildStations, holfuyUrl, parseHolfuy } from "../workers/data/src/sources/holfuy.js";
+import { buildStations, holfuyUrl, parseHolfuy, stationHealth, updateMeta, windDead } from "../workers/data/src/sources/holfuy.js";
 import { due } from "../workers/data/src/schedule.js";
 import { dayPath, daysToArchive, measurementsCsv, pruneBefore, stationsCsv } from "../workers/data/src/archive.js";
 import { extraValues } from "../workers/data/src/measurements.js";
@@ -136,6 +136,55 @@ test("Holfuy: ett element per konfigurert stasjon, i den rekkefølgen, med siste
   assert.deepEqual(data.items[1].history[1], [ago(5), 200, 4, 6, 3, 5], "rader: tid, retning, fart, kast, min, temperatur");
   assert.equal(data.items[2].time, null);
   assert.equal(data.items[2].wind, null);
+});
+
+test("Holfuy: en stasjon som blir stille, og en vindmåler som står på 0, meldes i statusen", async () => {
+  const at = (hours) => new Date(NOW + hours * 3600000).toISOString();
+  const m = (hours, speed, gust = speed) => ({ name: "Heia", lat: 68.8, lon: 16.5, altitude: 472, time: at(hours), speed, gust });
+  const stations = [{ id: 490, site: "heia" }];
+  const health = (meta, hours) => stationHealth(stations, { 490: meta }, at(hours))[0];
+
+  let meta = updateMeta(undefined, m(0, 5));
+  assert.deepEqual([meta.seen, meta.wind], [at(0), at(0)]);
+  assert.deepEqual(updateMeta(meta, m(0.1, 5)), meta, "ingen ny skriving før det har gått ti minutter");
+  meta = updateMeta(meta, m(1, 5));
+  assert.equal(health(meta, 3.9).problem, null, "hull på noen timer er vanlig");
+  assert.deepEqual(health(meta, 5), { id: 490, name: "Heia", lastMeasured: at(1), lastWind: at(1), awayUntil: null, ok: false, problem: "silent" });
+  assert.equal(health(undefined, 5).problem, "silent", "en stasjon som aldri er sett, er stille");
+  assert.equal(stationHealth(stations, { 490: meta }, null)[0].problem, null, "Holfuy har aldri svart: vet ikke");
+
+  // Vindmåleren står på 0 mens stasjonen fortsatt sender. Et kast er nok til at den virker.
+  for (let h = 2; h <= 48; h++) meta = updateMeta(meta, m(h, 0));
+  assert.equal(windDead(meta), false, "47 timer");
+  assert.equal(windDead(updateMeta(meta, m(49, 0, 0.3))), false);
+  meta = updateMeta(meta, m(49, 0));
+  assert.equal(health(meta, 49).problem, "wind");
+  const row = { station: 490, time: at(49), dir: 348, speed: 0, gust: 0, min: 0, temperature: -1 };
+  const [item] = buildStations(stations, [row], { 490: meta }, NOW).items;
+  assert.deepEqual([item.wind, item.temperature, item.history], [null, -1, [[at(49), null, null, null, null, -1]]], "0 m/s fra en defekt måler vises ikke som vindstille");
+
+  // Tilbake etter lang stillhet, i vindstille: telles på nytt, ikke fra før den ble borte.
+  assert.equal(windDead(updateMeta(meta, m(1000, 0))), false);
+  // Uten vindmåler: aldri defekt.
+  assert.equal(windDead(updateMeta(updateMeta(undefined, m(0, null)), m(100, null))), false);
+
+  const { buildStatus } = await import("../workers/data/src/health.js");
+  const s = buildStatus({ runs: {}, snapshots: {}, expected: {}, archive: {}, stations: [health(meta, 49)], now: NOW });
+  assert.deepEqual([s.ok, s.stations[0].problem], [true, "wind"], "stasjonen endrer ikke om tjenesten er i orden");
+});
+
+test("Holfuy: en stasjon ute av drift varsles ikke før datoen, og vises så snart den måler vind igjen", () => {
+  const stations = [{ id: 820, awayUntil: "2026-11-01" }];
+  const row = (min, speed) => ({ station: 820, time: ago(min), dir: 348, speed, gust: speed, min: 0, temperature: -1 });
+  const item = (rows, now) => buildStations(stations, rows, {}, now).items[0];
+  const down = item([row(4, 0), row(2, 0)], NOW);
+  assert.deepEqual([down.time, down.wind, down.temperature, down.history], [null, null, null, []], "bare nuller: ingen målinger");
+  assert.equal(item([row(4, 0), row(2, 3)], NOW).wind.speed, 3, "i gang igjen før datoen");
+  const after = Date.parse("2026-11-01T00:00:00Z");
+  assert.equal(item([row(2, 0)], after).wind.speed, 0, "etter datoen gjelder de vanlige reglene");
+  const health = (now) => stationHealth(stations, {}, new Date(now).toISOString())[0];
+  assert.deepEqual([health(NOW).problem, health(NOW).awayUntil], [null, "2026-11-01"]);
+  assert.deepEqual([health(after).problem, health(after).awayUntil], ["silent", null]);
 });
 
 test("én tidsplan hvert minutt: stasjonene hvert minutt, varselet hvert femte", () => {
@@ -672,7 +721,7 @@ test("turer: høyt over bakken flyr fortsatt, etter et opphold eller i ro i vind
   // Uten bakkens høyde der piloten var, betyr et opphold landet, og etter MAX_GAP_MINUTES uansett høyde.
   flightsMod.observe(day, [air(4680 + 1200)], sites, NOW + (4680 + 1200) * 1000, 2, { "a:now": 400 });
   assert.deepEqual(day.pilots.a.flights, { heia: 3 });
-  assert.deepEqual(flightsMod.needsGround(day, [air(5880 + 3 * 3600)], NOW + (5880 + 3 * 3600) * 1000), [], "etter to timer spørres ikke høyden");
+  assert.deepEqual(flightsMod.needsGround(day, [air(5880 + 3 * 3600)], NOW + (5880 + 3 * 3600) * 1000), [["a:now", 68.80, 16.50]], "etter to timer spørres ikke høyden der den sist ble sett");
 
   const realFetch = globalThis.fetch;
   let asked = null;
@@ -800,6 +849,37 @@ test("turer: en tur slettes før den er 24 timer gammel, og summene blir ståend
   assert.equal(store.snaps["flight-log"].flights.length, 0);
   assert.deepEqual([...store.days.values()].map((d) => [d.day, d.site, d.flights, d.minutes]), [["2026-11-20", "heia", 1, 2]]);
   assert.equal(store.snaps.flights.sites.heia.flights, 1);
+});
+
+test("turer: lavt over bakken etter landing telles ikke, men lav flyging midt i turen gjør det", () => {
+  const sites = [{ id: "heia", lat: 68.80, lon: 16.50 }];
+  const fly = (heights) => {
+    const day = { day: "2026-11-14", pilots: {} };
+    heights.forEach((h, i) => {
+      const now = NOW + i * 60000;
+      const item = { key: "a", lat: 68.80 + i / 1000, lon: 16.50, alt: 400 + h, speed: 8, climb: 0, time: new Date(now).toISOString() };
+      flightsMod.observe(day, [item], sites, now, 1, { "a:now": 400 });
+    });
+    return day;
+  };
+  const kept = (day) => { flightsMod.sweep(day, Infinity); const [r] = flightsMod.dayRows(day); return [r.flights, r.minutes, day.finished.map((f) => [f.minutes, f.points.length])]; };
+  assert.deepEqual(kept(fly([200, 100, 60, 5, 0, -22])), [1, 3, [[3, 3]]], "tre minutter på bakken med appen på");
+  assert.deepEqual(kept(fly([200, 100, 10, 15, 80, 60])), [1, 6, [[6, 6]]], "lavt over ryggen, så opp igjen");
+  const drive = fly([200, 100, 60, ...Array(20).fill(3)]);
+  assert.equal(drive.finished.length, 1, "landet etter et kvarter lavt, selv om enheten fortsatt er i bevegelse");
+  assert.deepEqual(kept(drive), [1, 3, [[3, 3]]]);
+  assert.equal(flightsMod.dayRows(drive)[0].max_dist, 0.2, "kjøreturen etterpå gir ikke lengre avstand");
+});
+
+test("turer: høyden til bakken hentes for høyst 50 punkter om gangen", async () => {
+  const realFetch = globalThis.fetch, sizes = [];
+  globalThis.fetch = async (url) => { const n = JSON.parse(new URL(url).searchParams.get("punkter")).length; sizes.push(n); return Response.json({ punkter: Array(n).fill({ z: 5 }) }); };
+  try {
+    assert.equal(Object.keys(await flightsMod.groundAt(Array.from({ length: 60 }, (_, i) => [`p${i}`, 68, 16]))).length, 60);
+    assert.deepEqual(sizes, [50, 10]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("turer: posisjonene forsvinner etter 24 timer også når OGN er nede, også for en tur som ikke ble avsluttet", async () => {
