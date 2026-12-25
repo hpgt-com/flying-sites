@@ -141,13 +141,15 @@
   {#- Bilder (report.js): feltene for hvert bilde lages fra malen under når bildet er valgt. -#}
   <fieldset class="report__images" id="report-images" hidden>
     <legend id="report-images-title">{{ t.report.images }}</legend>
-    <input type="file" id="report-files" accept="image/*" multiple aria-labelledby="report-images-title" aria-describedby="report-images-hint">
+    {#- Etiketten er knappen: nettleserens egen er lav på iPhone, og sier «ingen filer» også når bilder er lagt til. -#}
+    <input type="file" class="visually-hidden" id="report-files" accept="image/*" multiple aria-labelledby="report-images-pick report-images-title" aria-describedby="report-images-hint">
+    <label class="btn report__pick" for="report-files" id="report-images-pick">{{ t.report.imagesPick }}</label>
     <span class="muted report__hint" id="report-images-hint">{{ t.report.imagesHint }}</span>
     <ol class="report__image-list" id="report-image-list"></ol>
   </fieldset>
   <template id="report-image-template">
     <li class="report__image">
-      <p class="report__image-name"></p>
+      <div class="report__image-head"><canvas class="report__thumb" aria-hidden="true" hidden></canvas><p class="report__image-name"></p></div>
       <label class="report__field">{{ t.report.imageKind }}
         <select name="imageKind">{% for k in ["overview", "takeoff", "landing", "access", "hazard", "other"] %}<option value="{{ k }}">{{ t.report["imageKind_" + k] }}</option>{% endfor %}</select>
       </label>

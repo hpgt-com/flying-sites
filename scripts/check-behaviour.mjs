@@ -19,6 +19,8 @@ import { serveSite } from "./site-server.mjs";
 const DATA = "https://data.hpgt.com";
 // Startene i hjemmeregionen, som kartet på forsiden åpner over.
 const HOME_POINTS = readSites().filter((s) => s.data.region === siteData.homeRegion).map((s) => s.data.launch);
+// Et bilde på 1 × 1 piksel.
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const MOBILE = { ...devices["Pixel 7"], colorScheme: "light" };
 
 // Stasjonene slik datatjenesten ga dem, flyttet til nå så ingen er for gamle til å vises.
@@ -692,6 +694,20 @@ const scenarios = {
     await page.goto(`${origin}/meld-fra/`, { waitUntil: "load" });
     const problems = [];
     const form = page.locator("#report-form");
+    // «Velg bilder»: stor nok for en finger, åpner bildevelgeren, og stoppes ved tre bilder (iPhone, 25.12.2026).
+    const pick = form.locator(".report__pick"), files = form.locator("#report-files");
+    if (((await pick.boundingBox())?.height ?? 0) < 44) problems.push("«Velg bilder» er lavere enn 44 px");
+    const chooser = page.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null);
+    await pick.click();
+    if (!(await chooser)) problems.push("«Velg bilder» åpner ikke bildevelgeren");
+    await files.setInputFiles([1, 2, 3].map((n) => ({ name: `bilde${n}.png`, mimeType: "image/png", buffer: PIXEL })));
+    await form.locator(".report__thumb:not([hidden])").nth(2).waitFor({ timeout: 3000 }).catch(() => problems.push("de valgte bildene har ikke miniatyr"));
+    if ((await form.locator(".report__image").count()) !== 3 || !(await files.isDisabled())) problems.push("tre valgte bilder ga ikke tre kort og en stengt velger");
+    for (let n = 0; n < 3; n++) await form.locator(".report__remove").first().click();
+    await files.setInputFiles({ name: "rart.heic", mimeType: "image/heic", buffer: Buffer.from("x") });
+    await page.locator(".report__status--error", { hasText: "rart.heic" }).waitFor({ timeout: 3000 }).catch(() => problems.push("et bilde som ikke kan leses, ga ingen beskjed"));
+    await form.locator(".report__remove").first().click();
+    if (await files.isDisabled()) problems.push("velgeren er stengt etter at bildene er fjernet");
     await form.locator("textarea[name=message]").fill("kort");
     await form.locator(".report__send").click();
     if (!(await page.locator(".report__status--error").count())) problems.push("for kort tekst ga ingen feilmelding");
