@@ -4,8 +4,8 @@
       "date": "2026-12-25",
       "title": { "nb": "Svenske værstasjoner", "en": "Swedish weather stations" },
       "what": {
-        "nb": "Målt vind og temperatur på svensk side, fra Riksgränsen til Kiruna: Trafikverkets stasjoner langs veien, og SMHIs i Abisko, Ritsem og Tarfala, 1144 moh ved Kebnekaise.",
-        "en": "Measured wind and temperature on the Swedish side, from Riksgränsen to Kiruna: the Swedish Transport Administration's stations along the road, and SMHI's in Abisko, Ritsem and Tarfala, 1144 m above sea level by Kebnekaise."
+        "nb": "Målt vind og temperatur på svensk side, fra Riksgränsen til Kiruna: Trafikverkets stasjoner langs veien, SMHIs i Abisko, Ritsem og Tarfala (1144 moh ved Kebnekaise), og Naturvårdsverkets på Riksgränsfjället, 909 moh.",
+        "en": "Measured wind and temperature on the Swedish side, from Riksgränsen to Kiruna: the Swedish Transport Administration's stations along the road, SMHI's in Abisko, Ritsem and Tarfala (1144 m above sea level by Kebnekaise), and the Swedish Environmental Protection Agency's on Riksgränsfjället, 909 m."
       },
       "where": {
         "nb": "Kartet på forsiden og stedssidene, merket «SE», og som en egen tabell under «Målt vind».",

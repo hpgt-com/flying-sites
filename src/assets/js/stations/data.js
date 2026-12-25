@@ -104,8 +104,8 @@ export function temperatureText(item) {
 // fra før den ga en. null når kilden ikke har en side per stasjon (MET).
 export function isHolfuy(item) { return !item.source || /holfuy/i.test(item.source); }
 
-// Stasjonene på svensk side: Trafikverkets langs veien, og SMHIs.
-export function isSwedish(item) { return item.source === "Trafikverket" || item.source === "SMHI"; }
+// Stasjonene på svensk side: Trafikverkets langs veien, SMHIs, og Naturvårdsverkets på fjellet.
+export function isSwedish(item) { return ["Trafikverket", "SMHI", "Naturvårdsverket"].includes(item.source); }
 
 // Klubbens stasjoner (Holfuy, der vi flyr) først, så METs (i området, ofte ved sjøen eller på en flyplass) og
 // de svenske, hver i sin egen rekkefølge: { club: [...], met: [...], se: [...] }.

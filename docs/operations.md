@@ -599,7 +599,7 @@ lenger peker dit.
 
 - Datatjenesten henter Trafikverkets veistasjoner i Sverige hvert 10. minutt i én forespørsel (`WeatherMeasurepoint` 2.1
   i det åpne API-et, `api.trafikinfo.trafikverket.se`, `workers/data/src/sources/trafikverket.js`), og beholder dem innen 50 km fra en
-  start (`NEAR_KM`), høyst 8 (`MAX_STATIONS`), det vil si dem like over Riksgrensen. I tillegg kommer dem i `TRAFIKVERKET_EXTRA` i
+  start (`NEAR_KM`), høyst 6 (`MAX_STATIONS`), det vil si dem like over Riksgrensen. I tillegg kommer dem i `TRAFIKVERKET_EXTRA` i
   `workers/data/src/stations.js` (Nikkaluokta, Bergfors og Kiruna). Vind, retning, kast, temperatur
   og fuktighet lagres og arkiveres som METs (`trafikverket/station=…/…` i arkivet), og serveres i `/v1/stations.json`
   med kilden «Trafikverket» (CC0). API-et har ikke høyden over havet eller lufttrykket.
@@ -621,6 +621,20 @@ lenger peker dit.
   (`opendata-download-metobs.smhi.se`), gratis og uten nøkkel, CC BY 4.0. SMHI gir én verdi i timen, og kastet er det
   høyeste den siste timen. Lagres og arkiveres som METs (`smhi/station=…/…` i arkivet).
 - Vises sammen med Trafikverkets, i laget og tabellen «Svenske værstasjoner», og teller aldri i en vurdering.
+
+## Værstasjoner (Naturvårdsverket)
+
+- Riksgränsfjället (Gátternjunni, 909 moh), den eneste vindstasjonen oppe på fjellet ved Riksgränsen. Den er en av
+  Naturvårdsverkets stasjoner for skredvarslingen, drevet av FDS Mätteknik AB. Listen er `NATURVARDSVERKET_STATIONS` i
+  `workers/data/src/stations.js`; en tom liste slår kilden av. De andre stasjonene står i
+  [stasjonslisten deres](https://fdsdata.se/lavinprognoser/api/), blant dem Kebnetjåkka (1720 moh).
+- Hentes hvert 10. minutt i én liten fil (`workers/data/src/sources/naturvardsverket.js`), gratis og uten nøkkel.
+  Vilkårene er at kilden oppgis, og at filen ikke hentes oftere enn hvert 10. minutt. Lagres og arkiveres som METs
+  (`naturvardsverket/station=…/…` i arkivet).
+- Måleren kan fryse fast. Når kilden selv melder det (`windSensorStuck`), eller målingen er over en time gammel, lagres
+  ingenting, og stasjonen forsvinner når den siste målingen er over seks timer gammel. Det er ingen feil og gir ikke
+  varsel.
+- Vises sammen med Trafikverkets og SMHIs, i laget og tabellen «Svenske værstasjoner», og teller aldri i en vurdering.
 
 ## Værarkivet (R2)
 
@@ -817,7 +831,7 @@ MET og Kartverket krever ingen nøkkel. MET krever at klienten oppgir kontaktinf
 Hva som gjøres når noe stopper, og hvordan neste styre tar over. Alt her kan gjøres av én person med admin på repoet og
 Cloudflare-kontoen; ingenting krever en utviklermaskin, bortsett fra der `npm` er nevnt.
 
-**En kilde er nede (MET, Holfuy, Frost, Trafikverket, SMHI, Open-Meteo, OGN).** Ingenting å gjøre. Datatjenesten beholder siste gode data,
+**En kilde er nede (MET, Holfuy, Frost, Trafikverket, SMHI, Naturvårdsverket, Open-Meteo, OGN).** Ingenting å gjøre. Datatjenesten beholder siste gode data,
 sidene viser dem med alderen, og vurderingen slås av når varselet er for gammelt (6 timer). Statusen
 (`/v1/status.json`) viser kildens siste feil; den timevise sjekken åpner en sak bare når kilden har feilet i et døgn,
 eller et datasett er over grensen sin.
