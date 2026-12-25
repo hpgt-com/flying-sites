@@ -624,14 +624,15 @@ lenger peker dit.
 
 ## Værstasjoner (Naturvårdsverket)
 
-- Riksgränsfjället (Gátternjunni, 909 moh), den eneste vindstasjonen oppe på fjellet ved Riksgränsen. Den er en av
-  Naturvårdsverkets stasjoner for skredvarslingen, drevet av FDS Mätteknik AB. Listen er `NATURVARDSVERKET_STATIONS` i
+- Riksgränsfjället (Gátternjunni, 909 moh), den eneste vindstasjonen oppe på fjellet ved Riksgränsen, og Kebnetjåkka
+  (Giebmecohkka, 1720 moh) ved Kebnekaise. De er to av Naturvårdsverkets stasjoner for skredvarslingen, drevet av FDS Mätteknik AB. Listen er `NATURVARDSVERKET_STATIONS` i
   `workers/data/src/stations.js`; en tom liste slår kilden av. De andre stasjonene står i
-  [stasjonslisten deres](https://fdsdata.se/lavinprognoser/api/), blant dem Kebnetjåkka (1720 moh).
+  [stasjonslisten deres](https://fdsdata.se/lavinprognoser/api/). Katterjåkk er alt med fra MET (SN201900).
 - Hentes hvert 10. minutt i én liten fil (`workers/data/src/sources/naturvardsverket.js`), gratis og uten nøkkel.
   Vilkårene er at kilden oppgis, og at filen ikke hentes oftere enn hvert 10. minutt. Lagres og arkiveres som METs
   (`naturvardsverket/station=…/…` i arkivet).
-- Måleren kan fryse fast. Når kilden selv melder det (`windSensorStuck`), eller målingen er over en time gammel, lagres
+- Måleren kan fryse fast. Når kilden selv melder det (`windSensorStuck`, etter tre timer), når både vind
+  og kast er nøyaktig null, eller når målingen er over en time gammel, lagres
   ingenting, og stasjonen forsvinner når den siste målingen er over seks timer gammel. Det er ingen feil og gir ikke
   varsel.
 - Vises sammen med Trafikverkets og SMHIs, i laget og tabellen «Svenske værstasjoner», og teller aldri i en vurdering.

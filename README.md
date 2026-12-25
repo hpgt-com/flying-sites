@@ -128,7 +128,7 @@ Andre kommandoer:
 - Høyder langs gangrutene: Kartverket
 - Vindvarsel: [Meteorologisk institutt](https://api.met.no/) og [Yr](https://www.yr.no/)
 - Høydevind, termikk, skyer, regn og vindkast for «Vind over starten» (Sollifjellet, Sætertinden, Heia, Kilhusåsen, Elgen): [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
-- Målt vind: klubbens [Holfuy](https://holfuy.com/)-stasjoner og Meteorologisk institutts stasjoner ([Frost](https://frost.met.no/), CC BY 4.0), og [Trafikverkets](https://data.trafikverket.se/documentation/datacache/intro) veistasjoner (CC0), [SMHIs](https://www.smhi.se/data) stasjoner (CC BY 4.0) og [Naturvårdsverkets](https://fdsdata.se/lavinprognoser/api/) fjellstasjon (FDS Mätteknik AB, kilden oppgis) på svensk side
+- Målt vind: klubbens [Holfuy](https://holfuy.com/)-stasjoner og Meteorologisk institutts stasjoner ([Frost](https://frost.met.no/), CC BY 4.0), og [Trafikverkets](https://data.trafikverket.se/documentation/datacache/intro) veistasjoner (CC0), [SMHIs](https://www.smhi.se/data) stasjoner (CC BY 4.0) og [Naturvårdsverkets](https://fdsdata.se/lavinprognoser/api/) fjellstasjoner (FDS Mätteknik AB, kilden oppgis) på svensk side
 - Piloter i lufta og flyaktivitet: [Open Glider Network](https://www.glidernet.org/) (ODbL)
 - Nedbørsradar: [Rain Viewer](https://www.rainviewer.com/) (gratis for ikke-kommersiell bruk, med kreditering)
 - Luftrom: [openAIP](https://www.openaip.net/) (CC BY-NC 4.0)
