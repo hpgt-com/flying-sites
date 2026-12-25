@@ -1923,11 +1923,16 @@ body.sheet-open { overflow: hidden; }
 .report__status { margin: 0; font-size: 14px; }
 .report__status:empty { display: none; }
 /* Bildene i «Meld fra» (report.js): ett kort per bilde med hva det viser, fotografen, personer og lov til å dele. */
-.report__images { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.report__images { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .report__images legend { padding: 0 4px; font-weight: 600; font-size: 14px; }
-.report__images input[type="file"] { min-height: 44px; font-size: 14px; }
+.report__pick { justify-self: start; background: var(--card); border-color: var(--rose-border); cursor: pointer; }
+.report__images input[type="file"]:focus-visible + .report__pick { outline: 3px solid var(--fjord); outline-offset: 1px; }
+.report__images input[type="file"]:disabled + .report__pick { opacity: .5; cursor: default; }
+.report__image-list:empty { display: none; }
 .report__image-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .report__image { display: grid; gap: 8px; padding: 10px; border-radius: 8px; background: var(--surface); }
+.report__image-head { display: flex; align-items: center; gap: 10px; }
+.report__thumb { flex: none; width: 72px; height: 72px; border-radius: 6px; }
 .report__image-name { margin: 0; font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
 .report__check-row { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
 .report__check-row input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; }

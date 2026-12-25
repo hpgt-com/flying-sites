@@ -987,6 +987,7 @@
     "menuSub": "nytt sted, feil eller forslag",
     "messageGeneral": "Hva vil du melde fra om?",
     "images": "Bilder (valgfritt, høyst 3)",
+    "imagesPick": "Velg bilder",
     "imagesHint": "Store og eldre bilder går fint. Telefonen skalerer dem ned og fjerner GPS og andre metadata før de sendes, så originalen aldri lastes opp. Bildene vises ikke i saken, men lagres privat for klubbens redaktører i 90 dager.",
     "imageKind": "Hva viser bildet?",
     "imageKind_overview": "Oversikt eller fra lufta",

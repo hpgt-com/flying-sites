@@ -987,6 +987,7 @@
     "menuSub": "new site, error or idea",
     "messageGeneral": "What would you like to report?",
     "images": "Photos (optional, up to 3)",
+    "imagesPick": "Choose photos",
     "imagesHint": "Large and older photos are fine. Your phone scales them down and removes GPS and other metadata before sending, so the original is never uploaded. The photos are not shown in the issue, but are kept privately for the club’s editors for 90 days.",
     "imageKind": "What does the photo show?",
     "imageKind_overview": "Overview or from the air",
