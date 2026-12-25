@@ -27,6 +27,21 @@ export const MET_STATION_SITES = {
 // nyttig for flyging.
 export const MET_EXCLUDE = [];
 
+// Stasjonene lenger inn i Sverige, for et bilde av været på svensk side. De er langt fra startene og teller ikke i noen
+// vurdering. Trafikverkets (sources/trafikverket.js) med nummeret derfra, i tillegg til dem kilden finner selv nær grensen.
+export const TRAFIKVERKET_EXTRA = [
+  "2533", // Nikkaluokta
+  "2520", // Bergfors, langs E10 mellom Torneträsk og Kiruna
+  "2580", // Kiruna
+];
+// SMHIs (sources/smhi.js) med nummeret, posisjonen og høyden derfra. SMHI har også stasjoner i Nikkaluokta og Kiruna, men
+// Trafikverkets måler hvert tiende minutt.
+export const SMHI_STATIONS = [
+  { id: "188790", name: "Abisko", lat: 68.3538, lon: 18.8164, altitude: 392 },
+  { id: "178970", name: "Tarfala", lat: 67.9124, lon: 18.6101, altitude: 1144 },
+  { id: "177930", name: "Ritsem", lat: 67.7255, lon: 17.4668, altitude: 541 },
+];
+
 // Flystedene med egen stasjon, eller en i nærheten (near), for hvor godt varselet traff der (sources/verify.js):
 // { site, source, station }, med nøkkelen til kilden som i lageret (measurements.js).
 export function siteLinks() {

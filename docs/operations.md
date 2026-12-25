@@ -599,7 +599,8 @@ lenger peker dit.
 
 - Datatjenesten henter Trafikverkets veistasjoner i Sverige hvert 10. minutt i én forespørsel (`WeatherMeasurepoint` 2.1
   i det åpne API-et, `api.trafikinfo.trafikverket.se`, `workers/data/src/sources/trafikverket.js`), og beholder dem innen 50 km fra en
-  start (`NEAR_KM`), høyst 10 (`MAX_STATIONS`), det vil si dem like over Riksgrensen. Vind, retning, kast, temperatur
+  start (`NEAR_KM`), høyst 8 (`MAX_STATIONS`), det vil si dem like over Riksgrensen. I tillegg kommer dem i `TRAFIKVERKET_EXTRA` i
+  `workers/data/src/stations.js` (Nikkaluokta, Bergfors og Kiruna). Vind, retning, kast, temperatur
   og fuktighet lagres og arkiveres som METs (`trafikverket/station=…/…` i arkivet), og serveres i `/v1/stations.json`
   med kilden «Trafikverket» (CC0). API-et har ikke høyden over havet eller lufttrykket.
 - Hvor de vises: laget «Svenske værstasjoner» i kartene, og en egen foldet tabell under METs i Vær-fanen og på værsiden.
@@ -610,6 +611,16 @@ lenger peker dit.
 - **Slå av eller på:** `TRAFIKVERKET_ENABLED` i `workers/data/wrangler.toml` (`"true"` eller `"false"`). Slått av hentes
   ingenting, og stasjonene forsvinner fra svarene når endringen er publisert. `sources.trafikverket` i
   `/v1/status.json` sier om hentingen lykkes.
+
+## Værstasjoner (SMHI)
+
+- Abisko, Tarfala (fjellet ved Kebnekaise, 1144 moh) og Ritsem, for et bilde av været på svensk side. Listen er
+  `SMHI_STATIONS` i `workers/data/src/stations.js`, med nummeret, posisjonen og høyden fra SMHI. En tom liste slår kilden
+  av, og stasjonene forsvinner når de siste målingene er over seks timer gamle.
+- Hentes to ganger i timen (`workers/data/src/sources/smhi.js`) fra SMHIs åpne data
+  (`opendata-download-metobs.smhi.se`), gratis og uten nøkkel, CC BY 4.0. SMHI gir én verdi i timen, og kastet er det
+  høyeste den siste timen. Lagres og arkiveres som METs (`smhi/station=…/…` i arkivet).
+- Vises sammen med Trafikverkets, i laget og tabellen «Svenske værstasjoner», og teller aldri i en vurdering.
 
 ## Værarkivet (R2)
 
@@ -806,7 +817,7 @@ MET og Kartverket krever ingen nøkkel. MET krever at klienten oppgir kontaktinf
 Hva som gjøres når noe stopper, og hvordan neste styre tar over. Alt her kan gjøres av én person med admin på repoet og
 Cloudflare-kontoen; ingenting krever en utviklermaskin, bortsett fra der `npm` er nevnt.
 
-**En kilde er nede (MET, Holfuy, Frost, Trafikverket, Open-Meteo, OGN).** Ingenting å gjøre. Datatjenesten beholder siste gode data,
+**En kilde er nede (MET, Holfuy, Frost, Trafikverket, SMHI, Open-Meteo, OGN).** Ingenting å gjøre. Datatjenesten beholder siste gode data,
 sidene viser dem med alderen, og vurderingen slås av når varselet er for gammelt (6 timer). Statusen
 (`/v1/status.json`) viser kildens siste feil; den timevise sjekken åpner en sak bare når kilden har feilet i et døgn,
 eller et datasett er over grensen sin.
