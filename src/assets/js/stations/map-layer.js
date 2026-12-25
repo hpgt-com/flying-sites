@@ -84,7 +84,7 @@ export function thinned(entries, zoom, project, reads) {
 export function addMapLayer(map, url, onData) {
   var L = globalThis.L, FS = globalThis.FlyingSites;
   if (!L || !url || !map.layersControl) return null;
-  // Et lag per kilde, så METs stasjoner (i området, mest én gang i timen) og Trafikverkets (langs veien i Sverige) kan
+  // Egne lag, så METs stasjoner (i området, mest én gang i timen) og de svenske kan
   // slås av og ikke forveksles med klubbens. Lagene for dem legges til når den første stasjonen derfra kommer.
   var layer = L.layerGroup().addTo(map), areaLayers = {};
   map.layersControl.addOverlay(layer, FS.layerLabel(map, "stations", text("stations.layer")));

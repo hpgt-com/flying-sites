@@ -1,10 +1,12 @@
-// Tester for Trafikverkets veistasjoner i datatjenesten (workers/data/src/sources/trafikverket.js): bryteren,
+// Tester for stasjonene på svensk side i datatjenesten, fra Trafikverket (sources/trafikverket.js) og SMHI (sources/smhi.js): bryteren,
 // spørringen, tolkningen av svaret, og hele veien til /v1/stations.json. Kjør med `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { register } from "node:module";
 import { due } from "../workers/data/src/schedule.js";
+import * as smhi from "../workers/data/src/sources/smhi.js";
+import { buildStations } from "../workers/data/src/area-stations.js";
 import * as tv from "../workers/data/src/sources/trafikverket.js";
 
 register("./helpers/cloudflare-loader.mjs", import.meta.url);
@@ -63,6 +65,8 @@ test("spørringen: området rundt stedene, og en nøkkel med spesialtegn kan ikk
   const q = tv.query('a"/><b', [{ lat: 68.5, lon: 16 }, { lat: 68.6, lon: 17.5 }]);
   assert.match(q, /authenticationkey="a&#34;\/&#62;&#60;b"/);
   const [w, s, e, n] = /shape="box" value="([^"]+)"/.exec(q)[1].split(/,? /).map(Number);
+  assert.doesNotMatch(q, /<OR>/);
+  assert.match(tv.query("k", [{ lat: 68.5, lon: 16 }], ["2533", "2580"]), /<FILTER><OR><WITHIN [^>]+\/><IN name="Id" value="2533,2580"\/><\/OR><\/FILTER>/);
   assert.ok(w < 14.9 && e > 18.6 && s < 68.1 && n > 69, "minst 50 km på hver side");
 });
 
@@ -82,16 +86,16 @@ test("målepunkter uten vind, posisjon, tid eller gyldig nummer utelates", () =>
   for (const d of [null, {}, { RESPONSE: {} }, { RESPONSE: { RESULT: [{}] } }]) assert.deepEqual(tv.parseMeasurepoints(d), []);
 });
 
-test("høyst ti stasjoner, de nærmeste et startsted først, og ingen lenger unna enn 50 km", () => {
+test("høyst åtte stasjoner, de nærmeste et startsted først, og ingen lenger unna enn 50 km", () => {
   const sites = [{ lat: 68.5, lon: 17.5 }];
   const many = Array.from({ length: 30 }, (_, i) => ({ id: String(i), lat: 68.5 + (29 - i) * 0.02, lon: 17.5 }));
-  assert.deepEqual(tv.nearest(many, sites).map((s) => s.id), ["29", "28", "27", "26", "25", "24", "23", "22", "21", "20"]);
+  assert.deepEqual(tv.nearest(many, sites).map((s) => s.id), ["29", "28", "27", "26", "25", "24", "23", "22"]);
   assert.equal(tv.nearest([many[0]], sites).length, 0);
 });
 
 test("kjører på sitt eget minutt, ikke sammen med de tyngste kildene", () => {
-  for (let m = 0; m < 1440; m++) {
-    if (!due("trafikverket", m * 60000)) continue;
+  for (const own of ["trafikverket", "smhi"]) for (let m = 0; m < 1440; m++) {
+    if (!due(own, m * 60000)) continue;
     for (const other of ["forecast", "met", "windgram", "verify", "backup", "grid", "gridWide", "ognDdb"]) assert.ok(!due(other, m * 60000), `${other} i minutt ${m}`);
   }
 });
@@ -110,7 +114,7 @@ test("avslått: ingen forespørsel, og ingenting i svarene, også når nøkkelen
   const { env, store } = service({ TRAFIKVERKET_KEY: ON.TRAFIKVERKET_KEY, TRAFIKVERKET_ENABLED: "false" });
   const s = sources(() => Response.json(answer([point()])));
   // Et datasett og en feil fra før den ble slått av, vises heller ikke.
-  store.putSnapshot(tv.DATASET, JSON.stringify(tv.buildStations([], [], NOW)));
+  store.putSnapshot(tv.DATASET, JSON.stringify(buildStations({ dataset: tv.DATASET, source: tv.SOURCE }, [], [], NOW)));
   store.putState("health", { trafikverket: { tried: "2026-12-20T00:00:00Z", error: "gammel feil", errorAt: "2026-12-20T00:00:00Z" } });
   await withFetch(s.fetch, async () => {
     await tick(env, NOW);
@@ -122,9 +126,9 @@ test("avslått: ingen forespørsel, og ingenting i svarene, også når nøkkelen
   });
 });
 
-test("påslått: stasjonene nær grensen er med i /v1/stations.json, og fjerne og gamle er ikke med", async () => {
+test("påslått: stasjonene nær grensen og de valgte lenger inn er med i /v1/stations.json, og andre fjerne og gamle er ikke med", async () => {
   const { env, store } = service(ON);
-  const s = sources(() => Response.json(answer([point(), point({ Id: "9", Name: "Kiruna", Geometry: { WGS84: "POINT (20.22 67.85)" } }),
+  const s = sources(() => Response.json(answer([point(), point({ Id: "2580", Name: "Kiruna", Geometry: { WGS84: "POINT (20.29 67.86)" } }), point({ Id: "9", Name: "Svappavaara", Geometry: { WGS84: "POINT (20.22 67.85)" } }),
     point({ Id: "10", Name: "Nede" }, { Sample: "2026-12-20T13:00:00.000+01:00" })])));
   await withFetch(s.fetch, async () => {
     await tick(env, NOW);
@@ -132,9 +136,9 @@ test("påslått: stasjonene nær grensen er med i /v1/stations.json, og fjerne o
     assert.equal(s.calls[0].method, "POST");
     const d = await get(env, "/v1/stations.json");
     const swedish = d.items.filter((i) => i.source === "Trafikverket");
-    assert.deepEqual(swedish.map((i) => [i.id, i.site, i.wind.speed, i.wind.gust]), [["2512", null, 7.1, 12.3]]);
+    assert.deepEqual(swedish.map((i) => [i.id, i.site, i.wind.speed, i.wind.gust]), [["2580", null, 7.1, 12.3], ["2512", null, 7.1, 12.3]]);
     assert.match(d.license, /CC0 1\.0, Trafikverket/);
-    assert.equal(store.measurementsSince("trafikverket", "2026-01-01T00:00:00.000Z").length, 1);
+    assert.equal(store.measurementsSince("trafikverket", "2026-01-01T00:00:00.000Z").length, 2);
     const status = await get(env, "/v1/status.json");
     assert.ok(status.sources.trafikverket.ok);
     assert.ok(Object.hasOwn(status.archive, "trafikverket"));
@@ -152,5 +156,45 @@ test("en feil hos Trafikverket beholder det forrige datasettet, stopper ikke de 
     assert.match(health.trafikverket.error, /Trafikverket svarte/);
     assert.ok(health.flights.ok);
     assert.doesNotMatch(JSON.stringify([health, warnings]), /hemmelig/);
+  }
+});
+
+// --- SMHI ---
+const HOUR = Date.parse("2026-12-25T12:00:00Z"), SMHI_RUN = Date.parse("2026-12-25T12:28:00Z");
+const smhiAnswer = (value, date = HOUR) => ({ value: [{ date, value, quality: "G" }] });
+
+test("SMHI: målingen er vindfarten med det andre fra samme tid; ingen måling uten vindfart eller når den er gammel", () => {
+  const a = { speed: smhiAnswer("2.1"), dir: smhiAnswer("88"), gust: smhiAnswer("6.2"), temperature: smhiAnswer("-4.0", HOUR - 3600000) };
+  assert.deepEqual(smhi.measurement("188790", a, SMHI_RUN), { source: "smhi", station: "188790", time: "2026-12-25T12:00:00.000Z", dir: 88, speed: 2.1, gust: 6.2, min: null,
+    temperature: null, humidity: null, pressure: null, rain: null, extra: null });
+  assert.equal(smhi.measurement("188790", { ...a, speed: null }, SMHI_RUN), null);
+  assert.equal(smhi.measurement("188790", { ...a, speed: { value: [] } }, SMHI_RUN), null);
+  assert.equal(smhi.measurement("188790", a, SMHI_RUN + 4 * 3600000), null);
+});
+
+test("SMHI: stasjonene er med i /v1/stations.json, og én som mangler eller feiler, stopper ikke de andre", async () => {
+  const { env } = service({});
+  const others = fakeFetch({ now: SMHI_RUN }, SITES).fetch;
+  await withFetch(async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (url.includes("/station/178970/")) return new Response("", { status: 500 });
+    if (url.includes("/parameter/21/station/177930/")) return new Response("", { status: 404 });
+    return others(input, init);
+  }, async () => {
+    await tick(env, SMHI_RUN);
+    const d = await get(env, "/v1/stations.json");
+    assert.deepEqual(d.items.map((i) => [i.name, i.source, i.site, i.wind.speed, i.wind.gust]), [["Abisko", "SMHI", null, 4.5, 4.5], ["Ritsem", "SMHI", null, 4.5, null]]);
+    assert.match(d.license, /CC BY 4\.0, SMHI/);
+  });
+});
+
+test("SMHI: når alt feiler, meldes det, og det forrige datasettet blir stående", async () => {
+  for (const status of [503, 404]) {
+    const { env, store } = service({});
+    store.putSnapshot(smhi.DATASET, "før");
+    const others = fakeFetch({ now: SMHI_RUN }, SITES).fetch;
+    await withFetch(async (input, init) => (String(input?.url ?? input).includes("smhi.se") ? new Response("", { status }) : others(input, init)), () => tick(env, SMHI_RUN));
+    assert.equal(store.getSnapshot(smhi.DATASET), "før");
+    assert.match(store.getState("health").smhi.error, /^SMHI/);
   }
 });

@@ -152,11 +152,11 @@ test("en gammel måling vises dempet med tallene til den er tre timer gammel, me
 });
 
 test("klubbens stasjoner først, så METs og de svenske, hver i oppgitt rekkefølge", () => {
-  const items = [item({ id: "SN2", source: "MET Norge" }), item({ id: 490, source: "Holfuy" }), item({ id: "SN1", source: "MET Norge" }), item({ id: 820 }), item({ id: "2512", source: "Trafikverket" })];
+  const items = [item({ id: "SN2", source: "MET Norge" }), item({ id: 490, source: "Holfuy" }), item({ id: "SN1", source: "MET Norge" }), item({ id: 820 }), item({ id: "2512", source: "Trafikverket" }), item({ id: "188790", source: "SMHI" })];
   const g = ST.groups(items);
   assert.deepEqual(g.club.map((i) => i.id), [490, 820]);
   assert.deepEqual(g.met.map((i) => i.id), ["SN2", "SN1"]);
-  assert.deepEqual(g.se.map((i) => i.id), ["2512"]);
+  assert.deepEqual(g.se.map((i) => i.id), ["2512", "188790"]);
 });
 
 test("kartet tynner ut stasjoner når det er zoomet ut: klubbens alltid, så METs med sterkest vind, ingen overlappende", () => {

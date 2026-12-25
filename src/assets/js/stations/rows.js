@@ -97,7 +97,7 @@ function nearestKm(item, list) {
   }, Infinity);
 }
 
-// METs og Trafikverkets stasjoner som hver sin lille sammenbrettede tabell rett etter `after` (radene med klubbens
+// METs og de svenske stasjonene som hver sin lille sammenbrettede tabell rett etter `after` (radene med klubbens
 // stasjoner i Vær-fanen og på værsiden): de er mange, og de sier lite om vinden på startstedene, så de får ingen kort.
 // Tabellene fra forrige gang erstattes, og en som var åpen, forblir åpen. En kilde uten stasjoner får ingen tabell.
 export function areaTables(after, items, now) {

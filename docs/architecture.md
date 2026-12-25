@@ -344,7 +344,8 @@ merker det.
 | Datatjenesten: status | Tjenestens egne kjøringer og datasett | `workers/data/src/health.js` | Hver planlagte kjøring registrerer hvilke kilder som kjørte og hvordan det gikk | Durable Object-tilstanden `health`, servert som `https://data.hpgt.com/v1/status.json` med alderen på hvert datasett mot grensen, startene som mangler og siste arkiverte dag | `health.yml` hver time |
 | Datatjenesten: flyaktivitet | Open Glider Network (som over) | `workers/data/src/sources/flights.js` | Hvert minutt | Per sted og dag turene, pilotene, minutter i lufta, lengst og høyest (`flight_days`), og hver tur med posisjonene (`flights`), begge uten slettefrist; dagens piloter med en saltet nøkkel som kastes neste dag, eller når den som var i lufta ved midnatt har landet; servert som `https://data.hpgt.com/v1/flights.json` og `flight-log.json` | `flights.js` på stedssiden, `activity.js` på /flyaktivitet/ |
 | Datatjenesten: METs stasjoner | MET Frost (klient-ID `FROST_CLIENT_ID` i Cloudflare): stasjonene innenfor 50 km fra en start (Lofoten til Bardu), funnet én gang i døgnet | `workers/data/src/sources/frost.js` | Hvert 10. minutt | Som Holfuy-stasjonene (kilde `met`), servert i `/v1/stations.json` sammen med dem (`merge.js`) | Som Holfuy-stasjonene |
-| Datatjenesten: svenske veistasjoner | Trafikverket (nøkkelen `TRAFIKVERKET_KEY` i Cloudflare): stasjonene innenfor 50 km fra en start, høyst 10 | `workers/data/src/sources/trafikverket.js` | Hvert 10. minutt (`TRAFIKVERKET_ENABLED` i `wrangler.toml`) | Som Holfuy-stasjonene (kilde `trafikverket`), servert i `/v1/stations.json` sammen med dem | Som Holfuy-stasjonene |
+| Datatjenesten: svenske veistasjoner | Trafikverket (nøkkelen `TRAFIKVERKET_KEY` i Cloudflare): stasjonene innenfor 50 km fra en start, høyst 8, og `TRAFIKVERKET_EXTRA` i `stations.js` | `workers/data/src/sources/trafikverket.js` | Hvert 10. minutt (`TRAFIKVERKET_ENABLED` i `wrangler.toml`) | Som Holfuy-stasjonene (kilde `trafikverket`), servert i `/v1/stations.json` sammen med dem | Som Holfuy-stasjonene |
+| Datatjenesten: SMHIs stasjoner | SMHIs åpne data (uten nøkkel), stasjonene i `SMHI_STATIONS` i `stations.js` | `workers/data/src/sources/smhi.js`, `area-stations.js` | To ganger i timen (:28, :58) | Som Holfuy-stasjonene (kilde `smhi`), servert i `/v1/stations.json` sammen med dem | Som Holfuy-stasjonene |
 | Kraftlinjer og hindre | NVE Nettanlegg og Vindkraft (`kart.nve.no`, NLOD), OpenStreetMap via Overpass (ODbL) | `lib/obstacles.js`, `scripts/update-obstacles.mjs` (`npm run obstacles`) | `obstacles.yml`, den 2. hver måned, som PR som merges av seg selv | `src/_data/cache/obstacles/` (`index.json` og `tiles/<row>_<column>.geojson`, committet, ett objekt per linje) | Kartlaget «Kraftlinjer og hindre» (`addObstacleLayer` i `common.js`) |
 | Høyder | Kartverkets høydedata | `lib/gpx.js` | I bygget, bare for nye eller endrede GPX-filer | `src/_data/cache/elevations/` (committet) | `sites.11tydata.js` |
 | Det første kartbildet på forsiden | Kartverkets topografiske kart (CC BY 4.0) | `lib/home-map.js`, `scripts/home-map.mjs` (`npm run home-map`) | For hånd, når bygget sier at kildebildet ikke dekker startene i hjemmeregionen (siden bygges da uten bildet) | `src/_data/cache/home-map/` (committet) | `src/_data/homeMap.js`, klippet ut i bygget |
@@ -395,7 +396,7 @@ flowchart LR
   subgraph sources["Kilder"]
     met["MET Locationforecast<br/>og Frost"]
     holfuy["Holfuy"]
-    tv["Trafikverket"]
+    tv["Trafikverket<br/>og SMHI"]
     om["Open-Meteo"]
     ogn["Open Glider Network"]
   end

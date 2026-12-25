@@ -54,7 +54,7 @@ beslutningsnotat. Hemmeligheter skrives aldri ned, bare hvor de ligger.
 | `src/assets/` | CSS, JavaScript og bilder. |
 | `lib/`, `scripts/` | Validering, GPX, bilder, luftrom, kraftlinjer, vær og vedlikeholdsskript. Se [Datamoduler](docs/architecture.md#datamoduler). |
 | `workers/editor/` | Redigeringsappen på `flysteder-admin.hpgt.com`: klubbmedlemmer endrer, legger til og foreslår å fjerne steder i et skjema med kart og vindrose, bak Cloudflare Access. Alt blir pull requests. Se [drift](docs/operations.md#redigeringsappen). |
-| `workers/data/` | Datatjenesten på Cloudflare Workers: MET-varselet, værstasjonene (Holfuy, METs Frost og Trafikverket), høydevind, hvor godt varselet treffer, piloter i lufta og flyaktivitet (Open Glider Network), og «Meld fra» som saker på GitHub, med arkivet i R2. Se [drift](docs/operations.md#værstasjoner-holfuy). |
+| `workers/data/` | Datatjenesten på Cloudflare Workers: MET-varselet, værstasjonene (Holfuy, METs Frost, Trafikverket og SMHI), høydevind, hvor godt varselet treffer, piloter i lufta og flyaktivitet (Open Glider Network), og «Meld fra» som saker på GitHub, med arkivet i R2. Se [drift](docs/operations.md#værstasjoner-holfuy). |
 | `workers/site/` | Wrangler-oppsettet for Workeren `flysteder`, som serverer siden på Cloudflare. |
 | `src/_i18n/` | Ordbøker for norsk og engelsk (all fast tekst i maler og skript). |
 | `docs/` | Dokumentasjon, se over. |
@@ -128,7 +128,7 @@ Andre kommandoer:
 - Høyder langs gangrutene: Kartverket
 - Vindvarsel: [Meteorologisk institutt](https://api.met.no/) og [Yr](https://www.yr.no/)
 - Høydevind, termikk, skyer, regn og vindkast for «Vind over starten» (Sollifjellet, Sætertinden, Heia, Kilhusåsen, Elgen): [Open-Meteo](https://open-meteo.com/) (CC BY 4.0)
-- Målt vind: klubbens [Holfuy](https://holfuy.com/)-stasjoner og Meteorologisk institutts stasjoner ([Frost](https://frost.met.no/), CC BY 4.0), og [Trafikverkets](https://data.trafikverket.se/documentation/datacache/intro) veistasjoner på svensk side (CC0)
+- Målt vind: klubbens [Holfuy](https://holfuy.com/)-stasjoner og Meteorologisk institutts stasjoner ([Frost](https://frost.met.no/), CC BY 4.0), og [Trafikverkets](https://data.trafikverket.se/documentation/datacache/intro) veistasjoner (CC0) og [SMHIs](https://www.smhi.se/data) stasjoner (CC BY 4.0) på svensk side
 - Piloter i lufta og flyaktivitet: [Open Glider Network](https://www.glidernet.org/) (ODbL)
 - Nedbørsradar: [Rain Viewer](https://www.rainviewer.com/) (gratis for ikke-kommersiell bruk, med kreditering)
 - Luftrom: [openAIP](https://www.openaip.net/) (CC BY-NC 4.0)

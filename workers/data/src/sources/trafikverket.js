@@ -1,14 +1,14 @@
 // Målt vind fra Trafikverkets veistasjoner i Sverige (WeatherMeasurepoint i det åpne API-et), i samme stasjonsdatasett
-// som Holfuy og MET. Bare stasjonene innenfor NEAR_KM km fra et startsted beholdes, det vil si dem like over
-// Riksgrensen. Én forespørsel hvert tiende minutt gir både stasjonene og den siste observasjonen fra hver av dem.
-// Målingene lagres og arkiveres som METs. Testet i test/trafikverket.test.js.
+// som Holfuy og MET. Stasjonene innenfor NEAR_KM km fra et startsted beholdes, det vil si dem like over Riksgrensen, og
+// i tillegg noen få lenger inn (TRAFIKVERKET_EXTRA i stations.js). Én forespørsel hvert tiende minutt gir både stasjonene og den siste observasjonen fra hver av dem.
+// Målingene lagres og arkiveres som METs. Testet i test/swedish-stations.test.js.
 //
 // Kilden kjører bare når TRAFIKVERKET_ENABLED er "true" (wrangler.toml) og nøkkelen
 // TRAFIKVERKET_KEY er satt som hemmelighet i Cloudflare. Er den av, hentes ingenting, og stasjonene er heller ikke med i
 // /v1/stations.json. Fremgangsmåten står i docs/operations.md, «Værstasjoner (Trafikverket)».
 
-import { archiveSource } from "../archive.js";
 import { num } from "../measurements.js";
+import { publish } from "../area-stations.js";
 
 export const DATASET = "stations-trafikverket";
 export const SOURCE = "Trafikverket";
@@ -16,12 +16,10 @@ export const SOURCE = "Trafikverket";
 export const LICENSE = "CC0 1.0, Trafikverket";
 // Nøkkelen til kilden i lageret og arkivet (measurements.js).
 export const KEY = "trafikverket";
-export const HISTORY_HOURS = 6;
-export const KEEP_DAYS = 7;
 export const NEAR_KM = 50;
 // Høyst så mange stasjoner, de nærmeste et startsted først, så kilden holder seg innenfor kvoten for skrevne rader
 // (test/data-quota.test.js) også om Trafikverket setter opp flere.
-export const MAX_STATIONS = 10;
+export const MAX_STATIONS = 8;
 // API-et gir den siste observasjonen uansett alder. Eldre enn dette lagres den ikke, så en stasjon som er nede, ikke
 // skrives til lageret på nytt i hver kjøring.
 export const MAX_AGE_HOURS = 2;
@@ -45,12 +43,13 @@ export function areaBox(sites, km = NEAR_KM) {
   return `${p(Math.min(...lons) - dLon, south)}, ${p(Math.max(...lons) + dLon, north)}`;
 }
 
-// Spørringen, med bare feltene parseMeasurepoints leser. Nøkkelen står i den, så den logges aldri.
-export function query(key, sites) {
+// Spørringen etter målepunktene i området og dem i `extra` (numre), med bare feltene parseMeasurepoints leser. Nøkkelen står i den, så den logges aldri.
+export function query(key, sites, extra = []) {
+  const area = `<WITHIN name="Geometry.WGS84" shape="box" value="${areaBox(sites)}"/>`;
   const include = ["Id", "Name", "Geometry.WGS84", "Observation.Sample", "Observation.Wind", "Observation.Air", "Observation.Aggregated10minutes"];
   return `<REQUEST><LOGIN authenticationkey="${xml(key)}"/>` +
     `<QUERY objecttype="WeatherMeasurepoint" namespace="Road.WeatherInfo" schemaversion="2.1">` +
-    `<FILTER><WITHIN name="Geometry.WGS84" shape="box" value="${areaBox(sites)}"/></FILTER>` +
+    `<FILTER>${extra.length ? `<OR>${area}<IN name="Id" value="${extra.map(xml).join(",")}"/></OR>` : area}</FILTER>` +
     include.map((f) => `<INCLUDE>${f}</INCLUDE>`).join("") + "</QUERY></REQUEST>";
 }
 
@@ -88,29 +87,11 @@ export function nearest(stations, sites) {
   return stations.map((s) => ({ s, km: km(s) })).filter((e) => e.km <= NEAR_KM).sort((a, b) => a.km - b.km).slice(0, MAX_STATIONS).map((e) => e.s);
 }
 
-// Datasettet: ett element per stasjon med en måling de siste timene, sortert etter navn, i samme form som METs. Ingen av
-// dem hører til et flysted, så de teller aldri i vurderingen av et sted.
-export function buildStations(stations, rows, now = Date.now()) {
-  const items = stations.map((s) => {
-    const own = rows.filter((r) => r.station === s.id).sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
-    const last = own[own.length - 1];
-    return {
-      id: s.id, name: s.name, model: null, site: null, source: SOURCE, url: null,
-      lat: s.lat, lon: s.lon, altitude: s.altitude,
-      time: last?.time ?? null,
-      wind: last ? { dir: last.dir, speed: last.speed, gust: last.gust, min: null } : null,
-      temperature: last?.temperature ?? null, humidity: last?.humidity ?? null, pressure: null, rain: null, extra: null,
-      history: own.map((r) => [r.time, r.dir, r.speed, r.gust, null, r.temperature]),
-    };
-  }).filter((i) => i.time).sort((a, b) => a.name.localeCompare(b.name, "nb"));
-  return { dataset: DATASET, source: SOURCE, license: LICENSE, fetched: new Date(now).toISOString(), items };
-}
-
 // Én kjøring. En mislykket forespørsel lar det forrige datasettet være som det er.
-export async function run(store, env, sites, now = Date.now()) {
+export async function run(store, env, sites, now = Date.now(), extra = []) {
   if (!isEnabled(env) || !sites.length) return;
   const response = await fetch(env.TRAFIKVERKET_URL || API_URL, {
-    method: "POST", body: query(env.TRAFIKVERKET_KEY, sites),
+    method: "POST", body: query(env.TRAFIKVERKET_KEY, sites, extra),
     headers: { "content-type": "text/xml", "user-agent": USER_AGENT }, signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error(`Trafikverket svarte ${response.status}`);
@@ -118,16 +99,10 @@ export async function run(store, env, sites, now = Date.now()) {
   // Feil i selve spørringen kan også stå i svaret. Meldingen derfra gjengis ikke, siden spørringen har nøkkelen i seg.
   if (list(data?.RESPONSE?.RESULT).some((r) => r.ERROR)) throw new Error("Trafikverket svarte med en feil i spørringen");
   const points = parseMeasurepoints(data);
-  const stations = nearest(points.map((p) => p.station), sites);
-  const ids = new Set(stations.map((s) => s.id));
+  const all = points.map((p) => p.station);
+  const stations = [...nearest(all.filter((x) => !extra.includes(x.id)), sites), ...all.filter((x) => extra.includes(x.id))];
+  const ids = new Set(stations.map((x) => x.id));
   const oldest = now - MAX_AGE_HOURS * 3600000;
-  await store.addMeasurements(points.map((p) => p.measurement).filter((m) => ids.has(m.station) && Date.parse(m.time) >= oldest));
-  // De ferske målingene publiseres først. Et arkiv som feiler (R2 nede), gir bare en logglinje.
-  const rows = await store.measurementsSince(KEY, new Date(now - HISTORY_HOURS * 3600000).toISOString());
-  await store.putSnapshot(DATASET, JSON.stringify(buildStations(stations, rows, now)));
-  try {
-    await archiveSource(store, env, KEY, stations.map((s) => ({ source: KEY, ...s, model: null, site: null })), KEEP_DAYS, now);
-  } catch (err) {
-    console.warn(`Trafikverket: arkivet: ${err.message}`);
-  }
+  const measurements = points.map((p) => p.measurement).filter((m) => ids.has(m.station) && Date.parse(m.time) >= oldest);
+  await publish(store, env, KEY, { dataset: DATASET, source: SOURCE, license: LICENSE }, stations, measurements, now);
 }
