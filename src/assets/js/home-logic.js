@@ -280,11 +280,30 @@
     };
   }
 
+  // --- Navnene på kartet (home/names.js) ---
+  function overlaps(a, b) { return a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1; }
+
+  // Hvor hvert navn får stå. labels: [{ ring, name }] som rektangler, viktigst først. obstacles: det navnene ikke skal
+  // dekke, ringene medregnet. Gir "below", "above" eller "hidden" for hvert navn.
+  function placeNames(labels, obstacles) {
+    var taken = obstacles.slice();
+    return labels.map(function (l) {
+      var height = l.name.bottom - l.name.top, gap = l.name.top - l.ring.bottom;
+      var above = { left: l.name.left, right: l.name.right, top: l.ring.top - gap - height, bottom: l.ring.top - gap };
+      var spots = [["below", l.name], ["above", above]];
+      for (var i = 0; i < spots.length; i++) {
+        var box = spots[i][1];
+        if (!taken.some(function (t) { return t !== l.ring && overlaps(box, t); })) { taken.push(box); return spots[i][0]; }
+      }
+      return "hidden";
+    });
+  }
+
   globalThis.FlyingSitesHome = {
     searchKey: searchKey, searchKeys: searchKeys, nameMatches: nameMatches, matchSite: matchSite, LEVELS: LEVELS,
     summarize: summarize, noneReason: noneReason, windText: windText,
     whenText: whenText, whenLabel: whenLabel, stripDate: stripDate, hourLabel: hourLabel, windowHours: windowHours, windowText: windowText,
     mostlyDark: mostlyDark, compareWindows: compareWindows, nextWindow: nextWindow, nextWindowText: nextWindowText,
-    nextWindowShort: nextWindowShort, nextWindowDay: nextWindowDay, sortSites: sortSites, timeline: timeline, dayPlan: dayPlan, hashFor: hashFor, parseHash: parseHash, useText: useText,
+    nextWindowShort: nextWindowShort, nextWindowDay: nextWindowDay, sortSites: sortSites, timeline: timeline, dayPlan: dayPlan, hashFor: hashFor, parseHash: parseHash, placeNames: placeNames, useText: useText,
   };
 })();

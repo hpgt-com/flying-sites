@@ -50,6 +50,15 @@ test("stedets egen grense brukes i stedet for den felles grensen", () => {
   assert.equal(rate({ dir: 247, speed: 4.5, gust: 6 }, local).rating, "ok");
 });
 
+test("passer ikke retningen heller, står det etter hovedgrunnen, og vurderingen er den samme", () => {
+  const wrong = { dir: 90, speed: 6, gust: rules.maxGust + 2 };
+  assert.deepEqual([rate(wrong).rating, rate(wrong).codes], ["high", ["gust", "direction"]]);
+  assert.deepEqual(rate({ ...wrong, dir: 247 }).codes, ["gust"], "retning som passer, nevnes ikke");
+  assert.deepEqual(rate({ dir: 90, speed: rules.maxWind + 1, gust: rules.maxWind + 2 }).codes, ["overLimit", "direction"]);
+  const rain = rate({ dir: 90, speed: 4, gust: 6, rain: rules.rainNo });
+  assert.deepEqual([rain.rating, rain.codes], ["no", ["rain", "direction"]]);
+});
+
 test("svak vind fra riktig retning er «Passer», uten grunn eller merknad", () => {
   const r = rate({ dir: 247, speed: rules.minWind - 0.5, gust: 2 });
   assert.equal(r.rating, "ok");

@@ -233,15 +233,18 @@
     if (!wind) return result("no", [["noData"]]);
     var hasOwnLimit = site.maxWind != null;
     var limit = hasOwnLimit ? site.maxWind : rules.maxWind;
+    // Passer ikke retningen heller, sies det også, etter hovedgrunnen, så ingen tror stedet blir greit når vinden
+    // eller regnet gir seg (Nontua, 25.12.2026). Vurderingen er den samme.
+    var type = directionType(site, directionCode(wind.dir));
+    var also = type === "none" ? [["direction"]] : [];
     if (wind.speed > limit) {
-      return result("high", [[hasOwnLimit ? "overSiteLimit" : "overLimit", { limit: limit }]]);
+      return result("high", [[hasOwnLimit ? "overSiteLimit" : "overLimit", { limit: limit }]].concat(also));
     }
-    if (wind.gust != null && wind.gust > rules.maxGust) return result("high", [["gust", { limit: rules.maxGust }]]);
+    if (wind.gust != null && wind.gust > rules.maxGust) return result("high", [["gust", { limit: rules.maxGust }]].concat(also));
     // Regn: man flyr ikke med våt vinge. Mye regn neste time gir «Passer ikke», lett regn i beste fall «Usikkert».
     // Manglende nedbør i varselet påvirker ikke vurderingen.
-    if (wind.rain != null && wind.rain >= rules.rainNo) return result("no", [["rain", { rain: formatRain(wind.rain) }]]);
+    if (wind.rain != null && wind.rain >= rules.rainNo) return result("no", [["rain", { rain: formatRain(wind.rain) }]].concat(also));
 
-    var type = directionType(site, directionCode(wind.dir));
     if (type === "none") return result("no", [["direction"]]);
 
     var reasons = [];

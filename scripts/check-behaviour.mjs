@@ -639,12 +639,18 @@ const scenarios = {
     return [...problems, ...errors];
   },
 
-  async "Skjermleser: knappene på kartet har navn, ikke bare et tall eller engelsk tekst (24.12.2026)"(browser, origin) {
+  async "Forsidekartet på telefon: knappene har navn for skjermlesere, hele krediteringen vises, og en stasjon uten måling dekker ikke flystedene (25.12.2026)"(browser, origin) {
     const context = await browser.newContext(MOBILE);
     await answer(context, origin, { forecast: true });
     const page = await context.newPage();
     const errors = [], problems = [];
     watchErrors(page, errors);
+    // Heia uten måling, som når stasjonen er stille.
+    await page.route(`${DATA}/v1/stations.json`, (route) => {
+      const d = stationsNow();
+      Object.assign(d.items.find((s) => s.id === 490), { wind: null, temperature: null });
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(d) });
+    });
     await page.goto(`${origin}/`, { waitUntil: "load" });
     await page.locator(".station-marker").first().waitFor({ state: "attached", timeout: 15000 });
     const markers = page.locator("#home-map .leaflet-marker-icon");
@@ -655,6 +661,25 @@ const scenarios = {
     for (const name of ["Zoom inn", "Zoom ut", "Kartlag"]) {
       if (!(await page.locator("#home-map").getByRole("button", { name, exact: true }).count())) problems.push(`knappen «${name}» mangler`);
     }
+    // Krediteringen under kartet vises hele på en smal telefon, og en stasjon uten måling ligger ikke over flystedene.
+    await page.setViewportSize({ width: 390, height: 760 });
+    if (await page.locator(".map-attribution").evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) problems.push("krediteringen under kartet er kuttet");
+    if ((await page.locator("#home-map .station-marker__dial").allTextContents()).includes("–")) problems.push("en stasjon uten måling vises på det utzoomede kartet");
+    // Fullskjerm, zoomet inn til navnene vises: krediteringen er synlig, og ingen navn dekker en rose eller et annet navn.
+    await page.getByRole("button", { name: "Vis kartet i fullskjerm" }).click();
+    for (let i = 0; i < 6 && !(await page.locator("#home-map.map--names").count()); i++) await zoom(page, 1);
+    await page.waitForTimeout(1000);
+    const names2 = await page.evaluate(() => {
+      const credit = document.querySelector(".map-attribution"), c = credit.getBoundingClientRect();
+      const boxes = (sel) => [...document.querySelectorAll(`#home-map ${sel}`)].filter((el) => getComputedStyle(el).visibility !== "hidden" && el.offsetWidth).map((el) => ({ el, r: el.getBoundingClientRect() }));
+      const names = boxes(".rose-marker__name"), all = names.concat(boxes(".rose-marker__ring"));
+      const hit = (a, b) => a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
+      return { credit: credit.contains(document.elementFromPoint(c.left + 60, c.top + 8)), shown: names.length,
+        over: names.filter((n) => all.some((o) => o.el !== n.el && !(o.el.parentElement === n.el.parentElement) && hit(n.r, o.r))).map((n) => n.el.textContent) };
+    });
+    if (!names2.credit) problems.push("krediteringen er skjult i fullskjerm");
+    if (!names2.shown) problems.push("ingen stedsnavn vises på det zoomede kartet");
+    if (names2.over.length) problems.push(`navn som dekker en rose eller et navn: ${names2.over.slice(0, 5).join(" | ")}`);
     if (!/\d/.test((await page.locator("#timeline-range").getAttribute("aria-valuetext")) ?? "")) problems.push("tidslinjen sier ikke tidspunktet");
     await context.close();
     return [...problems, ...errors];
