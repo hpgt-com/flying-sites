@@ -164,12 +164,11 @@
     if (!data) return;
     var now = Date.now(), items = sorted(data.items, now);
     statusEl.hidden = true;
-    // Klubbens stasjoner som rader og kort. METs bare som en liten foldet tabell under radene (stations.js metTable).
+    // Klubbens stasjoner som rader og kort. METs og de svenske bare som små foldede tabeller under radene
+    // (stations.js areaTables).
     var club = ST.groups(items).club;
     rowsEl.replaceChildren.apply(rowsEl, club.map(function (i) { return row(i, now); }));
-    var oldMet = rowsEl.parentNode.querySelector(".met-stations"), met = ST.metTable(items, now, oldMet && oldMet.open);
-    if (oldMet) oldMet.remove();
-    if (met) rowsEl.after(met);
+    ST.areaTables(rowsEl, items, now);
     cardsEl.replaceChildren.apply(cardsEl, club.map(function (i) { return card(i, now); }));
   }
 

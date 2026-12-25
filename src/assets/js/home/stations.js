@@ -14,7 +14,7 @@ export function stationMeasurement(siteId, now) {
 }
 
 // --- Værstasjoner (stations.js) ---
-// Den målte vinden som kartlagene «Klubbens værstasjoner» og «METs værstasjoner», og de samme stasjonene som korte
+// Den målte vinden som kartlagene «Klubbens værstasjoner», «METs værstasjoner» og «Svenske værstasjoner», og de samme stasjonene som korte
 // rader i Vær-fanen (endringen den siste halvtimen); grafene og resten er på værsiden, som hver rad lenker til.
 export function addStations() {
   var ST = window.FlyingSitesStations;
@@ -36,11 +36,9 @@ export function addStations() {
       return [i.site, m ? m.wind : null, m ? m.steady : null];
     })) : null;
     if (measured !== lastMeasured) { lastMeasured = measured; update(); }
-    // Klubbens stasjoner som rader, i sin egen rekkefølge (Heia først); METs som en liten sammenbrettet tabell under.
+    // Klubbens stasjoner som rader, i sin egen rekkefølge (Heia først); METs og de svenske som små sammenbrettede tabeller under.
     listEl2.replaceChildren.apply(listEl2, ST.groups(data.items).club.map(function (item) { return ST.row(item, now, 30, weatherUrl + "#" + ST.anchor(item), true); }));
-    var oldMet = stationsEl.querySelector(".met-stations"), met = ST.metTable(data.items, now, oldMet && oldMet.open);
-    if (oldMet) oldMet.remove();
-    if (met) listEl2.after(met);
+    ST.areaTables(listEl2, data.items, now);
     stationsEl.hidden = !data.items.length;
   });
 }

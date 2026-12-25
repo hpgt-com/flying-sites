@@ -25,7 +25,7 @@ const START = Date.parse("2026-10-19T00:00:00Z");
 function service() {
   const { db, stats, storage } = sqliteStorage();
   const archive = fakeR2();
-  const env = { ARCHIVE: archive, HOLFUY_KEY: "test", FROST_CLIENT_ID: "test" };
+  const env = { ARCHIVE: archive, HOLFUY_KEY: "test", FROST_CLIENT_ID: "test", TRAFIKVERKET_ENABLED: "true", TRAFIKVERKET_KEY: "test" };
   const store = new Store({ storage }, env);
   const calls = {};
   env.STORE = { idFromName: (name) => name, get: () => rpcStub(store, calls) };
@@ -40,6 +40,7 @@ function seed(db) {
   const m = db.prepare("INSERT INTO measurements (source, station, time, dir, speed, gust, temperature) VALUES (?, ?, ?, 200, 4, 7, 5)");
   for (let t = START - 7 * DAY; t < START; t += 60000) for (const s of HOLFUY_STATIONS) m.run("holfuy", String(s.id), new Date(t).toISOString());
   for (let t = START - 7 * DAY; t < START; t += 600000) for (let i = 0; i < 30; i++) m.run("met", `SN${90000 + i}`, new Date(t).toISOString());
+  for (let t = START - 7 * DAY; t < START; t += 600000) for (let i = 0; i < 10; i++) m.run("trafikverket", String(2500 + i), new Date(t).toISOString());
   const f = db.prepare("INSERT INTO forecast_hours (site, time, dir, speed, gust, rain, fetched) VALUES (?, ?, 230, 5, 9, 0, ?)");
   for (let t = START - 30 * DAY; t < START; t += 3600000) for (const s of SITES) f.run(s.id, new Date(t).toISOString(), new Date(t).toISOString());
   const v = db.prepare("INSERT INTO verify_hours (site, station, time, f_dir, f_speed, f_gust, m_dir, m_speed, m_gust, n) VALUES (?, ?, ?, 230, 5, 9, 225, 4, 7, 6)");
@@ -48,7 +49,7 @@ function seed(db) {
   for (let t = START - 365 * DAY; t < START; t += DAY) for (const s of SITES.slice(0, 2)) d.run(day(t), s.id);
   // Arkivet har hver dag fram til dagen før i går, som etter en vanlig natt.
   const st = db.prepare("INSERT INTO state (key, value) VALUES (?, ?)");
-  for (const k of ["holfuy-archive", "met-archive"]) st.run(k, JSON.stringify({ through: day(START - 2 * DAY) }));
+  for (const k of ["holfuy-archive", "met-archive", "trafikverket-archive"]) st.run(k, JSON.stringify({ through: day(START - 2 * DAY) }));
   db.exec("COMMIT");
 }
 
@@ -84,7 +85,7 @@ test("ett døgn av tidsplanen holder seg godt innenfor gratisplanen, når alle k
   assert.deepEqual(warnings, [], "alle kilder kjørte uten advarsel (stand-in-ene svarer som kildene gjør)");
   const health = svc.store.getState("health");
   for (const [name, run] of Object.entries(health)) assert.ok(run.ok && !run.error, `${name} lyktes`);
-  for (const name of ["forecast", "stations", "met", "windgram", "verify", "flights", "backup", "grid", "gridWide", "ognDdb"]) assert.ok(health[name], `${name} kjørte`);
+  for (const name of ["forecast", "stations", "met", "trafikverket", "windgram", "verify", "flights", "backup", "grid", "gridWide", "ognDdb"]) assert.ok(health[name], `${name} kjørte`);
   // Tjenestens egen måling (usage.js) stemmer med det stand-in-ene telte. Det siste kallet og radene det selv skriver, er
   // ikke med ennå.
   const { quota, runs, problems } = summarizeUsage(svc.store.getState("usage"), START + DAY);

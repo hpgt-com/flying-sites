@@ -104,10 +104,13 @@ export function temperatureText(item) {
 // fra før den ga en. null når kilden ikke har en side per stasjon (MET).
 export function isHolfuy(item) { return !item.source || /holfuy/i.test(item.source); }
 
-// Klubbens stasjoner (Holfuy, der vi flyr) først, så METs (i området, ofte ved sjøen eller på en flyplass), hver i
-// sin egen rekkefølge: { club: [...], met: [...] }.
+// Trafikverkets veistasjoner på svensk side.
+export function isSwedish(item) { return item.source === "Trafikverket"; }
+
+// Klubbens stasjoner (Holfuy, der vi flyr) først, så METs (i området, ofte ved sjøen eller på en flyplass) og
+// Trafikverkets (langs veien i Sverige), hver i sin egen rekkefølge: { club: [...], met: [...], se: [...] }.
 export function groups(items) {
-  return { club: items.filter(isHolfuy), met: items.filter(function (i) { return !isHolfuy(i); }) };
+  return { club: items.filter(isHolfuy), met: items.filter(function (i) { return !isHolfuy(i) && !isSwedish(i); }), se: items.filter(isSwedish) };
 }
 export function holfuyUrl(item) { return "https://holfuy.com/en/weather/" + encodeURIComponent(String(item.id)); }
 export function stationUrl(item) {

@@ -7,7 +7,8 @@
 // - forecast: METs varsel for hvert startsted (sources/forecast.js). Sidene bruker det når det er nyere enn varselet
 //   som er bygget inn i siden (fetchNewerForecast i src/assets/js/wind.js).
 // - stations: målt vind fra Holfuys stasjoner (sources/holfuy.js, stasjonene i stations.js) og METs stasjoner i
-//   området (sources/frost.js), sendt samlet. Hver stasjon har sin egen kilde.
+//   området (sources/frost.js), sendt samlet. Hver stasjon har sin egen kilde. Trafikverkets veistasjoner i Sverige
+//   (sources/trafikverket.js) er med når den kilden er slått på.
 // - windgram: høydevind fra Open-Meteo for startstedene i WINDGRAM_SITES (sources/windgram.js). Stedssiden bruker den
 //   når den er nyere enn den som er bygget inn (src/assets/js/windgram.js).
 // - verification: hvor godt varselet traff på hvert flysted med egen stasjon (sources/verify.js), på værsiden og
@@ -32,6 +33,7 @@
 import * as forecast from "./sources/forecast.js";
 import * as holfuy from "./sources/holfuy.js";
 import * as frost from "./sources/frost.js";
+import * as trafikverket from "./sources/trafikverket.js";
 import * as windgram from "./sources/windgram.js";
 import * as verify from "./sources/verify.js";
 import * as flights from "./sources/flights.js";
@@ -116,6 +118,7 @@ export default {
     timed("forecast", () => forecast.run(s, SITES, now));
     timed("stations", () => holfuy.run(s, env, HOLFUY_STATIONS, now));
     timed("met", () => frost.run(s, env, SITES, MET_STATION_SITES, now, MET_EXCLUDE));
+    if (trafikverket.isEnabled(env)) timed("trafikverket", () => trafikverket.run(s, env, SITES, now));
     timed("windgram", () => windgram.run(s, SITES, now));
     timed("verify", () => verify.run(s, siteLinks(), now));
     timed("flights", () => flights.run(s, SITES, now, INTERVALS.flights));
@@ -236,30 +239,38 @@ const JSON_HEADERS = { ...HEADERS, "content-type": "application/json; charset=ut
 // Hvordan det går med kildene og datasettene (health.js).
 async function status(env) {
   const s = store(env);
-  const [runs, snapshots, holfuyArchive, metArchive, backup, restore, report, holfuyMeta, usage] = await Promise.all([
+  const swedish = trafikverket.isEnabled(env);
+  const [allRuns, snapshots, holfuyArchive, metArchive, swedishArchive, backup, restore, report, holfuyMeta, usage] = await Promise.all([
     s.getState("health"), s.snapshotsFor([...Object.keys(MAX_AGE), frost.DATASET]),
-    s.getState(`${holfuy.KEY}-archive`), s.getState(`${frost.KEY}-archive`), s.getState("backup"), s.getState("restore"),
+    s.getState(`${holfuy.KEY}-archive`), s.getState(`${frost.KEY}-archive`),
+    swedish ? s.getState(`${trafikverket.KEY}-archive`) : null, s.getState("backup"), s.getState("restore"),
     s.getState(REPORT_HEALTH), s.getState("holfuy-meta"), s.getState("usage"),
   ]);
+  // En kilde som er slått av, er ikke med, så en feil fra før den ble slått av, ikke blir stående som en alarm.
+  const { trafikverket: swedishRun, ...runs } = allRuns ?? {};
+  if (swedish && swedishRun) runs.trafikverket = swedishRun;
   // «Meld fra» vises som en kilde, så feil i å lage saker gir varsel som de andre kildene (health.yml).
   // Stasjonsdatasettet sendes slått sammen fra Holfuys og METs. Statusen regner med det nyeste av de to.
   const st = [snapshots[holfuy.DATASET], snapshots[frost.DATASET]].filter(Boolean).sort((a, b) => (a.updated < b.updated ? 1 : -1))[0];
   if (st) snapshots[holfuy.DATASET] = st;
   const body = buildStatus({ runs: report ? { ...runs, report } : runs, snapshots, now: Date.now(),
     expected: { forecast: SITES.map((x) => x.id), windgram: WINDGRAM_SITES.filter((id) => SITES.some((x) => x.id === id)) },
-    archive: { [holfuy.KEY]: holfuyArchive?.through ?? null, [frost.KEY]: metArchive?.through ?? null },
+    archive: { [holfuy.KEY]: holfuyArchive?.through ?? null, [frost.KEY]: metArchive?.through ?? null,
+      ...(swedish ? { [trafikverket.KEY]: swedishArchive?.through ?? null } : {}) },
     // Uten arkivet (ingen R2-binding) er det ingen sikkerhetskopi å melde om.
     backup: env.ARCHIVE ? backup ?? null : undefined, restore,
     stations: holfuy.stationHealth(HOLFUY_STATIONS, holfuyMeta, runs?.stations?.ok), usage: summarizeUsage(usage, Date.now()) });
   return Response.json(body, { headers: JSON_HEADERS });
 }
 
-// Et datasett slik det er lagret. Stasjonene er Holfuys og METs slått sammen. 503 (uten hurtigbuffer) til den første
+// Et datasett slik det er lagret. Stasjonene er Holfuys og METs slått sammen, og Trafikverkets når den
+// kilden er på. 503 (uten hurtigbuffer) til den første
 // kjøringen har lagret det.
 async function dataset(env, name) {
   const s = store(env);
   const body = name === holfuy.DATASET
-    ? mergeStations(...(await Promise.all([s.getSnapshot(holfuy.DATASET), s.getSnapshot(frost.DATASET)])))
+    ? mergeStations(...(await Promise.all([s.getSnapshot(holfuy.DATASET), s.getSnapshot(frost.DATASET),
+      trafikverket.isEnabled(env) ? s.getSnapshot(trafikverket.DATASET) : null])))
     : await s.getSnapshot(name);
   if (!body) return Response.json({ dataset: name, error: "no data yet" }, { status: 503, headers: { ...HEADERS, "cache-control": "no-store" } });
   return new Response(body, { headers: JSON_HEADERS });

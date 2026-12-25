@@ -86,8 +86,8 @@ export function row(item, now, minutes, href, compact) {
   return li;
 }
 
-// Hvor langt (km) en stasjon er fra det nærmeste startstedet siden kjenner (sites-data), for rekkefølgen i METs
-// tabell; Infinity når det er ukjent, så de kommer sist.
+// Hvor langt (km) en stasjon er fra det nærmeste startstedet siden kjenner (sites-data), for rekkefølgen i
+// tabellene; Infinity når det er ukjent, så de kommer sist.
 function nearestKm(item, list) {
   if (!isNum(item.lat) || !isNum(item.lon)) return Infinity;
   return list.reduce(function (best, s) {
@@ -97,18 +97,31 @@ function nearestKm(item, list) {
   }, Infinity);
 }
 
-// METs stasjoner som en liten sammenbrettet tabell under klubbens (Vær-fanen, værsiden): de er mange, og de sier
-// lite om vinden på startstedene, så de får ingen kort. Én rad per stasjon: navn og høyde, vinden (kast),
-// retningen og når den ble målt. open: om den var åpen før siden ble tegnet på nytt. Null uten METs stasjoner.
-export function metTable(items, now, open) {
+// METs og Trafikverkets stasjoner som hver sin lille sammenbrettede tabell rett etter `after` (radene med klubbens
+// stasjoner i Vær-fanen og på værsiden): de er mange, og de sier lite om vinden på startstedene, så de får ingen kort.
+// Tabellene fra forrige gang erstattes, og en som var åpen, forblir åpen. En kilde uten stasjoner får ingen tabell.
+export function areaTables(after, items, now) {
+  var parent = after.parentNode, g = groups(items), last = after;
+  ["met", "se"].forEach(function (key) {
+    var old = parent.querySelector(".met-stations[data-source=\"" + key + "\"]");
+    var table = areaTable(g[key], key, now, !!old && old.open);
+    if (old) old.remove();
+    if (table) { last.after(table); last = table; }
+  });
+}
+
+// Én rad per stasjon: navn og høyde, vinden (kast), retningen og når den ble målt. key: "met" eller "se", som velger
+// tittelen og merknaden. Null uten stasjoner.
+function areaTable(items, key, now, open) {
   var FS = globalThis.FlyingSites, launches = FS && FS.readJson ? FS.readJson("sites-data") || [] : [];
-  var met = groups(items).met.map(function (i) { return { item: i, km: nearestKm(i, launches) }; })
+  var met = items.map(function (i) { return { item: i, km: nearestKm(i, launches) }; })
     .sort(function (a, b) { return a.km - b.km; }).map(function (e) { return e.item; });
   if (!met.length) return null;
   var box = make("details", "met-stations");
-  box.open = !!open;
-  box.appendChild(make("summary", null, text("stations.metTitle") + " (" + met.length + ")"));
-  box.appendChild(make("p", "met-stations__note", text("stations.metNote")));
+  box.setAttribute("data-source", key);
+  box.open = open;
+  box.appendChild(make("summary", null, text("stations." + key + "Title") + " (" + met.length + ")"));
+  box.appendChild(make("p", "met-stations__note", text("stations." + key + "Note")));
   var table = box.appendChild(make("table", "met-stations__table"));
   var head = table.appendChild(make("thead")).appendChild(make("tr"));
   ["metStation", "metWind", "metDir", "metTime"].forEach(function (k) { head.appendChild(make("th", null, text("stations." + k))).scope = "col"; });

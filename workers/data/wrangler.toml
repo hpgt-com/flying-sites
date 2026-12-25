@@ -18,6 +18,9 @@ preview_urls = false
 [vars]
 ACCESS_TEAM_DOMAIN = "hpgt.cloudflareaccess.com"
 ACCESS_AUD = "0c1818be80b6ac9dd4a532f225d5940915a36e7a4645dea9c651b5757fade5ec"
+# Trafikverkets veistasjoner i Sverige (src/sources/trafikverket.js): "true" er på, "false" er av. Krever også
+# hemmeligheten TRAFIKVERKET_KEY i Cloudflare. Se docs/operations.md «Værstasjoner (Trafikverket)».
+TRAFIKVERKET_ENABLED = "true"
 
 # Lageret: ett Durable Object med SQLite (src/store.js).
 [[durable_objects.bindings]]

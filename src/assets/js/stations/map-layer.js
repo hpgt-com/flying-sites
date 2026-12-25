@@ -1,6 +1,6 @@
 // Stasjonene som kartlag.
 import { isNum, make, text } from "./base.js";
-import { dirText, isHolfuy, isOld, value } from "./data.js";
+import { dirText, isHolfuy, isOld, isSwedish, value } from "./data.js";
 import { position } from "./compass.js";
 import { showsWind } from "./rows.js";
 import { card } from "./card.js";
@@ -10,7 +10,7 @@ import { watch } from "./watch.js";
 // middelvinden og kastet slik de ble målt («4,4 (7,2)»), dempet når målingen er gammel. Et trykk viser kortet til
 // stasjonen, med grafen når kartet er høyt nok. Brukes på forsidekartet og kartet på stedssiden. onData(data, now)
 // kalles med hvert nye svar, til sidens eget bruk (listen i Vær-fanen).
-// Stasjonene på et kart: klubbens og METs i hvert sitt lag, som små runde markører med middelvinden (eller
+// Stasjonene på et kart: klubbens, METs og de svenske i hvert sitt lag, som små runde markører med middelvinden (eller
 // temperaturen, valgt med «Vind | Temp» på kartet) og et hakk i kanten som peker dit vinden blåser. Zoomet ut
 // tynnes markører som ville overlappet: klubbens blir alltid stående, så METs med sterkest vind (thin()). Zoomet
 // inn (LABEL_ZOOM) viser en etikett ved hver vind og kast slik de ble målt, eller temperaturen.
@@ -28,7 +28,7 @@ export function markerContent(item, now, mode) {
   var w = item.wind || {};
   var hasW = hasReading(item, now, "wind"), hasT = hasReading(item, now, "temp");
   var out = document.createDocumentFragment(), label = make("span", "station-marker__label");
-  if (!isHolfuy(item)) label.appendChild(make("span", "station-marker__tag", "MET"));
+  if (!isHolfuy(item)) label.appendChild(make("span", "station-marker__tag", isSwedish(item) ? "SE" : "MET"));
   if (mode === "temp") {
     label.append(hasT ? value(item.temperature) + " °C" : "–");
     out.append(make("span", "station-marker__dial", hasT ? Math.round(item.temperature) + "°" : "–"), label);
@@ -84,16 +84,18 @@ export function thinned(entries, zoom, project, reads) {
 export function addMapLayer(map, url, onData) {
   var L = globalThis.L, FS = globalThis.FlyingSites;
   if (!L || !url || !map.layersControl) return null;
-  // To lag, så METs stasjoner (i området, mest én gang i timen) kan slås av og ikke forveksles med klubbens.
-  // Laget for MET legges til når den første MET-stasjonen kommer.
-  var layer = L.layerGroup().addTo(map), metLayer = null;
+  // Et lag per kilde, så METs stasjoner (i området, mest én gang i timen) og Trafikverkets (langs veien i Sverige) kan
+  // slås av og ikke forveksles med klubbens. Lagene for dem legges til når den første stasjonen derfra kommer.
+  var layer = L.layerGroup().addTo(map), areaLayers = {};
   map.layersControl.addOverlay(layer, FS.layerLabel(map, "stations", text("stations.layer")));
-  function metGroup() {
-    if (!metLayer) {
-      metLayer = L.layerGroup().addTo(map);
-      map.layersControl.addOverlay(metLayer, FS.layerLabel(map, "stations-met", text("stations.layerMet")));
+  function groupOf(item) {
+    if (isHolfuy(item)) return layer;
+    var key = isSwedish(item) ? "stations-se" : "stations-met";
+    if (!areaLayers[key]) {
+      areaLayers[key] = L.layerGroup().addTo(map);
+      map.layersControl.addOverlay(areaLayers[key], FS.layerLabel(map, key, text(isSwedish(item) ? "stations.layerSe" : "stations.layerMet")));
     }
-    return metLayer;
+    return areaLayers[key];
   }
   var mode = readMode(), entries = [], lastNow = Date.now();
   // Dreiningen av hakket settes på elementet når markøren er på kartet, ikke i HTML-en: siden tillater ingen
@@ -115,7 +117,7 @@ export function addMapLayer(map, url, onData) {
     entries.forEach(function (e) {
       // Under startstedene når den ikke har noe å vise, og alltid for METs, så de aldri dekker dem.
       e.marker.setZIndexOffset(isHolfuy(e.item) && hasReading(e.item, lastNow, mode) ? 500 : -1000);
-      var group = isHolfuy(e.item) ? layer : metGroup();
+      var group = groupOf(e.item);
       if (keep.has(e)) { if (!group.hasLayer(e.marker)) group.addLayer(e.marker); }
       else if (group.hasLayer(e.marker)) group.removeLayer(e.marker);
     });
@@ -154,7 +156,7 @@ export function addMapLayer(map, url, onData) {
     var now = Date.now();
     lastNow = now;
     layer.clearLayers();
-    if (metLayer) metLayer.clearLayers();
+    Object.keys(areaLayers).forEach(function (k) { areaLayers[k].clearLayers(); });
     entries = [];
     data.items.forEach(function (item) {
       var at = position(item);

@@ -153,6 +153,15 @@ export function fakeFetch(clock, sites, { frostStations = 30 } = {}) {
         observations: [{ elementId: "wind_speed", value: 4 }, { elementId: "wind_from_direction", value: 200 }, { elementId: "max(wind_speed_of_gust PT10M)", value: 7 }, { elementId: "air_temperature", value: 5 }],
       })) });
     }
+    if (url.host === "api.trafikinfo.trafikverket.se") {
+      // Trafikverkets målepunkter rundt stedene, med en ny observasjon hvert tiende minutt.
+      const v = (Value) => ({ Value });
+      return json({ RESPONSE: { RESULT: [{ WeatherMeasurepoint: Array.from({ length: 15 }, (_, i) => ({
+        Id: String(2500 + i), Name: `Punkt ${i}`, Geometry: { WGS84: `POINT (${sites[i].lon + 0.02} ${sites[i].lat + 0.02})` },
+        Observation: { Sample: iso(Math.floor(now / 600000) * 600000), Wind: [{ Height: 6, Speed: v(5), Direction: v(270) }],
+          Air: { Temperature: v(-5), RelativeHumidity: v(80) }, Aggregated10minutes: { Wind: { SpeedMax: v(9) } } },
+      })) }] } });
+    }
     if (url.host === "api.open-meteo.com") {
       // Fra midnatt UTC, slik Open-Meteo svarer. Flere punkter (varselnettet) gir en liste, ett svar per punkt.
       const day = Math.floor(now / 86400000) * 86400000;

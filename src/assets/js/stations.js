@@ -1,13 +1,13 @@
 // Målt vind fra værstasjonene, fra datatjenesten (workers/data, /v1/stations.json): på forsidekartet som
-// lagene «Klubbens værstasjoner» og «METs værstasjoner», som «Målt vind nå» i Vær-fanen, og på stedssiden for
+// lagene «Klubbens værstasjoner», «METs værstasjoner» og «Svenske værstasjoner» (når kilden er på), som «Målt vind nå» i Vær-fanen, og på stedssiden for
 // flystedet til stasjonen.
 // Hentes på nytt hvert minutt mens siden er synlig. Sjekkene og tekstene er rene funksjoner, testet i
 // test/stations.test.js; tegningen bruker bare DOM-metoder, så ingenting fra dataene leses som HTML.
 // Lastes etter common.js og wind.js, og gjøres tilgjengelig som window.FlyingSitesStations.
 import { make, useText } from "./stations/base.js";
-import { OLD_MINUTES, OLD_MINUTES_MET, SHOW_MINUTES, ageMinutes, ageText, altitudeText, change, character, dirText, forecastFrom, groups, holfuyUrl, isHolfuy, isOld, isStationsData, measurement, otherText, signed, stationUrl, temperatureRange, temperatureText, value, windText } from "./stations/data.js";
+import { OLD_MINUTES, OLD_MINUTES_MET, SHOW_MINUTES, ageMinutes, ageText, altitudeText, change, character, dirText, forecastFrom, groups, holfuyUrl, isHolfuy, isSwedish, isOld, isStationsData, measurement, otherText, signed, stationUrl, temperatureRange, temperatureText, value, windText } from "./stations/data.js";
 import { compass, launchText, position, siteInfo } from "./stations/compass.js";
-import { anchor, assess, hasWind, metTable, ratingChip, row, showsWind, stationLink, useRules } from "./stations/rows.js";
+import { anchor, areaTables, assess, hasWind, ratingChip, row, showsWind, stationLink, useRules } from "./stations/rows.js";
 import { chart, scale } from "./stations/chart.js";
 import { card, sourceLine } from "./stations/card.js";
 import { watch } from "./stations/watch.js";
@@ -52,12 +52,13 @@ globalThis.FlyingSitesStations = {
   markerContent: markerContent,
   markerLabel: markerLabel,
   groups: groups,
-  metTable: metTable,
+  areaTables: areaTables,
   verifyLines: verifyLines,
   verifyBlock: verifyBlock,
   nearOf: nearOf,
   loadVerification: loadVerification,
   isHolfuy: isHolfuy,
+  isSwedish: isSwedish,
   isStationsData: isStationsData,
   ageMinutes: ageMinutes,
   isOld: isOld,

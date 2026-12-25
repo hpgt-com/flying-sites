@@ -81,7 +81,7 @@ direkte fra tjenestene.
 - **Ferske data fra datatjenesten.** Sidene leser varselet, stasjonene, høydevinden, flyaktiviteten og piloter i
   lufta fra Cloudflare-Workeren etter lasting, og sender «Meld fra» dit. Se [Datamoduler](#datamoduler).
 - **Ingen hemmeligheter i nettleseren.** `OPENAIP_API_KEY` brukes bare i arbeidsflyten. Nøklene til datatjenesten
-  (`HOLFUY_KEY`, `FROST_CLIENT_ID`, `TURNSTILE_SECRET`, `REPORTS_APP_*`, `REPORT_UPLOAD_SECRET`, `REPORT_IMAGE_VIEWERS`) er hemmeligheter i Cloudflare, aldri i repoet
+  (`HOLFUY_KEY`, `FROST_CLIENT_ID`, `TRAFIKVERKET_KEY`, `TURNSTILE_SECRET`, `REPORTS_APP_*`, `REPORT_UPLOAD_SECRET`, `REPORT_IMAGE_VIEWERS`) er hemmeligheter i Cloudflare, aldri i repoet
   eller på sidene.
 
 ## Bygget
@@ -344,6 +344,7 @@ merker det.
 | Datatjenesten: status | Tjenestens egne kjøringer og datasett | `workers/data/src/health.js` | Hver planlagte kjøring registrerer hvilke kilder som kjørte og hvordan det gikk | Durable Object-tilstanden `health`, servert som `https://data.hpgt.com/v1/status.json` med alderen på hvert datasett mot grensen, startene som mangler og siste arkiverte dag | `health.yml` hver time |
 | Datatjenesten: flyaktivitet | Open Glider Network (som over) | `workers/data/src/sources/flights.js` | Hvert minutt | Per sted og dag turene, pilotene, minutter i lufta, lengst og høyest (`flight_days`), og hver tur med posisjonene (`flights`), begge uten slettefrist; dagens piloter med en saltet nøkkel som kastes neste dag, eller når den som var i lufta ved midnatt har landet; servert som `https://data.hpgt.com/v1/flights.json` og `flight-log.json` | `flights.js` på stedssiden, `activity.js` på /flyaktivitet/ |
 | Datatjenesten: METs stasjoner | MET Frost (klient-ID `FROST_CLIENT_ID` i Cloudflare): stasjonene innenfor 50 km fra en start (Lofoten til Bardu), funnet én gang i døgnet | `workers/data/src/sources/frost.js` | Hvert 10. minutt | Som Holfuy-stasjonene (kilde `met`), servert i `/v1/stations.json` sammen med dem (`merge.js`) | Som Holfuy-stasjonene |
+| Datatjenesten: svenske veistasjoner | Trafikverket (nøkkelen `TRAFIKVERKET_KEY` i Cloudflare): stasjonene innenfor 50 km fra en start, høyst 10 | `workers/data/src/sources/trafikverket.js` | Hvert 10. minutt (`TRAFIKVERKET_ENABLED` i `wrangler.toml`) | Som Holfuy-stasjonene (kilde `trafikverket`), servert i `/v1/stations.json` sammen med dem | Som Holfuy-stasjonene |
 | Kraftlinjer og hindre | NVE Nettanlegg og Vindkraft (`kart.nve.no`, NLOD), OpenStreetMap via Overpass (ODbL) | `lib/obstacles.js`, `scripts/update-obstacles.mjs` (`npm run obstacles`) | `obstacles.yml`, den 2. hver måned, som PR som merges av seg selv | `src/_data/cache/obstacles/` (`index.json` og `tiles/<row>_<column>.geojson`, committet, ett objekt per linje) | Kartlaget «Kraftlinjer og hindre» (`addObstacleLayer` i `common.js`) |
 | Høyder | Kartverkets høydedata | `lib/gpx.js` | I bygget, bare for nye eller endrede GPX-filer | `src/_data/cache/elevations/` (committet) | `sites.11tydata.js` |
 | Det første kartbildet på forsiden | Kartverkets topografiske kart (CC BY 4.0) | `lib/home-map.js`, `scripts/home-map.mjs` (`npm run home-map`) | For hånd, når bygget sier at kildebildet ikke dekker startene i hjemmeregionen (siden bygges da uten bildet) | `src/_data/cache/home-map/` (committet) | `src/_data/homeMap.js`, klippet ut i bygget |
@@ -361,7 +362,7 @@ merker det.
   `/v1/<dataset>.json`, med samme ramme (`dataset`, `source`, `fetched`, og `license` der kildens vilkår krever det,
   deretter datasettets egne felter), og en kilde som feiler, stopper ikke de andre. Én tidsplan kjører hvert minutt,
   og hver kilde har sitt eget intervall (`src/schedule.js`: Holfuy og flyaktiviteten hvert minutt, varselet hvert 5.,
-  METs stasjoner og høydevinden hvert 10., treffsikkerheten hvert 30., på ulike minutter så de tyngste kildene aldri
+  METs og Trafikverkets stasjoner og høydevinden hvert 10., treffsikkerheten hvert 30., på ulike minutter så de tyngste kildene aldri
   deler de 10 ms CPU-tid en kjøring har; piloter i lufta hentes ved behov). Lageret er ett Durable Object med SQLite
   (`src/store.js`): gratisplanen tillater langt flere skrivinger per døgn der enn i KV (1000). Varmt og kaldt: lageret
   har de siste 7 dagene for sidene; eldre dager går til arkivet i R2 som én CSV per stasjon per dag, lagt opp for å
@@ -394,6 +395,7 @@ flowchart LR
   subgraph sources["Kilder"]
     met["MET Locationforecast<br/>og Frost"]
     holfuy["Holfuy"]
+    tv["Trafikverket"]
     om["Open-Meteo"]
     ogn["Open Glider Network"]
   end
@@ -415,7 +417,7 @@ flowchart LR
   b2[("Backblaze B2<br/>hpgt-flysteder-backup<br/>gamle versjoner beholdes")]
   browser["Nettleseren<br/>flysteder.hpgt.com"]
 
-  met & holfuy & om & ogn --> cron --> store
+  met & holfuy & tv & om & ogn --> cron --> store
   store --> api --> browser
   browser -- "bilder fra «Meld fra»" --> cron --> r2img
   store -- "arkiv fra 03.00<br/>sikkerhetskopi 02.14" --> r2
@@ -463,7 +465,7 @@ flowchart TB
   end
 
   subgraph cfsecrets["Cloudflare: hemmelighetene til Workeren «data»"]
-    s["HOLFUY_KEY, FROST_CLIENT_ID,<br/>TURNSTILE_SECRET,<br/>REPORTS_APP_ID, REPORTS_APP_PRIVATE_KEY,<br/>REPORT_UPLOAD_SECRET, REPORT_IMAGE_VIEWERS"]
+    s["HOLFUY_KEY, FROST_CLIENT_ID,<br/>TRAFIKVERKET_KEY,<br/>TURNSTILE_SECRET,<br/>REPORTS_APP_ID, REPORTS_APP_PRIVATE_KEY,<br/>REPORT_UPLOAD_SECRET, REPORT_IMAGE_VIEWERS"]
   end
 
   automation --> air

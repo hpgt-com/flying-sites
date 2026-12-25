@@ -150,7 +150,8 @@ serverer de ferske dataene og tar imot det ene offentlige skjemaet, «Meld fra o
   legges i et eget miljø, `recovery` (bare `main`, krever godkjenning fra teamet `maintainers`), og slettes
   etterpå. Kontoen har tofaktorinnlogging med en sikkerhetsnøkkel og en autentiseringsapp. Tjenestens hemmeligheter
   settes i Cloudflare, aldri i GitHub eller koden, og logges aldri: `HOLFUY_KEY` (sendes bare til api.holfuy.com),
-  `FROST_CLIENT_ID` (METs Frost), `TURNSTILE_SECRET`, `REPORTS_APP_ID` med `REPORTS_APP_PRIVATE_KEY` (GitHub-appen
+  `FROST_CLIENT_ID` (METs Frost), `TRAFIKVERKET_KEY` (sendes bare til api.trafikinfo.trafikverket.se),
+  `TURNSTILE_SECRET`, `REPORTS_APP_ID` med `REPORTS_APP_PRIVATE_KEY` (GitHub-appen
   for «Meld fra») og `REPORT_UPLOAD_SECRET` (signerer opplastingsadressene for bilder). Bildene til «Meld fra» er det
   eneste som ikke er offentlig: de ligger i en egen privat R2-bøtte (`hpgt-report-images`) uten API-tokens og utenfor
   sikkerhetskopien, slettes etter 90 dager, og vises bare bak Cloudflare Access, med JWT-en og adressen
