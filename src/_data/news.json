@@ -1,6 +1,22 @@
 {
   "entries": [
     {
+      "date": "2026-12-25",
+      "title": { "nb": "Svenske værstasjoner nær grensen", "en": "Swedish weather stations near the border" },
+      "what": {
+        "nb": "Målt vind og temperatur fra Trafikverkets stasjoner langs veien på svensk side, like over Riksgrensen.",
+        "en": "Measured wind and temperature from the Swedish Transport Administration's stations along the road, just across the border."
+      },
+      "where": {
+        "nb": "Kartet på forsiden og stedssidene, merket «SE», og som en egen tabell under «Målt vind».",
+        "en": "The map on the home page and the site pages, marked «SE», and as a separate table under «Measured wind»."
+      },
+      "read": {
+        "nb": "Stasjonene står ved veien, ikke på startene. De sier noe om været i området, men lite om vinden på starten.",
+        "en": "The stations stand by the road, not at the launches. They say something about the weather in the area, but little about the wind at the launch."
+      }
+    },
+    {
       "date": "2026-12-24",
       "title": { "nb": "Forsiden åpner raskere på mobil", "en": "The home page opens faster on phones" },
       "what": {

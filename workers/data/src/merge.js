@@ -2,10 +2,10 @@
 
 const DATASET = "stations";
 
-// Stasjonsdatasettet fra Holfuys og METs: Holfuys stasjoner først, så METs, med den nyeste hentetiden, METs lisens og
-// begge kildene nevnt. Bare den ene når den andre ikke har noe ennå. null når ingen av dem har noe.
-export function mergeStations(holfuyBody, metBody) {
-  const parts = [holfuyBody, metBody].filter(Boolean).map((b) => JSON.parse(b));
+// Stasjonsdatasettet fra kildene i den rekkefølgen de er gitt: Holfuys stasjoner først, så METs og Trafikverkets, med den
+// nyeste hentetiden, lisensene og alle kildene nevnt. En kilde uten noe ennå (null) hoppes over. null når ingen har noe.
+export function mergeStations(...bodies) {
+  const parts = bodies.filter(Boolean).map((b) => JSON.parse(b));
   if (!parts.length) return null;
   const merged = {
     dataset: DATASET,

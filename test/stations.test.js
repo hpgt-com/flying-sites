@@ -151,11 +151,12 @@ test("en gammel måling vises dempet med tallene til den er tre timer gammel, me
   assert.equal(ST.showsWind(item({ time: null }), NOW), false);
 });
 
-test("klubbens stasjoner først, så METs, hver i oppgitt rekkefølge", () => {
-  const items = [item({ id: "SN2", source: "MET Norge" }), item({ id: 490, source: "Holfuy" }), item({ id: "SN1", source: "MET Norge" }), item({ id: 820 })];
+test("klubbens stasjoner først, så METs og de svenske, hver i oppgitt rekkefølge", () => {
+  const items = [item({ id: "SN2", source: "MET Norge" }), item({ id: 490, source: "Holfuy" }), item({ id: "SN1", source: "MET Norge" }), item({ id: 820 }), item({ id: "2512", source: "Trafikverket" })];
   const g = ST.groups(items);
   assert.deepEqual(g.club.map((i) => i.id), [490, 820]);
   assert.deepEqual(g.met.map((i) => i.id), ["SN2", "SN1"]);
+  assert.deepEqual(g.se.map((i) => i.id), ["2512"]);
 });
 
 test("kartet tynner ut stasjoner når det er zoomet ut: klubbens alltid, så METs med sterkest vind, ingen overlappende", () => {
@@ -177,6 +178,7 @@ test("markøren viser vinden i hele m/s med et hakk for retningen, eller tempera
   const temp = html(ST.markerContent(item({ source: "MET Norge", temperature: -2.4 }), NOW, "temp"));
   assert.match(temp, /station-marker__dial">-2°/);
   assert.match(temp, />MET</);
+  assert.match(html(ST.markerContent(item({ source: "Trafikverket" }), NOW, "wind")), />SE</);
   assert.doesNotMatch(temp, /notch/);
 });
 
