@@ -166,6 +166,10 @@ export function fakeFetch(clock, sites, { frostStations = 30 } = {}) {
     if (url.host === "opendata-download-metobs.smhi.se") {
       return json({ value: [{ date: hour, value: url.pathname.includes("/parameter/3/") ? "270" : "4.5", quality: "G" }] });
     }
+    if (url.host === "fdsdata.se") {
+      const time = iso(Math.floor(now / 600000) * 600000), v = (value) => ({ value, time });
+      return json({ stations: [{ slug: "riksgransen", values: { wind_speed: v(8), wind_gust: v(12), wind_direction: v(270), temperature: v(-6) } }] });
+    }
     if (url.host === "api.open-meteo.com") {
       // Fra midnatt UTC, slik Open-Meteo svarer. Flere punkter (varselnettet) gir en liste, ett svar per punkt.
       const day = Math.floor(now / 86400000) * 86400000;

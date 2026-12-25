@@ -42,6 +42,12 @@ export const SMHI_STATIONS = [
   { id: "177930", name: "Ritsem", lat: 67.7255, lon: 17.4668, altitude: 541 },
 ];
 
+// Naturvårdsverkets fjellstasjoner (sources/naturvardsverket.js) med katalognavnet, posisjonen og høyden derfra. Den på
+// Riksgränsfjället (Gátternjunni) er den eneste vindstasjonen oppe på fjellet der.
+export const NATURVARDSVERKET_STATIONS = [
+  { id: "riksgransen", name: "Riksgränsfjället", lat: 68.418167, lon: 18.10475, altitude: 909 },
+];
+
 // Flystedene med egen stasjon, eller en i nærheten (near), for hvor godt varselet traff der (sources/verify.js):
 // { site, source, station }, med nøkkelen til kilden som i lageret (measurements.js).
 export function siteLinks() {

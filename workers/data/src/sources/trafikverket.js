@@ -19,7 +19,7 @@ export const KEY = "trafikverket";
 export const NEAR_KM = 50;
 // Høyst så mange stasjoner, de nærmeste et startsted først, så kilden holder seg innenfor kvoten for skrevne rader
 // (test/data-quota.test.js) også om Trafikverket setter opp flere.
-export const MAX_STATIONS = 8;
+export const MAX_STATIONS = 6;
 // API-et gir den siste observasjonen uansett alder. Eldre enn dette lagres den ikke, så en stasjon som er nede, ikke
 // skrives til lageret på nytt i hver kjøring.
 export const MAX_AGE_HOURS = 2;

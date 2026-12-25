@@ -1,4 +1,4 @@
-// Stasjonene på svensk side (sources/trafikverket.js og sources/smhi.js): datasettet i samme form som Holfuys og METs, og
+// Stasjonene på svensk side (sources/trafikverket.js, smhi.js og naturvardsverket.js): datasettet i samme form som Holfuys og METs, og
 // lagringen etter en henting. Ingen av dem hører til et flysted (site er null), så de teller aldri i vurderingen av et
 // sted. Testet i test/swedish-stations.test.js.
 

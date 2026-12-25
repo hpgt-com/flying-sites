@@ -1,11 +1,12 @@
-// Tester for stasjonene på svensk side i datatjenesten, fra Trafikverket (sources/trafikverket.js) og SMHI (sources/smhi.js): bryteren,
-// spørringen, tolkningen av svaret, og hele veien til /v1/stations.json. Kjør med `npm test`.
+// Tester for stasjonene på svensk side i datatjenesten, fra Trafikverket, SMHI og Naturvårdsverket
+// (sources/trafikverket.js, smhi.js og naturvardsverket.js): bryteren, spørringen, tolkningen av svaret, og hele veien til /v1/stations.json. Kjør med `npm test`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { register } from "node:module";
 import { due } from "../workers/data/src/schedule.js";
 import * as smhi from "../workers/data/src/sources/smhi.js";
+import * as nv from "../workers/data/src/sources/naturvardsverket.js";
 import { buildStations } from "../workers/data/src/area-stations.js";
 import * as tv from "../workers/data/src/sources/trafikverket.js";
 
@@ -86,15 +87,15 @@ test("målepunkter uten vind, posisjon, tid eller gyldig nummer utelates", () =>
   for (const d of [null, {}, { RESPONSE: {} }, { RESPONSE: { RESULT: [{}] } }]) assert.deepEqual(tv.parseMeasurepoints(d), []);
 });
 
-test("høyst åtte stasjoner, de nærmeste et startsted først, og ingen lenger unna enn 50 km", () => {
+test("høyst seks stasjoner, de nærmeste et startsted først, og ingen lenger unna enn 50 km", () => {
   const sites = [{ lat: 68.5, lon: 17.5 }];
   const many = Array.from({ length: 30 }, (_, i) => ({ id: String(i), lat: 68.5 + (29 - i) * 0.02, lon: 17.5 }));
-  assert.deepEqual(tv.nearest(many, sites).map((s) => s.id), ["29", "28", "27", "26", "25", "24", "23", "22"]);
+  assert.deepEqual(tv.nearest(many, sites).map((s) => s.id), ["29", "28", "27", "26", "25", "24"]);
   assert.equal(tv.nearest([many[0]], sites).length, 0);
 });
 
 test("kjører på sitt eget minutt, ikke sammen med de tyngste kildene", () => {
-  for (const own of ["trafikverket", "smhi"]) for (let m = 0; m < 1440; m++) {
+  for (const own of ["trafikverket", "smhi", "naturvardsverket"]) for (let m = 0; m < 1440; m++) {
     if (!due(own, m * 60000)) continue;
     for (const other of ["forecast", "met", "windgram", "verify", "backup", "grid", "gridWide", "ognDdb"]) assert.ok(!due(other, m * 60000), `${other} i minutt ${m}`);
   }
@@ -160,7 +161,7 @@ test("en feil hos Trafikverket beholder det forrige datasettet, stopper ikke de 
 });
 
 // --- SMHI ---
-const HOUR = Date.parse("2026-12-25T12:00:00Z"), SMHI_RUN = Date.parse("2026-12-25T12:28:00Z");
+const HOUR = Date.parse("2026-12-25T12:00:00Z"), SMHI_RUN = Date.parse("2026-12-25T12:29:00Z");
 const smhiAnswer = (value, date = HOUR) => ({ value: [{ date, value, quality: "G" }] });
 
 test("SMHI: målingen er vindfarten med det andre fra samme tid; ingen måling uten vindfart eller når den er gammel", () => {
@@ -196,5 +197,45 @@ test("SMHI: når alt feiler, meldes det, og det forrige datasettet blir stående
     await withFetch(async (input, init) => (String(input?.url ?? input).includes("smhi.se") ? new Response("", { status }) : others(input, init)), () => tick(env, SMHI_RUN));
     assert.equal(store.getSnapshot(smhi.DATASET), "før");
     assert.match(store.getState("health").smhi.error, /^SMHI/);
+  }
+});
+
+// --- Naturvårdsverket ---
+const NV_RUN = Date.parse("2026-12-25T12:08:00Z");
+const nvStation = (over = {}, time = "2026-12-25T13:00:00+01:00") => ({ slug: "riksgransen", name: "Riksgränsfjället",
+  values: { wind_speed: { value: 12.4, time }, wind_gust: { value: 17.1, time }, wind_direction: { value: 280, time }, temperature: { value: -9.5, time: "2026-12-25T12:00:00+01:00" } }, ...over });
+const withNv = (reply) => {
+  const others = fakeFetch({ now: NV_RUN }, SITES).fetch;
+  return async (input, init) => (String(input?.url ?? input).startsWith("https://fdsdata.se/") ? reply() : others(input, init));
+};
+
+test("Naturvårdsverket: målingen er vindfarten med det andre fra samme tid; ingen måling når måleren er frosset, stille eller gammel", () => {
+  assert.deepEqual(nv.measurement(nvStation(), NV_RUN), { source: "naturvardsverket", station: "riksgransen", time: "2026-12-25T12:00:00.000Z", dir: 280, speed: 12.4, gust: 17.1, min: null,
+    temperature: null, humidity: null, pressure: null, rain: null, extra: null });
+  assert.equal(nv.measurement(nvStation({ windSensorStuck: true }), NV_RUN), null);
+  assert.equal(nv.measurement(nvStation({ values: {} }), NV_RUN), null);
+  assert.equal(nv.measurement(nvStation(), NV_RUN + 2 * 3600000), null);
+});
+
+test("Naturvårdsverket: stasjonen er med i /v1/stations.json, og en frosset måler er ingen feil", async () => {
+  for (const [windSensorStuck, expected] of [[false, [["Riksgränsfjället", "Naturvårdsverket", null, 909, 12.4, 17.1]]], [true, []]]) {
+    const { env } = service({});
+    await withFetch(withNv(() => Response.json({ stations: [nvStation({ slug: "borga" }), nvStation({ windSensorStuck })] })), async () => {
+      await tick(env, NV_RUN);
+      const d = await get(env, "/v1/stations.json");
+      assert.deepEqual(d.items.map((i) => [i.name, i.source, i.site, i.altitude, i.wind.speed, i.wind.gust]), expected);
+      assert.match(d.license, /Naturvårdsverket \/ FDS Mätteknik AB/);
+      assert.ok((await get(env, "/v1/status.json")).sources.naturvardsverket.ok);
+    });
+  }
+});
+
+test("Naturvårdsverket: en feil eller et svar uten stasjonen meldes, og det forrige datasettet blir stående", async () => {
+  for (const reply of [() => new Response("", { status: 503 }), () => Response.json({ stations: [] }), () => Response.json({})]) {
+    const { env, store } = service({});
+    store.putSnapshot(nv.DATASET, "før");
+    await withFetch(withNv(reply), () => tick(env, NV_RUN));
+    assert.equal(store.getSnapshot(nv.DATASET), "før");
+    assert.match(store.getState("health").naturvardsverket.error, /^Naturvårdsverket/);
   }
 });
