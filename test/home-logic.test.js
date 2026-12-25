@@ -177,3 +177,15 @@ test("dagsplanen: flest timer som passer først, bare usikre for seg, og det som
   assert.deepEqual(plan.good.map((q) => [q.site.name, q.ok, q.windows.length]), [["Heia", 3, 1], ["Elgen", 2, 1]]);
   assert.deepEqual(plan.unsure.map((q) => q.site.name), ["Dale"]);
 });
+
+test("navnene på kartet: under rosen, over når det er opptatt under, og skjult når det er opptatt begge steder", () => {
+  const box = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h });
+  const label = (x, y) => ({ ring: box(x, y, 40, 40), name: box(x - 10, y + 43, 60, 30) });
+  const free = label(0, 100), blocked = label(200, 100), shut = label(400, 100);
+  const others = [box(200, 150, 40, 40), box(400, 150, 40, 40), box(400, 50, 40, 40)];
+  const all = [free, blocked, shut];
+  assert.deepEqual(H.placeNames(all, all.map((l) => l.ring).concat(others)), ["below", "above", "hidden"]);
+  // To steder tett: det viktigste (først) får plassen, og det andre viker.
+  const first = label(0, 0), second = label(45, 0);
+  assert.deepEqual(H.placeNames([first, second], [first.ring, second.ring]), ["below", "above"]);
+});

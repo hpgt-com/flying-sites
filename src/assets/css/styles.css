@@ -385,6 +385,9 @@ p { margin: 0; }
 .rose-marker__name { display: none; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 3px; white-space: nowrap; pointer-events: none;
   font: 700 14px/1 var(--font-heading); color: #1C2B33; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .map--names .rose-marker__name { display: block; }
+/* Opptatt under rosen: over den, eller skjult (home/names.js). */
+.rose-marker__name--above { top: auto; bottom: 100%; margin: 0 0 3px; }
+.rose-marker__name--hidden { visibility: hidden; }
 .rose-marker__wind { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; text-align: center; }
 [data-theme="dark"] .rose-marker__name { color: #F3F5F4; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000; }
 /* Demping på innholdet, ikke selve markøren: Leaflet setter opacity: 1 direkte på markøren. */
@@ -488,6 +491,7 @@ p { margin: 0; }
   /* Hele høyden på kartet, høy nok til at knappene til venstre, linjen om valgt sted og tidslinjen
      ikke dekker hverandre. */
   --map-full: 360px;
+  --credit-h: 19px; /* kredittlinjen under kartet */
   --map-h: var(--map-full);
   display: flex;
   flex-direction: column;
@@ -495,6 +499,10 @@ p { margin: 0; }
   padding: 12px 16px 40px;
   max-width: 640px;
   margin: 0 auto;
+}
+/* Smale telefoner: kredittlinjen får to linjer, så hele står der (Safari viste den kuttet). Kartet er like høyt. */
+@media (max-width: 500px) {
+  .home { --map-full: 373px; --credit-h: 32px; }
 }
 .home--small { --map-h: 180px; }
 .home--search { --map-h: 130px; }
@@ -522,8 +530,8 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 /* Mobil: selve kartet har alltid full høyde, og bare rammen rundt (.home__map) blir lavere, med kartet
    flyttet opp med halve forskjellen så midten forblir synlig. Kartets størrelse endres aldri under rulling, så Leaflet
    ikke må tegne det på nytt, noe som hakket på eldre mobiler. Knappene øverst flyttes ned igjen like mye.
-   Kartet er --map-full minus kredittlinjen (19 px) under det. */
-.map--home { flex: none; height: calc(var(--map-full) - 19px); border-radius: 0; border: 0; transform: translateY(calc((var(--map-h) - var(--map-full)) / 2)); }
+   Kartet er --map-full minus kredittlinjen under det. */
+.map--home { flex: none; height: calc(var(--map-full) - var(--credit-h)); border-radius: 0; border: 0; transform: translateY(calc((var(--map-h) - var(--map-full)) / 2)); }
 /* Det første kartbildet (lib/home-map.js) midt i kartet, der Leaflet legger de samme flisene, og under dem. */
 .first-map img { position: absolute; left: 50%; top: 50%; max-width: none; transform: translate(-50%, -50%); }
 .map--home .leaflet-top { transform: translateY(calc((var(--map-full) - var(--map-h)) / 2)); }
@@ -612,7 +620,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 .selected .tag { font-size: 13px; padding: 2px 8px; }
 .home__map .selected { display: none; }
 .map-note {
-  position: absolute; left: 8px; right: 8px; bottom: 86px; z-index: 1000; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  position: absolute; left: 8px; right: 8px; bottom: calc(var(--credit-h) + 67px); z-index: 1000; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   min-height: 40px; padding: 4px 6px 4px 12px; border-radius: 12px; background: var(--card); box-shadow: 0 2px 10px rgba(28, 43, 51, 0.25); font-size: 14px;
 }
 .map-note[hidden] { display: none; }
@@ -738,7 +746,7 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 
 /* Tidslinjen nederst på kartet: «Nå», tiden og glideren over et spor i vurderingsfargene. */
 .timeline {
-  position: absolute; left: 8px; right: 8px; bottom: 26px; z-index: 1000; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px;
+  position: absolute; left: 8px; right: 8px; bottom: calc(var(--credit-h) + 7px); z-index: 1000; display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px;
   border-radius: 14px; background: var(--card); background: color-mix(in srgb, var(--card) 94%, transparent); box-shadow: 0 2px 10px rgba(28, 43, 51, 0.25);
 }
 .timeline[hidden] { display: none; }
@@ -772,6 +780,10 @@ a.logo:focus-visible { outline: 3px solid var(--fjord); outline-offset: 3px; bor
 .home__map .map-attribution {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 1001; margin: 0; padding: 1px 8px; font-size: 11px; line-height: 16px; white-space: nowrap; overflow-x: auto; scrollbar-width: none;
   background: var(--card); color: var(--muted); border-bottom: 1px solid var(--line);
+}
+@media (max-width: 500px) {
+  /* Flere kartlag gir lengre kreditering: da ruller den opp og ned. */
+  .home__map .map-attribution { height: var(--credit-h); line-height: 14px; white-space: normal; overflow: hidden auto; }
 }
 .home__map .map-attribution::-webkit-scrollbar { display: none; }
 .home__map .map-attribution a { color: var(--link); text-decoration: underline; }
@@ -1513,10 +1525,12 @@ body.has-fullscreen-map { overflow: hidden; }
 /* Forsidekartet i fullskjerm dekker siden, så det som ligger på kartet (linjen om valgt sted med lenke til
    siden, kortet på desktop, tidslinjen og statusen), løftes over det. */
 body.has-fullscreen-map .home__map .map-note, body.has-fullscreen-map .home__map .timeline,
-body.has-fullscreen-map .home__map .map-status, body.has-fullscreen-map .home__map .selected { position: fixed; z-index: 2001; }
+body.has-fullscreen-map .home__map .map-status, body.has-fullscreen-map .home__map .selected,
+body.has-fullscreen-map .home__map .map-attribution { position: fixed; z-index: 2001; }
 @media (max-width: 1099px) {
-  body.has-fullscreen-map .home__map .map-note:not([hidden]) { display: flex; bottom: calc(86px + env(safe-area-inset-bottom)); }
-  body.has-fullscreen-map .home__map .timeline { bottom: calc(26px + env(safe-area-inset-bottom)); }
+  body.has-fullscreen-map .home__map .map-note:not([hidden]) { display: flex; bottom: calc(var(--credit-h) + 67px + env(safe-area-inset-bottom)); }
+  body.has-fullscreen-map .home__map .timeline { bottom: calc(var(--credit-h) + 7px + env(safe-area-inset-bottom)); }
+  body.has-fullscreen-map .home__map .map-attribution { bottom: env(safe-area-inset-bottom); }
 }
 /* «Vis bare steder som kan passe» under vindtiden (home.js). Egen linje, så den ikke blandes med tidene. */
 /* «Bare steder som kan passe» som bryter (på/av), ikke en stor knapp. aria-pressed settes av home.js.

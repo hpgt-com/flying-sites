@@ -164,6 +164,7 @@ test("kartet tynner ut stasjoner når det er zoomet ut: klubbens alltid, så MET
   const keep = ST.thinned(entries, 9, (ll) => ll);
   assert.deepEqual(entries.filter((x) => keep.has(x)).map((x) => x.item.id), [490, "SN3"], "SN1 og SN2 overlapper klubbens stasjon");
   assert.equal(ST.thinned(entries, 12, (ll) => ll).size, 4, "alle fra zoom 12");
+  assert.deepEqual([...ST.thinned(entries, 9, (ll) => ll, (i) => i.id !== 490)].map((x) => x.item.id).sort(), ["SN2", "SN3"], "en stasjon uten måling skjules og tar ikke plass fra andre");
 });
 
 test("markøren viser vinden i hele m/s med et hakk for retningen, eller temperaturen", () => {
