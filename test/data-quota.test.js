@@ -42,7 +42,7 @@ function seed(db) {
   for (let t = START - 7 * DAY; t < START; t += 600000) for (let i = 0; i < 30; i++) m.run("met", `SN${90000 + i}`, new Date(t).toISOString());
   for (let t = START - 7 * DAY; t < START; t += 600000) for (let i = 0; i < 9; i++) m.run("trafikverket", String(2540 + i), new Date(t).toISOString());
   for (let t = START - 7 * DAY; t < START; t += 3600000) for (let i = 0; i < 3; i++) m.run("smhi", String(188790 + i), new Date(t).toISOString());
-  for (let t = START - 7 * DAY; t < START; t += 600000) m.run("naturvardsverket", "riksgransen", new Date(t).toISOString());
+  for (let t = START - 7 * DAY; t < START; t += 600000) for (const id of ["riksgransen", "kebnekaise"]) m.run("naturvardsverket", id, new Date(t).toISOString());
   const f = db.prepare("INSERT INTO forecast_hours (site, time, dir, speed, gust, rain, fetched) VALUES (?, ?, 230, 5, 9, 0, ?)");
   for (let t = START - 30 * DAY; t < START; t += 3600000) for (const s of SITES) f.run(s.id, new Date(t).toISOString(), new Date(t).toISOString());
   const v = db.prepare("INSERT INTO verify_hours (site, station, time, f_dir, f_speed, f_gust, m_dir, m_speed, m_gust, n) VALUES (?, ?, ?, 230, 5, 9, 225, 4, 7, 6)");

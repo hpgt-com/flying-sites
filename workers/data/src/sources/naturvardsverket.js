@@ -16,11 +16,13 @@ const USER_AGENT = "hpgt-flysteder/1.0 (https://flysteder.hpgt.com)";
 const MAX_AGE_MINUTES = 60;
 
 // Målingen fra stasjonens del av svaret. De andre størrelsene er med bare når de gjelder samme tid som vindfarten. null
-// uten vindfart, når den er for gammel, eller når vindmåleren trolig er frosset fast (windSensorStuck).
+// uten vindfart, når den er for gammel, eller når vindmåleren trolig er frosset fast. Kilden melder det (windSensorStuck)
+// først etter tre timer med null, så nøyaktig null i både vind og kast regnes også som frosset, ikke som vindstille.
 export function measurement(station, now) {
   const values = station?.values ?? {};
   const speed = num(values.wind_speed?.value), time = Date.parse(values.wind_speed?.time);
-  if (station?.windSensorStuck || speed === null || !Number.isFinite(time) || now - time > MAX_AGE_MINUTES * 60000) return null;
+  const frozen = station?.windSensorStuck || (speed === 0 && !num(values.wind_gust?.value));
+  if (frozen || speed === null || !Number.isFinite(time) || now - time > MAX_AGE_MINUTES * 60000) return null;
   const same = (key) => (Date.parse(values[key]?.time) === time ? num(values[key].value) : null);
   return { source: KEY, station: station.slug, time: new Date(time).toISOString(), dir: same("wind_direction"), speed, gust: same("wind_gust"), min: null,
     temperature: same("temperature"), humidity: same("humidity"), pressure: null, rain: null, extra: null };

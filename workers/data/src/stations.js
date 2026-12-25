@@ -43,9 +43,11 @@ export const SMHI_STATIONS = [
 ];
 
 // Naturvårdsverkets fjellstasjoner (sources/naturvardsverket.js) med katalognavnet, posisjonen og høyden derfra. Den på
-// Riksgränsfjället (Gátternjunni) er den eneste vindstasjonen oppe på fjellet der.
+// Riksgränsfjället (Gátternjunni) er den eneste vindstasjonen oppe på fjellet der. Kebnetjåkka
+// (Giebmecohkka) står ved Kebnekaise.
 export const NATURVARDSVERKET_STATIONS = [
   { id: "riksgransen", name: "Riksgränsfjället", lat: 68.418167, lon: 18.10475, altitude: 909 },
+  { id: "kebnekaise", name: "Kebnetjåkka", lat: 67.896667, lon: 18.549028, altitude: 1720 },
 ];
 
 // Flystedene med egen stasjon, eller en i nærheten (near), for hvor godt varselet traff der (sources/verify.js):

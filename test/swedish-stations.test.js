@@ -213,6 +213,9 @@ test("Naturvårdsverket: målingen er vindfarten med det andre fra samme tid; in
   assert.deepEqual(nv.measurement(nvStation(), NV_RUN), { source: "naturvardsverket", station: "riksgransen", time: "2026-12-25T12:00:00.000Z", dir: 280, speed: 12.4, gust: 17.1, min: null,
     temperature: null, humidity: null, pressure: null, rain: null, extra: null });
   assert.equal(nv.measurement(nvStation({ windSensorStuck: true }), NV_RUN), null);
+  const zero = (gust) => { const s = nvStation(); s.values.wind_speed.value = 0; s.values.wind_gust.value = gust; return nv.measurement(s, NV_RUN); };
+  assert.equal(zero(0), null, "null i vind og kast er en frosset måler, også før kilden har meldt det");
+  assert.equal(zero(0.6).speed, 0, "nesten stille er en måling");
   assert.equal(nv.measurement(nvStation({ values: {} }), NV_RUN), null);
   assert.equal(nv.measurement(nvStation(), NV_RUN + 2 * 3600000), null);
 });
