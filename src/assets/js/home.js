@@ -17,6 +17,7 @@ import "./home/search.js";
 import "./home/day-plan.js";
 import "./home/timeline.js";
 import "./home/tabs.js";
+import { watchNames } from "./home/names.js";
 import "./home/scroll.js";
 
 listEl.addEventListener("click", function (ev) {
@@ -35,6 +36,7 @@ document.addEventListener("visibilitychange", function () { if (!document.hidden
 setInterval(recheck, 60 * 1000);
 
 readHash();
+watchNames();
 
 // En nyere prognose fra datatjenesten (workers/data), med en gang, hvert tiende minutt mens siden er synlig, og når
 // den blir synlig igjen eller kommer på nett (wind.js watchForecast). Den gir vurderingen tilbake når prognosen i

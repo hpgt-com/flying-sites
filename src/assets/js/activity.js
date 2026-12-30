@@ -190,7 +190,7 @@
       svgEl("line", { x1: L, x2: W - R, y1: PY(a).toFixed(1), y2: PY(a).toFixed(1), class: "activity-curve__grid" }, svg);
       svgEl("text", { x: L - 6, y: (PY(a) + 4).toFixed(1), "text-anchor": "end" }, svg).textContent = FS.formatNumber(a);
     }
-    var tstep = tEnd <= 1200 ? 300 : tEnd <= 3600 ? 600 : tEnd <= 7200 ? 900 : tEnd <= 14400 ? 1800 : 3600;
+    var tstep = tEnd <= 360 ? 60 : tEnd <= 1200 ? 300 : tEnd <= 3600 ? 600 : tEnd <= 7200 ? 900 : tEnd <= 14400 ? 1800 : 3600;
     for (var tt = 0; tt <= tEnd; tt += tstep) svgEl("text", { x: PX(tt).toFixed(1), y: H - 6, "text-anchor": "middle" }, svg).textContent = hm(Math.round(tt / 60));
     var line = pts.map(function (p) { return PX(T(p)).toFixed(1) + " " + PY(p[3]).toFixed(1); });
     svgEl("path", { d: "M" + line.join("L") + "L" + PX(T(pts[pts.length - 1])).toFixed(1) + " " + PY(aMin).toFixed(1) + "L" + PX(T(pts[0])).toFixed(1) + " " + PY(aMin).toFixed(1) + "Z", class: "activity-curve__area" }, svg);
@@ -207,7 +207,7 @@
       pts.forEach(function (p, i) { if (Math.abs(T(p) - t) < Math.abs(T(pts[best]) - t)) best = i; });
       var p = pts[best], px = PX(T(p));
       cursor.setAttribute("x1", px.toFixed(1)); cursor.setAttribute("x2", px.toFixed(1)); cursor.setAttribute("visibility", "visible");
-      label.textContent = hm(Math.round(T(p) / 60)) + " · " + text("activity.masl", { m: FS.formatNumber(p[3]) }) + (typeof p[4] === "number" ? " · " + FS.formatNumber(Math.round(p[4] * 3.6)) + " km/h" : "");
+      label.textContent = hm(Math.round(T(p) / 60)) + " · " + text("activity.masl", { m: FS.formatNumber(p[3]) }) + (typeof p[4] === "number" ? " · " + text("activity.kmh", { kmh: FS.formatNumber(Math.round(p[4] * 3.6)) }) : "");
       label.setAttribute("x", (px > W * 0.7 ? px - 6 : px + 6).toFixed(1)); label.setAttribute("text-anchor", px > W * 0.7 ? "end" : "start"); label.setAttribute("visibility", "visible");
       onPoint(p);
     }
@@ -446,12 +446,21 @@
     if (open) setTimeout(function () { renderDay(detail, open, days, wanted[1], true); }, 0);
     return out;
   }
+  // Svaret som JSON, eller null. Gir opp etter FETCH_TIMEOUT_MS, så siden sier fra når dekningen er for dårlig, i
+  // stedet for å stå på «Henter tallene …».
+  var FETCH_TIMEOUT_MS = 15000;
+  function fetchJson(url) {
+    var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = ctrl && setTimeout(function () { ctrl.abort(); }, FETCH_TIMEOUT_MS);
+    return fetch(url, ctrl ? { credentials: "omit", signal: ctrl.signal } : { credentials: "omit" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .finally(function () { clearTimeout(timer); });
+  }
   function initLog() {
     var box = document.getElementById("activity-log"), body = document.getElementById("activity-log-body");
     var FS = globalThis.FlyingSites;
     if (!box || !body || !FS || typeof fetch !== "function") return;
-    fetch(box.getAttribute("data-url"), { credentials: "omit" })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    fetchJson(box.getAttribute("data-url"))
       .then(function (d) {
         if (!isFlightLog(d)) return;
         body.replaceChildren.apply(body, renderLog(d, FS.readJson("sites-data") || []));
@@ -465,8 +474,7 @@
     var box = document.getElementById("activity");
     var FS = globalThis.FlyingSites, FL = globalThis.FlyingSitesFlights;
     if (!box || !FS || !FL || typeof fetch !== "function") return;
-    fetch(box.getAttribute("data-url"), { credentials: "omit" })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    fetchJson(box.getAttribute("data-url"))
       .then(function (d) {
         if (!FL.isFlightsData(d)) throw new Error("bad data");
         box.replaceChildren.apply(box, render(d, FS.readJson("sites-data") || [], Date.now()));

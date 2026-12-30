@@ -595,6 +595,48 @@ lenger peker dit.
   stedets mappe; Sætertindens egen MET-stasjon, SN87772, er koblet dit). En stasjon som ikke skal vises, legges i
   `MET_EXCLUDE` samme sted; stasjonene slås da opp på nytt ved neste kjøring.
 
+## Værstasjoner (Trafikverket)
+
+- Datatjenesten henter Trafikverkets veistasjoner i Sverige hvert 10. minutt i én forespørsel (`WeatherMeasurepoint` 2.1
+  i det åpne API-et, `api.trafikinfo.trafikverket.se`, `workers/data/src/sources/trafikverket.js`), og beholder dem innen 50 km fra en
+  start (`NEAR_KM`), høyst 6 (`MAX_STATIONS`), det vil si dem like over Riksgrensen. I tillegg kommer dem i `TRAFIKVERKET_EXTRA` i
+  `workers/data/src/stations.js` (Nikkaluokta, Bergfors og Kiruna). Vind, retning, kast, temperatur
+  og fuktighet lagres og arkiveres som METs (`trafikverket/station=…/…` i arkivet), og serveres i `/v1/stations.json`
+  med kilden «Trafikverket» (CC0). API-et har ikke høyden over havet eller lufttrykket.
+- Hvor de vises: laget «Svenske værstasjoner» i kartene, og en egen foldet tabell under METs i Vær-fanen og på værsiden.
+  De hører ikke til noe flysted og teller aldri i en vurdering.
+- Nøkkelen: lag en egen for flysteder på [data.trafikverket.se](https://data.trafikverket.se/documentation/datacache/intro),
+  og så Cloudflare → Workers & Pages → data → Settings → Variables and Secrets → hemmeligheten `TRAFIKVERKET_KEY`.
+  Nøkkelen alene slår ikke kilden på.
+- **Slå av eller på:** `TRAFIKVERKET_ENABLED` i `workers/data/wrangler.toml` (`"true"` eller `"false"`). Slått av hentes
+  ingenting, og stasjonene forsvinner fra svarene når endringen er publisert. `sources.trafikverket` i
+  `/v1/status.json` sier om hentingen lykkes.
+
+## Værstasjoner (SMHI)
+
+- Abisko, Tarfala (fjellet ved Kebnekaise, 1144 moh) og Ritsem, for et bilde av været på svensk side. Listen er
+  `SMHI_STATIONS` i `workers/data/src/stations.js`, med nummeret, posisjonen og høyden fra SMHI. En tom liste slår kilden
+  av, og stasjonene forsvinner når de siste målingene er over seks timer gamle.
+- Hentes to ganger i timen (`workers/data/src/sources/smhi.js`) fra SMHIs åpne data
+  (`opendata-download-metobs.smhi.se`), gratis og uten nøkkel, CC BY 4.0. SMHI gir én verdi i timen, og kastet er det
+  høyeste den siste timen. Lagres og arkiveres som METs (`smhi/station=…/…` i arkivet).
+- Vises sammen med Trafikverkets, i laget og tabellen «Svenske værstasjoner», og teller aldri i en vurdering.
+
+## Værstasjoner (Naturvårdsverket)
+
+- Riksgränsfjället (Gátternjunni, 909 moh), den eneste vindstasjonen oppe på fjellet ved Riksgränsen, og Kebnetjåkka
+  (Giebmecohkka, 1720 moh) ved Kebnekaise. De er to av Naturvårdsverkets stasjoner for skredvarslingen, drevet av FDS Mätteknik AB. Listen er `NATURVARDSVERKET_STATIONS` i
+  `workers/data/src/stations.js`; en tom liste slår kilden av. De andre stasjonene står i
+  [stasjonslisten deres](https://fdsdata.se/lavinprognoser/api/). Katterjåkk er alt med fra MET (SN201900).
+- Hentes hvert 10. minutt i én liten fil (`workers/data/src/sources/naturvardsverket.js`), gratis og uten nøkkel.
+  Vilkårene er at kilden oppgis, og at filen ikke hentes oftere enn hvert 10. minutt. Lagres og arkiveres som METs
+  (`naturvardsverket/station=…/…` i arkivet).
+- Måleren kan fryse fast. Når kilden selv melder det (`windSensorStuck`, etter tre timer), når både vind
+  og kast er nøyaktig null, eller når målingen er over en time gammel, lagres
+  ingenting, og stasjonen forsvinner når den siste målingen er over seks timer gammel. Det er ingen feil og gir ikke
+  varsel.
+- Vises sammen med Trafikverkets og SMHIs, i laget og tabellen «Svenske værstasjoner», og teller aldri i en vurdering.
+
 ## Værarkivet (R2)
 
 - Én CSV per stasjon per døgn (UTC) i R2-bøtta `hpgt-data-archive`: `holfuy/station=<id>/year=<year>/<date>.csv`
@@ -766,6 +808,7 @@ Navngiving før import: `Storlitinden_Takeoff_SE_1_DSC04968.jpg`, `Storlitinden_
 | Cloudflare-kontoen «HPGT» (eieren står under Manage account → Members, og bør være en klubbadresse) | dash.cloudflare.com | Siden (`flysteder.hpgt.com`), datatjenesten (`data.hpgt.com`) og «Meld fra» |
 | `HOLFUY_KEY` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | Holfuy-stasjonene |
 | `FROST_CLIENT_ID` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | METs stasjoner (Frost) |
+| `TRAFIKVERKET_KEY` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | Trafikverkets veistasjoner |
 | `TURNSTILE_SECRET` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets | «Meld fra»: robotsjekken (site key er offentlig, i `src/_data/site.js`) |
 | `REPORT_UPLOAD_SECRET`, `REPORT_IMAGE_VIEWERS`, og variablene `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`; R2-bøtta `hpgt-report-images` | Cloudflare → Workers & Pages → data → Settings → Variables and Secrets; Access-appen under Zero Trust → Access → Applications | «Meld fra»: signerer opplastingsadressene for bilder, og slipper bare redaktørene til bildene |
 | GitHub App «HPGT Flying Sites Reports»: `REPORTS_APP_ID`, `REPORTS_APP_PRIVATE_KEY` | Cloudflare (som over); appen under hpgt-com → Developer settings → GitHub Apps | «Meld fra»: lager sakene (bare Issues: read and write) |
@@ -789,7 +832,7 @@ MET og Kartverket krever ingen nøkkel. MET krever at klienten oppgir kontaktinf
 Hva som gjøres når noe stopper, og hvordan neste styre tar over. Alt her kan gjøres av én person med admin på repoet og
 Cloudflare-kontoen; ingenting krever en utviklermaskin, bortsett fra der `npm` er nevnt.
 
-**En kilde er nede (MET, Holfuy, Frost, Open-Meteo, OGN).** Ingenting å gjøre. Datatjenesten beholder siste gode data,
+**En kilde er nede (MET, Holfuy, Frost, Trafikverket, SMHI, Naturvårdsverket, Open-Meteo, OGN).** Ingenting å gjøre. Datatjenesten beholder siste gode data,
 sidene viser dem med alderen, og vurderingen slås av når varselet er for gammelt (6 timer). Statusen
 (`/v1/status.json`) viser kildens siste feil; den timevise sjekken åpner en sak bare når kilden har feilet i et døgn,
 eller et datasett er over grensen sin.
@@ -859,7 +902,8 @@ går tapt: hver publisering bygges fra Git.
   [Siden på Cloudflare](#siden-på-cloudflare).
 - `CLOUDFLARE_API_TOKEN` i `recovery`: til vanlig finnes det ikke. Ble det liggende igjen etter en gjenoppretting,
   slettes det i Cloudflare, og hemmeligheten fjernes.
-- Workerens hemmeligheter (`HOLFUY_KEY`, `FROST_CLIENT_ID`, `TURNSTILE_SECRET`, `REPORTS_APP_*`): ny verdi under
+- Workerens hemmeligheter (`HOLFUY_KEY`, `FROST_CLIENT_ID`, `TRAFIKVERKET_KEY`, `TURNSTILE_SECRET`,
+  `REPORTS_APP_*`): ny verdi under
   Variables and Secrets; versjonen som kjører, tar den i bruk med en gang. For en nøkkel til en GitHub App lages en ny
   nøkkel under appen, og den gamle slettes. For Turnstile gir en ny widget under Cloudflare → Turnstile en ny site key
   (`src/_data/site.js`) og hemmelighet.
@@ -934,7 +978,7 @@ time, uten steg som krever en utviklermaskin.
       egne domenet `data.hpgt.com` på Workeren (sonen `hpgt.com` må da ligge på den nye kontoen) mens kjøringen
       venter, og bruk det som `base_url`.
    5. Workerens hemmeligheter for hånd i Cloudflare → Workers & Pages → data → Settings → Variables and Secrets:
-      `HOLFUY_KEY`, `FROST_CLIENT_ID`, `TURNSTILE_SECRET`, `REPORTS_APP_ID`, `REPORTS_APP_PRIVATE_KEY`,
+      `HOLFUY_KEY`, `FROST_CLIENT_ID`, `TRAFIKVERKET_KEY`, `TURNSTILE_SECRET`, `REPORTS_APP_ID`, `REPORTS_APP_PRIVATE_KEY`,
       `REPORT_UPLOAD_SECRET`, `REPORT_IMAGE_VIEWERS`. De holdes med vilje utenfor GitHub (SECURITY.md): en ekstra kopi
       der ville utvidet det en dårlig endring i en arbeidsflyt kunne nå, for et scenario der to av dem uansett må
       lages på nytt. Til de er satt, er stasjonene, «Meld fra» og METs stasjoner av; resten kjører.

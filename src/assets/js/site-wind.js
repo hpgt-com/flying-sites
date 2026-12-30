@@ -124,12 +124,6 @@
   var stationItem = null;
   function measurement(now) { return ST && stationItem ? ST.measurement(stationItem, now) : null; }
   var stationEl = document.getElementById("station-now");
-  if (ST && stationEl) {
-    ST.watch(stationEl.getAttribute("data-url"), function (d) {
-      stationItem = d.items.filter(function (i) { return i.site === data.site.id; })[0] || null;
-      render();
-    });
-  }
   function hideDetails() {
     [cardsEl, cardsKeyEl, foldEl].forEach(function (n) { if (n) n.hidden = true; });
   }
@@ -238,6 +232,14 @@
   }
 
   render();
+  // Først når alt over er satt: watch svarer med en gang når målingene kom før dette skriptet, som når
+  // man kommer fra forsiden og nettleseren alt har dem.
+  if (ST && stationEl) {
+    ST.watch(stationEl.getAttribute("data-url"), function (d) {
+      stationItem = d.items.filter(function (i) { return i.site === data.site.id; })[0] || null;
+      render();
+    });
+  }
   // Plassen som ble holdt av til boksen mens den var tom (site.njk, styles.css), trengs ikke lenger.
   if (block) block.classList.remove("block--now-wait");
   // Et nyere varsel for denne starten fra datatjenesten (workers/data): med en gang, hvert tiende minutt mens siden er

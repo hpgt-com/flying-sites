@@ -19,18 +19,20 @@ import { serveSite } from "./site-server.mjs";
 const DATA = "https://data.hpgt.com";
 // Startene i hjemmeregionen, som kartet på forsiden åpner over.
 const HOME_POINTS = readSites().filter((s) => s.data.region === siteData.homeRegion).map((s) => s.data.launch);
+// Et bilde på 1 × 1 piksel.
+const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 const MOBILE = { ...devices["Pixel 7"], colorScheme: "light" };
 
 // Stasjonene slik datatjenesten ga dem, flyttet til nå så ingen er for gamle til å vises.
-function stationsNow() {
+function stationsNow(now = Date.now()) {
   const d = JSON.parse(fs.readFileSync("test/fixtures/stations.json", "utf8"));
   const newest = Math.max(...d.items.map((i) => Date.parse(i.time ?? 0)));
-  const shift = (t) => new Date(Date.parse(t) + Date.now() - 60000 - newest).toISOString();
+  const shift = (t) => new Date(Date.parse(t) + now - 60000 - newest).toISOString();
   for (const i of d.items) {
     if (i.time) i.time = shift(i.time);
     for (const r of i.history) r[0] = shift(r[0]);
   }
-  return { ...d, fetched: new Date().toISOString() };
+  return { ...d, fetched: new Date(now).toISOString() };
 }
 
 // Tre paraglidere over Heia, med de nyeste posisjonene nå.
@@ -119,7 +121,7 @@ function windgramNow(at) {
 
 // Svarene utenfra: datatjenesten (stasjoner og piloter fra fixtures, resten som «ingen data ennå», så sidene bruker
 // det som er bygd inn, eller alt 503 når den er nede), Turnstile som en erstatning som godkjenner med en gang, og ikke noe mer.
-async function answer(context, origin, { down = false, reports = [], forecast = false, windgram = null } = {}) {
+async function answer(context, origin, { down = false, reports = [], forecast = false, windgram = null, now } = {}) {
   await context.route("**/*", async (route) => {
     const req = route.request();
     // Sammenlignes etter opphav, ikke som tekst: «https://data.hpgt.com.example» er en annen vert.
@@ -132,7 +134,7 @@ async function answer(context, origin, { down = false, reports = [], forecast = 
     }
     if (url.origin === DATA) {
       const path = url.pathname;
-      const body = down ? null : path === "/v1/stations.json" ? stationsNow() : path === "/v1/live.json" ? liveNow()
+      const body = down ? null : path === "/v1/stations.json" ? stationsNow(now) : path === "/v1/live.json" ? liveNow()
         : path === "/v1/forecast.json" && forecast ? (forecast === true ? forecastNow() : forecast) : path === "/v1/windgram.json" ? windgram : path === "/v1/grid.json" ? gridNow("grid") : path === "/v1/grid-wide.json" ? gridNow("grid-wide")
         : path === "/v1/flight-log.json" ? flightLogNow() : path === "/v1/flights.json" ? flightsNow() : null;
       return route.fulfill({ status: body ? 200 : 503, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body ?? { error: "no data yet" }) });
@@ -286,6 +288,33 @@ const scenarios = {
     if (!wg.light || !wg.dark) problems.push(`lys/natt: ${wg.light}/${wg.dark} timer`);
     if (!wg.clouds || wg.covered) problems.push(`${wg.covered} av ${wg.clouds} skyer dekker tall`);
     await context.close();
+    return [...problems, ...errors];
+  },
+
+  async "Stedssiden: «Vinden nå» tegnes også når målingene kommer før skriptet, som fra forsiden (24.12.2026)"(browser, origin) {
+    const problems = [], errors = [];
+    // En mørk kveld og midt på dagen om sommeren: begge har flyvinduer i varselet, som tegnes ulikt.
+    for (const at of [darkEvening(), Date.UTC(new Date().getUTCFullYear() + 1, 6, 10, 10)]) {
+      const hour = new Date(at).toISOString(), forecast = forecastNow(at, 45);
+      const context = await browser.newContext(MOBILE);
+      await answer(context, origin, { forecast, now: at });
+      // Varselet bygd inn i siden, som i drift, og skriptet etter at målingene er kommet.
+      await context.route(`${origin}/flysteder/heia/`, async (route) => {
+        const res = await route.fetch();
+        const html = (await res.text()).replace(/(<script type="application\/json" id="site-wind-data">)(.*?)(<\/script>)/s, (m, a, json, b) =>
+          a + JSON.stringify({ ...JSON.parse(json), fetched: forecast.fetched, updated: forecast.updated, times: forecast.times, series: forecast.sites.heia }) + b);
+        return route.fulfill({ response: res, body: html });
+      });
+      const page = await context.newPage();
+      const measured = page.waitForResponse((r) => r.url().includes("/v1/stations.json"));
+      await context.route("**/assets/js/site-wind.js*", async (route) => { await measured; await new Promise((ok) => setTimeout(ok, 300)); return route.continue(); });
+      watchErrors(page, errors);
+      await page.clock.install({ time: at + 60000 });
+      await page.goto(`${origin}/flysteder/heia/`, { waitUntil: "load" });
+      await page.locator("#hour-cards li").first().waitFor({ timeout: 5000 }).catch(() => problems.push(`${hour}: timekortene ble ikke tegnet`));
+      if (!(await page.locator("#site-wind").isVisible())) problems.push(`${hour}: «Vinden nå» er tom`);
+      await context.close();
+    }
     return [...problems, ...errors];
   },
 
@@ -570,6 +599,92 @@ const scenarios = {
     return [...problems, ...errors];
   },
 
+  async "Telefon: siden ruller når fingeren starter på en kurve, og handlingsfeltet dekker ikke en liggende skjerm (24.12.2026)"(browser, origin) {
+    const context = await browser.newContext(MOBILE);
+    await answer(context, origin);
+    const page = await context.newPage();
+    const errors = [], problems = [];
+    watchErrors(page, errors);
+    const cdp = await context.newCDPSession(page);
+    // Et drag nedover med ekte berøring fra midten av elementet. Gir hvor langt siden rullet opp (kurven på Flyaktivitet
+    // ligger nederst, så den andre veien er det ikke mer å rulle).
+    async function dragDown(locator) {
+      await locator.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForTimeout(300);
+      const box = await locator.boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const before = await page.evaluate(() => window.scrollY);
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + i * 20 }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForTimeout(500);
+      return before - (await page.evaluate(() => window.scrollY));
+    }
+    await page.goto(`${origin}/flysteder/heia/`, { waitUntil: "load" });
+    await page.locator("#elevation-profile").evaluate((el) => { el.closest("details").open = true; });
+    // Kartet og kurven settes opp når de nærmer seg skjermen.
+    await page.locator(".profile__graph").scrollIntoViewIfNeeded();
+    await page.locator(".profile__graph .profile__cursor").waitFor({ state: "attached", timeout: 5000 }).catch(() => problems.push("høydeprofilen ble ikke tegnet"));
+    if ((await dragDown(page.locator(".profile__graph"))) < 50) problems.push("siden ruller ikke når fingeren starter på høydeprofilen");
+    const slider = page.locator(".profile__slider");
+    if (!/km.*moh.*%/.test((await slider.getAttribute("aria-valuetext")) ?? "")) problems.push("glideren for ruten sier ikke avstand, høyde og stigning");
+    if (!(await page.locator(".action-bar").isVisible())) problems.push("handlingsfeltet mangler på en stående skjerm");
+    await page.setViewportSize({ width: 844, height: 390 });
+    if (await page.locator(".action-bar").isVisible()) problems.push("handlingsfeltet dekker en liggende skjerm");
+    await page.setViewportSize(MOBILE.viewport);
+    await page.goto(`${origin}/flyaktivitet/`, { waitUntil: "load" });
+    await page.locator("#activity-log tbody tr").first().click();
+    await page.locator("svg.activity-curve").waitFor({ timeout: 5000 }).catch(() => problems.push("dagen fikk ikke høydekurver"));
+    if ((await dragDown(page.locator("svg.activity-curve"))) < 50) problems.push("siden ruller ikke når fingeren starter på høydekurven");
+    await context.close();
+    return [...problems, ...errors];
+  },
+
+  async "Forsidekartet på telefon: knappene har navn for skjermlesere, hele krediteringen vises, og en stasjon uten måling dekker ikke flystedene (25.12.2026)"(browser, origin) {
+    const context = await browser.newContext(MOBILE);
+    await answer(context, origin, { forecast: true });
+    const page = await context.newPage();
+    const errors = [], problems = [];
+    watchErrors(page, errors);
+    // Heia uten måling, som når stasjonen er stille.
+    await page.route(`${DATA}/v1/stations.json`, (route) => {
+      const d = stationsNow();
+      Object.assign(d.items.find((s) => s.id === 490), { wind: null, temperature: null });
+      return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(d) });
+    });
+    await page.goto(`${origin}/`, { waitUntil: "load" });
+    await page.locator(".station-marker").first().waitFor({ state: "attached", timeout: 15000 });
+    const markers = page.locator("#home-map .leaflet-marker-icon");
+    const names = await markers.evaluateAll((els) => els.map((el) => el.querySelector(".visually-hidden")?.textContent || el.title || el.textContent.trim()));
+    const bare = names.filter((n) => !/\p{L}{3}/u.test(n));
+    if (bare.length) problems.push(`${bare.length} av ${names.length} markører har bare et tall som navn: ${bare.slice(0, 5).join(" | ")}`);
+    if (!(await page.locator("#home-map .site-cluster .visually-hidden", { hasText: /\d+ flysteder/ }).count())) problems.push("ingen klynge sier hvor mange flysteder den har");
+    for (const name of ["Zoom inn", "Zoom ut", "Kartlag"]) {
+      if (!(await page.locator("#home-map").getByRole("button", { name, exact: true }).count())) problems.push(`knappen «${name}» mangler`);
+    }
+    // Krediteringen under kartet vises hele på en smal telefon, og en stasjon uten måling ligger ikke over flystedene.
+    await page.setViewportSize({ width: 390, height: 760 });
+    if (await page.locator(".map-attribution").evaluate((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)) problems.push("krediteringen under kartet er kuttet");
+    if ((await page.locator("#home-map .station-marker__dial").allTextContents()).includes("–")) problems.push("en stasjon uten måling vises på det utzoomede kartet");
+    // Fullskjerm, zoomet inn til navnene vises: krediteringen er synlig, og ingen navn dekker en rose eller et annet navn.
+    await page.getByRole("button", { name: "Vis kartet i fullskjerm" }).click();
+    for (let i = 0; i < 6 && !(await page.locator("#home-map.map--names").count()); i++) await zoom(page, 1);
+    await page.waitForTimeout(1000);
+    const names2 = await page.evaluate(() => {
+      const credit = document.querySelector(".map-attribution"), c = credit.getBoundingClientRect();
+      const boxes = (sel) => [...document.querySelectorAll(`#home-map ${sel}`)].filter((el) => getComputedStyle(el).visibility !== "hidden" && el.offsetWidth).map((el) => ({ el, r: el.getBoundingClientRect() }));
+      const names = boxes(".rose-marker__name"), all = names.concat(boxes(".rose-marker__ring"));
+      const hit = (a, b) => a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
+      return { credit: credit.contains(document.elementFromPoint(c.left + 60, c.top + 8)), shown: names.length,
+        over: names.filter((n) => all.some((o) => o.el !== n.el && !(o.el.parentElement === n.el.parentElement) && hit(n.r, o.r))).map((n) => n.el.textContent) };
+    });
+    if (!names2.credit) problems.push("krediteringen er skjult i fullskjerm");
+    if (!names2.shown) problems.push("ingen stedsnavn vises på det zoomede kartet");
+    if (names2.over.length) problems.push(`navn som dekker en rose eller et navn: ${names2.over.slice(0, 5).join(" | ")}`);
+    if (!/\d/.test((await page.locator("#timeline-range").getAttribute("aria-valuetext")) ?? "")) problems.push("tidslinjen sier ikke tidspunktet");
+    await context.close();
+    return [...problems, ...errors];
+  },
+
   async "Sidene virker når datatjenesten er nede"(browser, origin) {
     const context = await browser.newContext(MOBILE);
     await answer(context, origin, { down: true });
@@ -604,6 +719,20 @@ const scenarios = {
     await page.goto(`${origin}/meld-fra/`, { waitUntil: "load" });
     const problems = [];
     const form = page.locator("#report-form");
+    // «Velg bilder»: stor nok for en finger, åpner bildevelgeren, og stoppes ved tre bilder (iPhone, 25.12.2026).
+    const pick = form.locator(".report__pick"), files = form.locator("#report-files");
+    if (((await pick.boundingBox())?.height ?? 0) < 44) problems.push("«Velg bilder» er lavere enn 44 px");
+    const chooser = page.waitForEvent("filechooser", { timeout: 3000 }).catch(() => null);
+    await pick.click();
+    if (!(await chooser)) problems.push("«Velg bilder» åpner ikke bildevelgeren");
+    await files.setInputFiles([1, 2, 3].map((n) => ({ name: `bilde${n}.png`, mimeType: "image/png", buffer: PIXEL })));
+    await form.locator(".report__thumb:not([hidden])").nth(2).waitFor({ timeout: 3000 }).catch(() => problems.push("de valgte bildene har ikke miniatyr"));
+    if ((await form.locator(".report__image").count()) !== 3 || !(await files.isDisabled())) problems.push("tre valgte bilder ga ikke tre kort og en stengt velger");
+    for (let n = 0; n < 3; n++) await form.locator(".report__remove").first().click();
+    await files.setInputFiles({ name: "rart.heic", mimeType: "image/heic", buffer: Buffer.from("x") });
+    await page.locator(".report__status--error", { hasText: "rart.heic" }).waitFor({ timeout: 3000 }).catch(() => problems.push("et bilde som ikke kan leses, ga ingen beskjed"));
+    await form.locator(".report__remove").first().click();
+    if (await files.isDisabled()) problems.push("velgeren er stengt etter at bildene er fjernet");
     await form.locator("textarea[name=message]").fill("kort");
     await form.locator(".report__send").click();
     if (!(await page.locator(".report__status--error").count())) problems.push("for kort tekst ga ingen feilmelding");

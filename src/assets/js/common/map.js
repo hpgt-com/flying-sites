@@ -101,6 +101,18 @@ export function createMap(element, options) {
   // prefikset som HTML når kartet lages, og Trusted Types-policyen slipper bare gjennom enkle lenker
   // (src/assets/js/trusted-types.js).
   var map = L.map(element, Object.assign({ scrollWheelZoom: true, zoomControl: true }, options || {}, { attributionControl: false }));
+  // Leaflets egne tekster er på engelsk. En skjermleser leser dem opp.
+  if (map.zoomControl) {
+    [["_zoomInButton", "map.zoomIn"], ["_zoomOutButton", "map.zoomOut"]].forEach(function (b) {
+      var button = map.zoomControl[b[0]];
+      button.title = t(b[1]);
+      button.setAttribute("aria-label", t(b[1]));
+    });
+  }
+  map.on("popupopen", function (ev) {
+    var close = ev.popup.getElement() && ev.popup.getElement().querySelector(".leaflet-popup-close-button");
+    if (close) close.setAttribute("aria-label", t("map.closePopup"));
+  });
   map.attributionControl = L.control.attribution({ prefix: '<a href="https://leafletjs.com">Leaflet</a>' }).addTo(map);
   var warm = options && options.warmZoomOut;
   if (warm) delete options.warmZoomOut;
@@ -154,6 +166,8 @@ export function createMap(element, options) {
   baseLayers[layerLabel(map, "opentopomap", t("map.layerOpenTopo"))] = openTopo;
   baseLayers[layerLabel(map, "satellite", t("map.layerSatellite"))] = satellite;
   map.layersControl = L.control.layers(baseLayers, null, { position: "topright" }).addTo(map);
+  var toggle = map.layersControl.getContainer().querySelector(".leaflet-control-layers-toggle");
+  if (toggle) toggle.title = t("map.layers");
   // Bare når noen velger et lag selv. Leaflet sender også baselayerchange når kartet lastes.
   map.layersControl.getContainer().addEventListener("change", function (ev) {
     if (!ev.target.checked) return;

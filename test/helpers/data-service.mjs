@@ -153,6 +153,23 @@ export function fakeFetch(clock, sites, { frostStations = 30 } = {}) {
         observations: [{ elementId: "wind_speed", value: 4 }, { elementId: "wind_from_direction", value: 200 }, { elementId: "max(wind_speed_of_gust PT10M)", value: 7 }, { elementId: "air_temperature", value: 5 }],
       })) });
     }
+    if (url.host === "api.trafikinfo.trafikverket.se") {
+      // Trafikverkets målepunkter rundt stedene, med en ny observasjon hvert tiende minutt.
+      const v = (Value) => ({ Value });
+      return json({ RESPONSE: { RESULT: [{ WeatherMeasurepoint: [...Array.from({ length: 15 }, (_, i) => [String(2540 + i), sites[i].lon + 0.02, sites[i].lat + 0.02]),
+        ["2533", 19.03, 67.86], ["2520", 19.78, 68.15], ["2580", 20.29, 67.86]].map(([Id, lon, lat]) => ({
+        Id, Name: `Punkt ${Id}`, Geometry: { WGS84: `POINT (${lon} ${lat})` },
+        Observation: { Sample: iso(Math.floor(now / 600000) * 600000), Wind: [{ Height: 6, Speed: v(5), Direction: v(270) }],
+          Air: { Temperature: v(-5), RelativeHumidity: v(80) }, Aggregated10minutes: { Wind: { SpeedMax: v(9) } } },
+      })) }] } });
+    }
+    if (url.host === "opendata-download-metobs.smhi.se") {
+      return json({ value: [{ date: hour, value: url.pathname.includes("/parameter/3/") ? "270" : "4.5", quality: "G" }] });
+    }
+    if (url.host === "fdsdata.se") {
+      const time = iso(Math.floor(now / 600000) * 600000), v = (value) => ({ value, time });
+      return json({ stations: ["riksgransen", "kebnekaise"].map((slug) => ({ slug, values: { wind_speed: v(8), wind_gust: v(12), wind_direction: v(270), temperature: v(-6) } })) });
+    }
     if (url.host === "api.open-meteo.com") {
       // Fra midnatt UTC, slik Open-Meteo svarer. Flere punkter (varselnettet) gir en liste, ett svar per punkt.
       const day = Math.floor(now / 86400000) * 86400000;

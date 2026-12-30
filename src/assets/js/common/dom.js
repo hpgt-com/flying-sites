@@ -27,7 +27,8 @@ export function svg(tag, attrs) { return build(document.createElementNS(SVG_NS, 
 export function frag() { return append(document.createDocumentFragment(), Array.prototype.slice.call(arguments)); }
 
 // L.divIcon uten innerHTML: options.content er en funksjon som gir innholdet i ikonet (en node, et fragment eller
-// null), og kalles for hvert nye markørelement, så ingen node deles mellom markører. Andre valg som i L.divIcon.
+// null), og kalles for hvert nye markørelement, så ingen node deles mellom markører. options.label er det en skjermleser
+// får lest opp i stedet for innholdet, når det bare er et tall eller symboler. Andre valg som i L.divIcon.
 var NodeIcon = null;
 export function divIcon(options) {
   if (!NodeIcon) {
@@ -36,6 +37,10 @@ export function divIcon(options) {
         var div = oldIcon && oldIcon.tagName === "DIV" ? oldIcon : document.createElement("div");
         var content = this.options.content ? this.options.content() : null;
         if (content) div.replaceChildren(content); else div.replaceChildren();
+        if (this.options.label) {
+          Array.prototype.forEach.call(div.children, function (el) { el.setAttribute("aria-hidden", "true"); });
+          div.appendChild(h("span", { class: "visually-hidden" }, this.options.label));
+        }
         this._setIconStyles(div, "icon");
         return div;
       },

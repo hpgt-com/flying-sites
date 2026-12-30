@@ -4,8 +4,8 @@ name: Gjenoppretting
 # eller bare et tapt lager): alt som kan gjøres herfra, i én kjøring, for hånd fra Actions → «Gjenoppretting» →
 # «Run workflow». Før den: et gjenopprettingstoken og konto-id-en i miljøet «recovery» (se nedenfor), bøtta
 # hpgt-data-archive og hpgt-report-images opprettet (publiseringen feiler uten dem), og Workerens egne hemmeligheter
-# (HOLFUY_KEY, FROST_CLIENT_ID, TURNSTILE_SECRET, REPORTS_APP_ID, REPORTS_APP_PRIVATE_KEY, REPORT_UPLOAD_SECRET,
-# REPORT_IMAGE_VIEWERS) satt i Cloudflare fra passordhåndtereren: de ligger med vilje ikke i GitHub (SECURITY.md).
+# (HOLFUY_KEY, FROST_CLIENT_ID, TRAFIKVERKET_KEY, TURNSTILE_SECRET, REPORTS_APP_ID, REPORTS_APP_PRIVATE_KEY,
+# REPORT_UPLOAD_SECRET, REPORT_IMAGE_VIEWERS) satt i Cloudflare fra passordhåndtereren: de ligger med vilje ikke i GitHub (SECURITY.md).
 # Deretter gjør denne kjøringen dette: henter kopien fra B2 (miljøet «backup-read», en nøkkel med bare lesetilgang),
 # skriver arkivet tilbake til R2 når det er bedt om (restore_archive), publiserer datatjenesten fra main, venter til
 # den kjører, og når lageret er nytt (lost_store), sjekker den at det leste historikken inn igjen med nøyaktig radene

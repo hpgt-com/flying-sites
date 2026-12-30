@@ -38,14 +38,31 @@
         li.querySelector(".report__remove").addEventListener("click", function () {
           images = images.filter(function (e) { return e !== entry; });
           li.remove();
+          say("");
           filesEl.disabled = images.length >= MAX_IMAGES;
         });
         images.push(entry);
         listEl.appendChild(li);
+        thumbnail(entry);
       });
       filesEl.value = "";
       filesEl.disabled = images.length >= MAX_IMAGES;
     });
+  }
+  // Miniatyren i kortet, tegnet på et lerret, så siden ikke trenger å tillate blob:-adresser i img-src. Kan bildet
+  // ikke leses, sier skjemaet fra nå og ikke først når det sendes.
+  function thumbnail(e) {
+    window.createImageBitmap(e.file, { imageOrientation: "from-image" }).then(function (bmp) {
+      var canvas = e.li.querySelector(".report__thumb"), side = 144, scale = Math.max(side / bmp.width, side / bmp.height);
+      canvas.width = canvas.height = side;
+      canvas.getContext("2d").drawImage(bmp, (side - bmp.width * scale) / 2, (side - bmp.height * scale) / 2, bmp.width * scale, bmp.height * scale);
+      if (bmp.close) bmp.close();
+      canvas.hidden = false;
+    }).catch(function () { if (images.indexOf(e) !== -1) sayUnreadable(e.file.name); });
+  }
+  function sayUnreadable(name) {
+    statusEl.textContent = FS.t("report.imageUnreadable", { name: name });
+    statusEl.className = "report__status report__status--error";
   }
   function imageMeta(e) {
     var li = e.li;
@@ -104,6 +121,9 @@
 
   function render() {
     widget = window.turnstile.render(checkEl, {
+      // Vanlig størrelse er 300 px bred. Er det ikke plass (320 px brede telefoner), brukes den smale.
+      // Målt på skjemaet, for feltet er skjult til det har innhold.
+      size: checkEl.parentElement.clientWidth < 300 ? "compact" : "normal",
       sitekey: box.getAttribute("data-sitekey"),
       language: document.documentElement.lang || "auto",
       theme: document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light",
@@ -166,10 +186,8 @@
         say(r.status === 429 ? "limit" : r.status === 403 ? "checkFailed" : "failed", "error");
       }
     }).catch(function (err) {
-      if (err && err.unreadable) {
-        statusEl.textContent = FS.t("report.imageUnreadable", { name: err.unreadable });
-        statusEl.className = "report__status report__status--error";
-      } else say("failed", "error");
+      if (err && err.unreadable) sayUnreadable(err.unreadable);
+      else say("failed", "error");
     }).then(function () {
       sendEl.disabled = false;
       token = "";

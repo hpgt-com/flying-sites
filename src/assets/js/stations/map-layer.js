@@ -1,6 +1,6 @@
 // Stasjonene som kartlag.
 import { isNum, make, text } from "./base.js";
-import { isHolfuy, isOld, value } from "./data.js";
+import { dirText, isHolfuy, isOld, isSwedish, value } from "./data.js";
 import { position } from "./compass.js";
 import { showsWind } from "./rows.js";
 import { card } from "./card.js";
@@ -10,7 +10,7 @@ import { watch } from "./watch.js";
 // middelvinden og kastet slik de ble målt («4,4 (7,2)»), dempet når målingen er gammel. Et trykk viser kortet til
 // stasjonen, med grafen når kartet er høyt nok. Brukes på forsidekartet og kartet på stedssiden. onData(data, now)
 // kalles med hvert nye svar, til sidens eget bruk (listen i Vær-fanen).
-// Stasjonene på et kart: klubbens og METs i hvert sitt lag, som små runde markører med middelvinden (eller
+// Stasjonene på et kart: klubbens, METs og de svenske i hvert sitt lag, som små runde markører med middelvinden (eller
 // temperaturen, valgt med «Vind | Temp» på kartet) og et hakk i kanten som peker dit vinden blåser. Zoomet ut
 // tynnes markører som ville overlappet: klubbens blir alltid stående, så METs med sterkest vind (thin()). Zoomet
 // inn (LABEL_ZOOM) viser en etikett ved hver vind og kast slik de ble målt, eller temperaturen.
@@ -18,13 +18,17 @@ var THIN_ZOOM = 12, LABEL_ZOOM = 11, THIN_PX = 34, MODE_KEY = "fs-station-mode";
 function readMode() { try { return localStorage.getItem(MODE_KEY) === "temp" ? "temp" : "wind"; } catch (e) { return "wind"; } }
 function saveMode(m) { try { localStorage.setItem(MODE_KEY, m); } catch (e) { /* private window: not remembered */ } }
 
+// Om markøren har et tall å vise: vinden, eller temperaturen når det er den som er valgt.
+export function hasReading(item, now, mode) {
+  return mode === "temp" ? (showsWind(item, now) || !isOld(item, now)) && isNum(item.temperature) : showsWind(item, now);
+}
+
 // Innholdet i markøren som et fragment, bare fra tall. mode: "wind" eller "temp".
 export function markerContent(item, now, mode) {
-  var old = isOld(item, now), w = item.wind || {};
-  var shows = showsWind(item, now);
-  var hasW = shows && isNum(w.speed), hasT = (shows || !old) && isNum(item.temperature);
+  var w = item.wind || {};
+  var hasW = hasReading(item, now, "wind"), hasT = hasReading(item, now, "temp");
   var out = document.createDocumentFragment(), label = make("span", "station-marker__label");
-  if (!isHolfuy(item)) label.appendChild(make("span", "station-marker__tag", "MET"));
+  if (!isHolfuy(item)) label.appendChild(make("span", "station-marker__tag", isSwedish(item) ? "SE" : "MET"));
   if (mode === "temp") {
     label.append(hasT ? value(item.temperature) + " °C" : "–");
     out.append(make("span", "station-marker__dial", hasT ? Math.round(item.temperature) + "°" : "–"), label);
@@ -41,18 +45,29 @@ export function markerContent(item, now, mode) {
   out.append(make("span", "station-marker__dial", hasW ? String(Math.round(w.speed)) : "–"), label);
   return out;
 }
+// Det en skjermleser får lest opp: navnet og det markøren viser («HPGT Heia: SV 225° 5 m/s, kast 7»).
+export function markerLabel(item, now, mode) {
+  var w = item.wind || {}, out = "";
+  if (hasReading(item, now, mode)) {
+    if (mode === "temp") out = value(item.temperature) + " °C";
+    else out = [dirText(w.dir), text("stations.speed", { speed: value(w.speed) })].filter(Boolean).join(" ") +
+      (isNum(w.gust) ? text("stations.gust", { gust: value(w.gust) }) : "");
+  }
+  return item.name + ": " + (out || text("stations.noData"));
+}
 function markerClass(item, now, mode) {
   var cold = mode === "temp" && !isOld(item, now) && isNum(item.temperature) && item.temperature <= 0;
   return "station-marker" + (isHolfuy(item) ? "" : " station-marker--met") + (isOld(item, now) ? " station-marker--old" : "") +
     (mode === "temp" ? " station-marker--temp" : "") + (cold ? " station-marker--cold" : "");
 }
 // Hvilke markører som skal vises på denne zoomen: alle fra THIN_ZOOM; under det grådig fra den viktigste, uten dem
-// innenfor THIN_PX fra en som alt vises. entries: [{ item, latlng }]; project: latlng → punkt. Gir et Set med entries.
-export function thinned(entries, zoom, project) {
+// innenfor THIN_PX fra en som alt vises, og uten stasjoner som ikke har noe å vise (reads), så en strek ikke dekker
+// flystedene. entries: [{ item, latlng }]; project: latlng → punkt. Gir et Set med entries.
+export function thinned(entries, zoom, project, reads) {
   var keep = new Set();
   if (zoom >= THIN_ZOOM) { entries.forEach(function (e) { keep.add(e); }); return keep; }
   var speed = function (e) { return e.item.wind && isNum(e.item.wind.speed) ? e.item.wind.speed : -1; };
-  var order = entries.slice().sort(function (a, b) {
+  var order = entries.filter(function (e) { return !reads || reads(e.item); }).sort(function (a, b) {
     return (isHolfuy(b.item) - isHolfuy(a.item)) || speed(b) - speed(a);
   });
   var shown = [];
@@ -69,16 +84,18 @@ export function thinned(entries, zoom, project) {
 export function addMapLayer(map, url, onData) {
   var L = globalThis.L, FS = globalThis.FlyingSites;
   if (!L || !url || !map.layersControl) return null;
-  // To lag, så METs stasjoner (i området, mest én gang i timen) kan slås av og ikke forveksles med klubbens.
-  // Laget for MET legges til når den første MET-stasjonen kommer.
-  var layer = L.layerGroup().addTo(map), metLayer = null;
+  // Egne lag, så METs stasjoner (i området, mest én gang i timen) og de svenske kan
+  // slås av og ikke forveksles med klubbens. Lagene for dem legges til når den første stasjonen derfra kommer.
+  var layer = L.layerGroup().addTo(map), areaLayers = {};
   map.layersControl.addOverlay(layer, FS.layerLabel(map, "stations", text("stations.layer")));
-  function metGroup() {
-    if (!metLayer) {
-      metLayer = L.layerGroup().addTo(map);
-      map.layersControl.addOverlay(metLayer, FS.layerLabel(map, "stations-met", text("stations.layerMet")));
+  function groupOf(item) {
+    if (isHolfuy(item)) return layer;
+    var key = isSwedish(item) ? "stations-se" : "stations-met";
+    if (!areaLayers[key]) {
+      areaLayers[key] = L.layerGroup().addTo(map);
+      map.layersControl.addOverlay(areaLayers[key], FS.layerLabel(map, key, text(isSwedish(item) ? "stations.layerSe" : "stations.layerMet")));
     }
-    return metLayer;
+    return areaLayers[key];
   }
   var mode = readMode(), entries = [], lastNow = Date.now();
   // Dreiningen av hakket settes på elementet når markøren er på kartet, ikke i HTML-en: siden tillater ingen
@@ -92,13 +109,15 @@ export function addMapLayer(map, url, onData) {
   function icon(item, now, atLaunch) {
     var met = !isHolfuy(item), size = met ? 26 : 30;
     var shown = mode;
-    return FS.divIcon({ className: markerClass(item, now, shown), content: function () { return markerContent(item, now, shown); },
+    return FS.divIcon({ className: markerClass(item, now, shown), label: markerLabel(item, now, shown), content: function () { return markerContent(item, now, shown); },
       iconSize: [size, size], iconAnchor: atLaunch ? [-12, size + 12] : [size / 2, size / 2], popupAnchor: atLaunch ? [12 + size / 2, -size - 12] : [0, -size / 2] });
   }
   function thin() {
-    var keep = thinned(entries, map.getZoom(), function (ll) { return map.latLngToLayerPoint(ll); });
+    var keep = thinned(entries, map.getZoom(), function (ll) { return map.latLngToLayerPoint(ll); }, function (item) { return hasReading(item, lastNow, mode); });
     entries.forEach(function (e) {
-      var group = isHolfuy(e.item) ? layer : metGroup();
+      // Under startstedene når den ikke har noe å vise, og alltid for METs, så de aldri dekker dem.
+      e.marker.setZIndexOffset(isHolfuy(e.item) && hasReading(e.item, lastNow, mode) ? 500 : -1000);
+      var group = groupOf(e.item);
       if (keep.has(e)) { if (!group.hasLayer(e.marker)) group.addLayer(e.marker); }
       else if (group.hasLayer(e.marker)) group.removeLayer(e.marker);
     });
@@ -124,6 +143,7 @@ export function addMapLayer(map, url, onData) {
           saveMode(m);
           box.querySelectorAll("button").forEach(function (x, k) { x.setAttribute("aria-pressed", String(["wind", "temp"][k] === m)); });
           entries.forEach(function (e) { e.marker.setIcon(icon(e.item, lastNow, e.atLaunch)); turnNotch(e.marker); });
+          thin();
         });
       });
       L.DomEvent.disableClickPropagation(box);
@@ -136,7 +156,7 @@ export function addMapLayer(map, url, onData) {
     var now = Date.now();
     lastNow = now;
     layer.clearLayers();
-    if (metLayer) metLayer.clearLayers();
+    Object.keys(areaLayers).forEach(function (k) { areaLayers[k].clearLayers(); });
     entries = [];
     data.items.forEach(function (item) {
       var at = position(item);
@@ -144,8 +164,7 @@ export function addMapLayer(map, url, onData) {
       var box = card(item, now, "div", false, map.getSize().y < 600);
       box.classList.add("station-popup");
       var atLaunch = !(isNum(item.lat) && isNum(item.lon));
-      // METs stasjoner under alt annet (startstedene, klubbens stasjoner), så de aldri dekker dem.
-      var marker = L.marker(at, { icon: icon(item, now, atLaunch), keyboard: true, title: item.name, zIndexOffset: isHolfuy(item) ? 500 : -1000 })
+      var marker = L.marker(at, { icon: icon(item, now, atLaunch), keyboard: true, title: item.name })
         .bindPopup(box, { autoPanPaddingTopLeft: [60, 90], autoPanPaddingBottomRight: [20, 110] });
       marker.on("add", function () { turnNotch(marker); });
       entries.push({ item: item, latlng: L.latLng(at), marker: marker, atLaunch: atLaunch });

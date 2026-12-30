@@ -72,6 +72,7 @@ function clusterIcon(cluster) {
   return FS.divIcon({
     className: "rose-marker site-cluster" + (shown === "no" ? " rose-marker--dimmed" : shown === "unknown" ? " rose-marker--unknown" : "") +
       (selected ? " rose-marker--selected" : ""),
+    label: FS.t("home.sites", { n: shown === "no" ? children.length : counts[shown] }) + (rating ? ": " + RATINGS[rating].label : ""),
     content: function () { return FS.h("span", { class: "rose-marker__ring site-cluster__ring" + ring }, shown === "no" ? children.length : counts[shown]); },
     iconSize: [40, 40],
     iconAnchor: [20, 20],
