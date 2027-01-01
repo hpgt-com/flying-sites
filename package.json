@@ -35,18 +35,18 @@
     "@eslint/js": "^10.0.1",
     "axe-core": "^4.14.1",
     "esbuild": "^0.28.2",
-    "eslint": "^10.15.0",
-    "html-validate": "^11.21.1",
-    "js-yaml": "^5.5.0",
-    "markdown-it": "^15.0.3",
-    "playwright": "^1.65.1"
+    "eslint": "^10.17.0",
+    "html-validate": "^11.30.0",
+    "js-yaml": "^5.6.1",
+    "markdown-it": "^15.2.1",
+    "playwright": "^1.66.1"
   },
   "dependencies": {
-    "@fontsource/barlow": "^5.3.0",
-    "@fontsource/barlow-condensed": "^5.3.0",
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/inter-tight": "^5.3.1",
     "leaflet": "^1.9.4",
-    "leaflet.markercluster": "^1.5.3"
+    "leaflet.markercluster": "^2.0.0"
   }
 }
