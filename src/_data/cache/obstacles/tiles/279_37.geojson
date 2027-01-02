@@ -1,0 +1,4 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","id":"nve/grid/2/23836","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[18.62761,69.74719],[18.62201,69.75106],[18.61676,69.7538]]}},
+{"type":"Feature","id":"nve/grid/2/79159","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[18.88402,69.73961],[18.86003,69.75399],[18.85494,69.75708]]}}
+]}
