@@ -1,0 +1,12 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","id":"nve/grid/2/115400","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[17.0186,69.30805],[17.01598,69.30792],[17.01322,69.30779],[17.00618,69.30746],[16.99955,69.30715],[16.98999,69.30669],[16.98692,69.30614],[16.9847,69.30574],[16.97909,69.30474],[16.97383,69.3038]]}},
+{"type":"Feature","id":"nve/grid/2/130525","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[16.97383,69.3038],[16.96565,69.30232]]}},
+{"type":"Feature","id":"nve/grid/2/18015","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[16.95447,69.30053],[16.95481,69.30006]]}},
+{"type":"Feature","id":"nve/grid/2/19424","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[16.97383,69.3038],[16.9752,69.30318],[16.97591,69.30285]]}},
+{"type":"Feature","id":"nve/grid/2/54279","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[17.02181,69.28915],[17.01973,69.28854],[17.01868,69.28821],[17.01576,69.28732],[16.99937,69.28472],[16.99746,69.28443],[16.99629,69.28423],[16.98573,69.28254]]}},
+{"type":"Feature","id":"nve/grid/2/79635","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[16.97591,69.30285],[16.97602,69.3028]]}},
+{"type":"Feature","id":"nve/grid/2/88872","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[16.95447,69.30053],[16.95218,69.30019],[16.94754,69.29957],[16.94606,69.29938],[16.94298,69.29897]]}},
+{"type":"Feature","id":"nve/grid/2/92082","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[16.96565,69.30232],[16.96748,69.30117]]}},
+{"type":"Feature","id":"nve/grid/2/95804","properties":{"kind":"power","src":"nve","kv":22,"owner":"TROMS KRAFT NETT AS"},"geometry":{"type":"LineString","coordinates":[[16.96565,69.30232],[16.96526,69.30225],[16.96234,69.30172],[16.9596,69.30131],[16.95447,69.30053]]}},
+{"type":"Feature","id":"osm/node/5588495763","properties":{"kind":"mast","src":"osm","height":44},"geometry":{"type":"Point","coordinates":[16.93243,69.29768]}}
+]}
